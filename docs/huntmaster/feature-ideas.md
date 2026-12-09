@@ -1,0 +1,92 @@
+# HuntMaster: feature ideas
+
+The backlog of features that could be added to HuntMaster after 3.0.5. Background and sources are in [research-farming-addons.md](research-farming-addons.md).
+
+**Effort:** S = small, M = medium, L = large.
+
+**Status:**
+- **Planned**: chosen for the next phase (see [plan-3.1-3.3.md](plan-3.1-3.3.md))
+- **Idea**: not scheduled
+- **Done**: already shipped
+
+**Design rule** (from in-game feedback):
+- The compact tracker keeps the 2.2-style lines: "N kills/h | ETA", "N XP/h | Level in", "Xs est. | Y/h".
+- New information goes into hovers, Details and the Journal, or appears only when it applies.
+- New tracker designs are proposed as options first; the user chooses.
+
+## Tier 1: high value, builds on what HuntMaster already has
+
+| # | Feature | Effort | Status | Description |
+|---|---|---|---|---|
+| 1 | **Drop-rate ETA for item goals** | M | Done (3.1.0) | Estimates kills or nodes left and time left for each item goal from the observed drop rate. Shows which mobs drop the item and how often, with a confidence level. In New Hunt, suggests the best mob for an item. |
+| 2 | Spending and net profit | M | Idea | Tracks repairs and vendor purchases during a hunt. Details and the Journal show "spent • net/h". A setting subtracts spending from the per-hour value. |
+| 3 | Quest income line | S | Idea | Quest gold and reward items as their own line in Details, the Journal and History, so questing and grinding are told apart. |
+| 4 | **Mob tooltips** | S | Done (3.1.0) | The mob's tooltip shows kills, gold per kill, XP per kill and top drops with rates, from all saved hunts. Also highlights an item goal that this mob drops. |
+| 5 | Big-drop alert | S | Idea | A sound and a chat line when one item is worth more than a set amount. A ★ marks such hunts in History. |
+| 6 | **Bag and durability alerts with forecast** | S | Done (3.2.0) | Free slots and "bags full in ~25 min"; low-durability warning. One alert per threshold crossing, never during combat. |
+
+## Tier 2: insights
+
+| # | Feature | Effort | Status | Description |
+|---|---|---|---|---|
+| 7 | Bestiary tab | M | Idea (its data comes with #1 and #4) | Every mob ever killed: kills, gold per kill, XP per kill, drop table, zones. Search and sort. |
+| 8 | Best spots | M | Idea | Hunts ranked by zone and main mob: gold/h, XP/h, gold per kill, solo vs group. Clicking a spot loads its preset. |
+| 9 | Session timeline | M | Idea | 5-minute bars for kills, XP and gold in the Journal, showing when a spot dried up. |
+| 10 | **Gathering** | M | Done (3.3.0) | Herb, ore, skinning (and fishing) nodes counted per hour with value per node. Shown only after the first gather and can be turned off. Gathering targets in New Hunt. |
+| 11 | Reputation and currencies per hour | S | Idea | "Rep 1,240 (620/h) • honored in 2h 10m", tracked like XP. |
+
+## Tier 3: bigger features
+
+| # | Feature | Effort | Status | Description |
+|---|---|---|---|---|
+| 12 | Map heatmap | L | Idea | Kill and loot positions shade the world map by gold per hour. Uses `C_Map.GetPlayerMapPosition`. |
+| 13 | Rare-drop tracker | M | Idea | Attempts for a chosen item, the luck curve ("71% likely by now") and the kill on which it dropped. |
+| 14 | Realized income | M | Idea | Vendor sales, Auction House sales and mail gold, compared with the estimate. |
+| 15 | Group hunts | L | Idea | Party members running HuntMaster share kill goals; leaderboard or race mode. Depends on Forever allowing addon messages. |
+| 16 | Respawn timers | L | Idea | Countdowns for mobs killed nearby, for camping spawns. |
+| 17 | Characters page | S | Idea | Gold/h and XP/h compared across characters. Needs the account-wide database. |
+| 18 | Report and export | S | Idea | `/hm report party|guild|say` and a copyable summary of a hunt. |
+| 19 | **Auto-start** | S | Done (3.2.0 kill, 3.3.0 gather) | Optionally starts a hunt (Free or the current setup) on the first kill or gather outside town. |
+
+## Smaller ideas from the research
+
+| Idea | Effort | Status | Description |
+|---|---|---|---|
+| **Settings overhaul** | M | Done (3.1.0) | A settings window with categories: General, Tracker, Hunting, Alerts, Gathering, Tooltips, Prices, Data. Listed in Options → AddOns. Reset per page. |
+| Loot quality filter and junk total | S | Idea | Hide gray items from the top loot. Show a junk (vendor trash) total in the Journal. |
+| Price-source controls | S | Done (3.1.0) | Turn HuntMaster scans, NaowhForever and Auctionator on or off; choose the maximum quote age (1, 3 or 7 days). |
+| Kills-to-level | S | Idea | "~140 kills to level" in the XP hover, from the average XP per kill. |
+| Gold-target goal | S | Idea | A goal of "earn 50g" alongside kill and item goals. |
+| Account-wide mob and node database | S | Done (3.1.0 mobs, 3.3.0 nodes) | Shared by all characters through a new `SavedVariables` entry. |
+
+## Done (3.3.0)
+
+- Herb, vein, skinning and fishing nodes from the loot window and item classes; chests stay loot
+- Gathering line (Auto/Always/Off) with hover, Details line, earnings split, Journal Gathering view
+- Node tooltips with names learned from the tooltip; nodes in the shared database
+- Node-based drop-rate ETA; New Hunt picker; any herb/ore/leather and node-count goals
+- Auto-start on the first gather
+
+## Done (3.2.0)
+
+- Bag space (normal bags) with a 15-minute forecast, lowest durability
+- A tracker marker and a Details line, shown only while something needs attention
+- One alert per crossing with re-arm, queued in combat; chat, sound or center-screen styles; only during hunts by default
+- Auto-start on the first kill (Free or the New Hunt setup) and auto-finish after a long auto-pause
+
+## Done (3.1.0)
+
+- Account-wide mob database (`HuntMasterShared`), seeded once per character from saved hunts
+- Drop-rate ETA on item goal rows, hovers, the hunt ETA by finish rule, and **+ mob** in New Hunt
+- Mob tooltips: Off, Compact or Full, with Shift for more
+- Settings window with 7 categories and Defaults per page; listed in Options → AddOns
+
+## Done (3.0.x, for reference)
+
+- Free mode and the kill ledger; quick Free Hunt and `/hm go`
+- Loot per mob, including area loot
+- Auto-pause: town, flight, dead, idle with time taken back
+- Valuation: Best, Auction or Vendor, with the 5% Auction House cut; quotes up to 7 days old
+- Top mobs and top loot in the compact tracker
+- 2.2-style stat lines with hover details: totals, last 15 minutes, XP sources, coins vs items
+- Journal: Items and Mobs views

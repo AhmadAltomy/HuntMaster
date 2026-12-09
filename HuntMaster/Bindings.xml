@@ -1,0 +1,6 @@
+<Bindings>
+    <Binding name="HUNTMASTER_TOGGLE" header="HUNTMASTER" category="ADDONS">HuntMaster_Binding("toggle")</Binding>
+    <Binding name="HUNTMASTER_PAUSE" category="ADDONS">HuntMaster_Binding("pause")</Binding>
+    <Binding name="HUNTMASTER_JOURNAL" category="ADDONS">HuntMaster_Binding("journal")</Binding>
+    <Binding name="HUNTMASTER_EDIT" category="ADDONS">HuntMaster_Binding("edit")</Binding>
+</Bindings>

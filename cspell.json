@@ -1,0 +1,13 @@
+{
+  "version": "0.2",
+  "language": "en",
+  "ignorePaths": ["dist/**", ".venv/**", "research_notes/**", "reports/**"],
+  "words": [
+    "HuntMaster", "huntmaster", "HUNTMASTER", "Forever", "Camelot", "Mainline", "FrameXML",
+    "issecretvalue", "hooksecurefunc", "lockdown", "Lockdown", "REGEN", "etrace", "savedvariables",
+    "SavedVariables", "SavedVariablesPerCharacter", "AddOns", "addon", "addons", "pkgmeta",
+    "strsplit", "strjoin", "strtrim", "tinsert", "tremove", "wipe", "gsub", "difftime", "dofile", "loadfile",
+    "lupa", "venv", "Auctionator", "Naowh", "NaowhForever", "Dustbelcher", "Peacebloom", "Gatherable",
+    "gatherables", "Bestiary", "npcID", "Wago", "CurseForge", "Ace3", "LibStub", "Polestar"
+  ]
+}

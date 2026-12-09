@@ -1,0 +1,1859 @@
+-- Feature simulation (2.0 onward): saved-game fixtures, gains, completion rules, timers,
+-- pricing boundaries, Auction House scans, history and records.
+local now,server=1000,1765000000
+function GetTime() return now end
+function GetServerTime() return server end
+local function wait(dt) now,server=now+dt,server+dt end
+date=os.date
+unpack=unpack or table.unpack
+local units={player="Player-1-2",pet="Pet-1-2"}
+function UnitGUID(u) return units[u] end
+function UnitName() return "Brute" end
+function UnitCanAttack() return true end
+function UnitIsTapDenied() return false end
+function UnitIsDead() return false end
+function UnitDetailedThreatSituation() return nil,nil,nil,nil,100 end
+function UnitFactionGroup() return "Horde" end
+function GetNormalizedRealmName() return "Realm" end
+local xpNow,xpMax=0,1000
+function UnitXP() return xpNow end
+function UnitXPMax() return xpMax end
+StaticPopupDialogs,SlashCmdList,UISpecialFrames={},{},{}
+function hooksecurefunc() end
+NUM_BAG_SLOTS=4
+
+-- enUS global strings, as the client defines them.
+LOOT_ITEM_SELF="You receive loot: %s."
+LOOT_ITEM_SELF_MULTIPLE="You receive loot: %sx%d."
+LOOT_ITEM_PUSHED_SELF="You receive item: %s."
+LOOT_ITEM_PUSHED_SELF_MULTIPLE="You receive item: %sx%d."
+YOU_LOOT_MONEY="You loot %s"
+LOOT_MONEY_SPLIT="Your share of the loot is %s."
+YOU_LOOT_MONEY_GUILD="You loot %s (%s deposited to guild bank)"
+GOLD_AMOUNT,SILVER_AMOUNT,COPPER_AMOUNT="%d Gold","%d Silver","%d Copper"
+
+-- Items: name, vendor price, bind type, stack size.
+local items={
+    [4306]={"Silk Cloth",150,0,200},
+    [2589]={"Linen Cloth",13,0,200},
+    [9999]={"Soulbound Ring",500,1,1},
+    [7777]={"Unsellable Trinket",0,0,1},
+    [1234]={"Sword",1000,2,1},
+}
+local bags={}
+C_Item={
+    GetItemInfo=function(x)
+        local id=tonumber(x) or tonumber(tostring(x):match("item:(%d+)"))
+        local i=items[id]
+        if not i then return end
+        return i[1],nil,1,10,1,"","",i[4],"",0,i[2],0,0,i[3]
+    end,
+    GetItemCount=function(id) return bags[id] or 0 end,
+    GetItemMaxStackSizeByID=function(id) return items[id] and items[id][4] end,
+    RequestLoadItemDataByID=function() end,
+}
+local function link(id,suffix)
+    return ("|cffffffff|Hitem:%d::::::%s::60:::::::|h[%s]|h|r"):format(id,suffix and tostring(suffix) or "",items[id][1])
+end
+
+-- Auction House API double.
+Enum={AuctionHouseSortOrder={Price=0,Name=1,Level=2,Bid=3,Buyout=4},ItemCommodityStatus={Commodity=2}}
+local ah={ready=true,sent={},rows={}}
+C_AuctionHouse={
+    IsThrottledMessageSystemReady=function() return ah.ready end,
+    MakeItemKey=function(id,lvl,suffix) return {itemID=id,itemLevel=lvl or 0,itemSuffix=suffix or 0} end,
+    SendSearchQuery=function(key,sorts) table.insert(ah.sent,{key=key,sorts=sorts}) end,
+    HasFullCommoditySearchResults=function() return true end,
+    HasFullItemSearchResults=function() return true end,
+    GetNumCommoditySearchResults=function(id) return #(ah.rows[id] or {}) end,
+    GetNumItemSearchResults=function(key) return #(ah.rows[key.itemID] or {}) end,
+    GetCommoditySearchResultInfo=function(id,i) return ah.rows[id][i] end,
+    GetItemSearchResultInfo=function(key,i) return ah.rows[key.itemID][i] end,
+}
+
+local frame
+local methods={}
+local function make() return setmetatable({scripts={},x=0},{__index=methods}) end
+function CreateFrame(_,name)
+    local w=make()
+    frame=frame or w
+    if name then _G[name]=w end
+    return w
+end
+methods.CreateFontString=make
+methods.CreateTexture=make
+function methods:SetScript(k,v) self.scripts[k]=v end
+function methods:SetPoint(_,x,_,_,oy) self.x=x if type(oy)=="number" then self.oy=oy end end
+function methods:SetSize(w,h) self.h=h end
+function methods:GetPoint() return nil,nil,nil,self.x end
+function methods:SetText(v) self.text=v end
+function methods:GetText() return self.text end
+function methods:GetFrameLevel() return 1 end
+function methods:GetWidth() return 150 end
+methods.GetHeight=methods.GetWidth
+function methods:Show() self.shown=true end
+function methods:Hide() self.shown=false end
+function methods:SetShown(v) self.shown=v end
+function methods:IsShown() return self.shown end
+-- Unknown CamelCase methods are no-ops; unset lowercase fields stay nil as in the client.
+setmetatable(methods,{__index=function(_,k) if type(k)=="string" and k:match("^%u") then return function() end end end})
+Minimap,UIParent=make(),make()
+
+local printed={}
+print=function(...) printed[#printed+1]=table.concat({...}," ") end
+local function said(text)
+    for _,p in ipairs(printed) do if p:find(text,1,true) then return true end end
+end
+
+local H,d
+-- Load order comes from the TOC, as in the client.
+local files={}
+for line in io.lines("HuntMaster/HuntMaster.toc") do
+    local name=line:match("^([%w_]+)%.lua%s*$")
+    if name then files[#files+1]=name end
+end
+-- Boot the addon as the client does on login or reload: fresh code, the saved table.
+local function boot(saved)
+    HuntMasterDB=saved
+    frame=nil
+    H={}
+    for _,file in ipairs(files) do assert(loadfile("HuntMaster/"..file..".lua"))("HuntMaster",H) end
+    frame.scripts.OnEvent(frame,"ADDON_LOADED","HuntMaster")
+    d=H.db
+    assert(HuntMasterDB==d)
+    return H
+end
+-- SavedVariables keep data, never shared references.
+local function reload() return boot(H.copy(HuntMasterDB)) end
+local function event(...) frame.scripts.OnEvent(frame,...) end
+local function tick(dt) wait(dt) frame.scripts.OnUpdate(frame,dt) end
+local line=0
+local function chat(ev,text) line=line+1 event(ev,text,"","","","","","","","","",line) end
+local function loot(id,n,suffix,pushed)
+    local verb=pushed and "item" or "loot"
+    chat("CHAT_MSG_LOOT",("You receive %s: %s%s."):format(verb,link(id,suffix),n>1 and ("x"..n) or ""))
+end
+local function guid(i) return "Creature-0-1-2-3-2715-"..i end
+local victim=0
+local function kill() victim=victim+1 event("PARTY_KILL",units.player,guid(victim)) end
+local function mob(goal) return {id="2715",name="Dustbelcher Brute",goal=goal,n=0} end
+local function item(id,goal,bags) return {id=id,item=true,name=items[id][1],goal=goal,n=0,bags=bags or false} end
+local function fresh(t)
+    boot({})
+    for k,v in pairs(t) do d[k]=v end
+end
+local function pass(msg) io.write("PASS: ",msg,"\n") end
+
+---------------------------------------------------------------- 2. Saved hunts
+-- Shape of a real 1.1.0 save from the installed client.
+local legacy={
+    mobs={{id="2715",name="Dustbelcher Brute",goal=500,n=2},{id="2831",name="Giant Buzzard",goal=200,n=1}},
+    elapsed=305.8,y=14.9,x=13.4,goal=100,lock=false,mute=true,mode="Individual",expanded=true,state="paused",
+}
+boot({})
+boot(H.copy(legacy))
+assert(d.version==6 and d.state=="paused" and d.mobs[1].n==2 and d.mobs[2].id=="2831")
+assert(d.elapsed==305.8 and d.x==13.4 and d.y==14.9 and d.settings.lock==false and d.settings.sound==false and d.expanded)
+assert(d.lock==nil and d.mute==nil and d.noGold==nil and d.scale==nil and d.settings.showGold and d.settings.scale==100)
+local id=d.session.id
+assert(d.session.partial and d.session.offset==305.8 and d.rule=="All" and d.minutes==0)
+reload()
+reload()
+assert(d.session.id==id and d.serial==1 and #d.history==0 and d.mobs[1].n==2)
+-- The old table is only replaced once the migrated copy is complete.
+assert(legacy.version==nil and legacy.session==nil)
+for _,state in ipairs({"running","complete","setup"}) do
+    local old=H.copy(legacy)
+    old.state=state
+    boot(old)
+    if state=="setup" then assert(d.state=="setup" and not d.session)
+    else assert(d.state==(state=="running" and "paused" or "complete") and d.session.partial) end
+    reload()
+    assert(#d.history==0)
+end
+local old=H.copy(legacy)
+old.state,old.continued="running",true
+boot(old)
+assert(d.state=="paused" and d.continued and H.mode()=="Free")
+H.action("resume")
+tick(60)
+kill()
+H.action("stop")
+assert(#d.history==1 and d.history[1].partial and next(d.records)==nil and d.history[1].kills==4)
+pass("1.1.0 setup, paused, running, continued and completed saves migrate and reload twice")
+
+---------------------------------------------------------------- 3. Gains
+-- 30 cloth in bags, loot 70, use 40: 70 newly collected, 60 in bags, 70 valued.
+bags={[4306]=30}
+fresh({mobs={mob(5)},items={item(4306,100,true)},rule="All"})
+H.action("start")
+assert(d.items[1].n==30 and d.state=="running")
+loot(4306,70)
+bags[4306]=100
+event("BAG_UPDATE_DELAYED")
+assert(d.items[1].n==100 and d.state=="running","an unmet kill goal keeps the hunt going")
+bags[4306]=60
+event("BAG_UPDATE_DELAYED")
+assert(d.items[1].n==60,"using 40 reopens the inventory goal at 60/100")
+assert(d.session.loot["4306:0"].n==70)
+local v=H.value(d.session,true)
+assert(v.total==70*150 and v.vendor==70*150 and v.auction==0)
+-- Newly collected mode keeps what was looted even after it is used.
+H.action("stop")
+bags={[4306]=30}
+d.items[1].bags=false
+H.action("start")
+assert(d.items[1].n==0)
+loot(4306,70)
+bags[4306]=60
+event("BAG_UPDATE_DELAYED")
+assert(d.items[1].n==70)
+-- Only the player's own loot and coin share.
+local before=d.session.coins
+chat("CHAT_MSG_LOOT","Bob receives loot: "..link(2589).."x5.")
+chat("CHAT_MSG_MONEY","Bob loots 5 Silver.")
+assert(not d.session.loot["2589:0"] and d.session.coins==before)
+chat("CHAT_MSG_MONEY","You loot 1 Gold, 2 Silver, 3 Copper")
+chat("CHAT_MSG_MONEY","Your share of the loot is 50 Copper.")
+chat("CHAT_MSG_MONEY","You loot 4 Silver (1 Copper deposited to guild bank)")
+assert(d.session.coins==before+10203+50+400)
+-- One pickup is one gain, even if the chat line is delivered twice.
+event("CHAT_MSG_LOOT","You receive loot: "..link(2589)..".","","","","","","","","","",777)
+event("CHAT_MSG_LOOT","You receive loot: "..link(2589)..".","","","","","","","","","",777)
+assert(d.session.loot["2589:0"].n==1)
+-- Purchases, mail and trades are not loot.
+event("PLAYER_INTERACTION_MANAGER_FRAME_SHOW",5)
+loot(2589,3,nil,true)
+event("PLAYER_INTERACTION_MANAGER_FRAME_HIDE",5)
+loot(2589,3,nil,true)
+assert(d.session.loot["2589:0"].n==1,"items right after closing a vendor are not loot")
+wait(2)
+event("MAIL_SHOW")
+loot(2589,3,nil,true)
+event("MAIL_CLOSED")
+event("TRADE_SHOW")
+wait(2)
+loot(2589,3,nil,true)
+event("TRADE_CLOSED")
+wait(2)
+assert(d.session.loot["2589:0"].n==1)
+loot(2589,2,nil,true)
+assert(d.session.loot["2589:0"].n==3,"pushed loot such as gathering still counts")
+-- Pause ignores gains; resume re-reads bags.
+H.action("pause")
+loot(2589,9)
+chat("CHAT_MSG_MONEY","You loot 9 Gold")
+xpNow=500 event("PLAYER_XP_UPDATE","player")
+assert(d.session.loot["2589:0"].n==3 and d.session.xp==0)
+H.action("resume")
+xpNow=700 event("PLAYER_XP_UPDATE","player")
+assert(d.session.xp==200)
+-- XP across a level change: the rest of the old level plus the new progress.
+xpNow=900 event("PLAYER_XP_UPDATE","player")
+xpNow,xpMax=150,1200 event("PLAYER_XP_UPDATE","player")
+assert(d.session.xp==200+200+250)
+-- Delayed item details: priced once loaded, never a second pickup.
+items[5555]=nil
+chat("CHAT_MSG_LOOT","You receive loot: |cffffffff|Hitem:5555::::::::60:::::::|h[Mystery]|h|r.")
+v=H.value(d.session,true)
+assert(v.lines["5555:0"].source=="Loading" and v.missing>=1)
+items[5555]={"Mystery",20,0,20}
+v=H.value(d.session,true)
+assert(v.lines["5555:0"].source=="Vendor" and d.session.loot["5555:0"].n==1)
+pass("ledger: newly collected vs inventory, own coins only, duplicates, purchases, pause, XP level-up, delayed details")
+
+---------------------------------------------------------------- 3. Goals and rules
+local function rule(name,opts)
+    fresh({mobs=opts.mobs or {},items=opts.items or {},rule=name,minutes=opts.minutes or 0,mode=opts.mode or "Individual"})
+    return H.action("start")
+end
+bags={}
+assert(rule("Kills",{items={item(4306,5)}})=="Set a fixed kill goal.")
+assert(rule("Kills",{mobs={mob(5)},mode="Free"})=="Set a fixed kill goal.")
+assert(rule("Loot",{mobs={mob(5)}})=="Add an item goal.")
+assert(rule("Time",{mobs={mob(5)}})=="Enter a time limit in minutes.")
+assert(rule("All",{})=="Add a target, item or timer, or choose Free.")
+assert(rule("All",{mode="Free"})==nil and d.state=="running","a Free hunt needs no goals")
+assert(rule("Loot",{items={item(4306,5)}})==nil and d.state=="running","loot-only hunt without a mob")
+assert(rule("Time",{minutes=1})==nil and d.state=="running","timed hunt without a mob")
+-- All: every kill and item target.
+rule("All",{mobs={mob(2)},items={item(4306,3)}})
+kill() kill()
+assert(d.state=="running")
+loot(4306,3)
+assert(d.state=="complete")
+-- Any: the first individual target.
+rule("Any",{mobs={mob(2)},items={item(4306,3)}})
+loot(4306,3)
+assert(d.state=="complete")
+-- Kills only: item targets do not matter.
+rule("Kills",{mobs={mob(2)},items={item(4306,3)}})
+loot(4306,3)
+assert(d.state=="running")
+kill() kill()
+assert(d.state=="complete")
+-- Loot only: kill targets do not matter.
+rule("Loot",{mobs={mob(1)},items={item(4306,3)}})
+kill()
+assert(d.state=="running")
+loot(4306,3)
+assert(d.state=="complete")
+-- Time limit: ends as a completed hunt after the active duration, paused time excluded.
+rule("Time",{mobs={mob(1)},minutes=1})
+kill()
+assert(d.state=="running")
+tick(30)
+H.action("pause")
+tick(600)
+H.action("resume")
+tick(31)
+assert(d.state=="complete" and d.elapsed==60)
+H.action("stop")
+assert(d.history[1].outcome=="Complete" and d.history[1].seconds==60)
+pass("all five completion rules, empty-category rejection, loot-only and timed hunts")
+
+---------------------------------------------------------------- 3. Timer
+rule("All",{mobs={mob(3)},items={item(4306,10)},minutes=1})
+kill()
+loot(4306,4)
+tick(61)
+assert(d.state=="timeout" and d.elapsed==60,"tracking stops at the deadline")
+wait(5)
+kill()
+loot(4306,2)
+assert(d.mobs[1].n==1 and d.session.loot["4306:0"].n==4,"no gains after the timer")
+H.action("extend")
+assert(d.state=="running" and d.deadline==960)
+tick(901)
+assert(d.state=="timeout")
+H.action("continue")
+assert(d.state=="running" and d.deadline==nil and d.mobs[1].n==1 and d.items[1].n==4,"same goals and progress")
+H.action("stop")
+assert(d.history[1].outcome=="Stopped")
+rule("All",{mobs={mob(3)},minutes=1})
+tick(61)
+H.action("stop")
+assert(d.history[1].outcome=="Incomplete" and d.history[1].left==1,"Finish marks unfinished goals")
+-- A completed goal outranks a simultaneous timeout.
+rule("All",{mobs={mob(2)},minutes=1})
+kill()
+tick(61)
+assert(d.state=="timeout")
+wait(1)
+kill()
+assert(d.state=="complete","a kill within the grace window completes the goal")
+rule("All",{mobs={mob(2)},minutes=1})
+kill()
+tick(61)
+wait(3)
+kill()
+assert(d.state=="timeout" and d.mobs[1].n==1)
+rule("All",{mobs={mob(1)},minutes=1})
+tick(59.5)
+kill()
+tick(1)
+assert(d.state=="complete")
+pass("timeout, extend, continue without timer, finish incomplete, goal beats simultaneous timeout")
+
+---------------------------------------------------------------- 3. Final looting
+rule("Kills",{mobs={mob(2)},items={item(4306,99)}})
+kill()
+tick(1800)
+xpNow,xpMax=0,1000 event("PLAYER_XP_UPDATE","player")
+xpNow=100 event("PLAYER_XP_UPDATE","player")
+kill()
+assert(d.state=="complete")
+xpNow=150 event("PLAYER_XP_UPDATE","player") -- final kill's XP arrives after its credit
+local frozen=d.elapsed
+tick(120)
+kill()
+loot(4306,6)
+chat("CHAT_MSG_MONEY","You loot 3 Silver")
+wait(1)
+loot(9999,1)
+xpNow=400 event("PLAYER_XP_UPDATE","player")
+assert(d.elapsed==frozen and d.mobs[1].n==2,"active time and kills are frozen")
+assert(d.session.loot["4306:0"].n==6 and d.session.coins==300 and d.session.loot["9999:0"].n==1,"looting continues")
+assert(d.session.xp==150,"only the final kill's XP joins after completion")
+-- Reload while the summary is open restores it.
+reload()
+assert(d.state=="complete" and d.session.loot["4306:0"].n==6 and HuntMasterTracker.shown)
+loot(4306,1)
+assert(d.session.loot["4306:0"].n==7)
+local sid=d.session.id
+H.action("stop")
+H.action("stop")
+assert(#d.history>0 and d.history[1].id==sid and (d.history[2]==nil or d.history[2].id~=sid))
+assert(d.history[1].value.total==300+7*150+500)
+pass("final looting freezes time and kills, keeps loot, survives reload, Finish saves once")
+
+---------------------------------------------------------------- 5. Continue Farming / Hunt Again
+fresh({mobs={mob(500)},rule="All"})
+H.action("start")
+for _=1,500 do kill() end
+tick(0) d.elapsed=3600
+H.evaluate()
+assert(d.state=="complete")
+sid=d.session.id
+H.action("continue")
+reload()
+assert(d.state=="paused" and d.session.id==sid and d.continued)
+H.action("resume")
+for _=1,200 do kill() end
+tick(1800)
+assert(#d.history==0,"no history entry or records until the session ends")
+H.action("stop")
+assert(#d.history==1 and d.history[1].kills==700 and d.history[1].seconds==5400 and d.history[1].id==sid)
+assert(d.records["Kills"].value==700 and math.abs(d.records["Kills/hour"].value-700*3600/5400)<1e-6)
+-- Hunt Again saves the previous hunt once and starts fresh.
+H.action("start")
+kill()
+d.mobs[1].goal=1
+H.evaluate()
+assert(d.state=="complete")
+local first=d.session.id
+H.action("reset")
+assert(#d.history==2 and d.history[1].id==first and d.session.id==first+1 and d.mobs[1].n==0)
+H.action("stop")
+assert(#d.history==2,"an empty stopped hunt is not saved")
+pass("Continue Farming keeps one session across reloads; Hunt Again saves once and starts fresh")
+
+---------------------------------------------------------------- 4. Pricing
+local function q(id,suffix)
+    local key=id..":"..(suffix or 0)
+    local s={loot={[key]={key=key,id=id,suffix=suffix or 0,link=link(id,suffix),n=5}},coins=0}
+    return H.value(s,true).lines[key],H.value(s,true)
+end
+fresh({})
+local market="Realm/Horde/"
+local function own(age,price) d.quotes[market.."4306:0"]={at=server-age,price=price or 2000} end
+own(3599)
+local p=q(4306)
+assert(p.source=="HuntMaster" and p.price==2000 and not p.cached)
+own(3600) p=q(4306) assert(p.auction and p.cached,"exactly one hour is cached")
+own(86400) p=q(4306) assert(p.auction and p.cached,"exactly 24 hours is still eligible")
+own(86401) p=q(4306) assert(p.auction and p.old and p.price==2000,"over 24 hours: used, marked older")
+own(7*86400) p=q(4306) assert(p.auction and p.old,"exactly 7 days is still used")
+own(7*86400+1) p=q(4306) assert(p.source=="Vendor" and p.price==150,"over 7 days falls back to vendor")
+d.quotes[market.."4306:0"]={price=2000} p=q(4306) assert(p.source=="Vendor","undated falls back")
+own(-60) p=q(4306) assert(p.source=="Vendor","future timestamps are rejected")
+d.quotes={}
+p=q(4306) assert(p.source=="Vendor","no providers: vendor fallback")
+local unpriced
+p,unpriced=q(7777)
+assert(p.source=="Unpriced" and unpriced.missing==5 and unpriced.total==0,"no vendor value: visible quantity, no earnings")
+-- 20-item stack listed for 4g: five units are worth 1g.
+assert(H.unitBuyout({buyoutAmount=40000,quantity=20})*5==10000)
+assert(H.unitBuyout({unitPrice=2000,quantity=99})==2000)
+assert(H.unitBuyout({bidAmount=500,quantity=1})==nil,"bid-only listings are rejected")
+-- Hybrid: the freshest eligible quote wins; Naowh may omit timestamps.
+NaowhForever={AuctionPrice=function(id) return 3000,server-60 end,AuctionSuffixPrice=function() return 8000,server-10 end}
+own(600,2500)
+p=q(4306) assert(p.source=="Naowh*" and p.price==3000)
+own(30,2500)
+p=q(4306) assert(p.source=="HuntMaster" and p.price==2500)
+NaowhForever.AuctionPrice=function() return 3000 end
+d.quotes={}
+p=q(4306) assert(p.source=="Vendor","an undated Naowh price is not eligible")
+NaowhForever.AuctionPrice=function() error("boom") end
+p=q(4306) assert(p.source=="Vendor","a failing provider never breaks pricing")
+-- Variants: a suffix item is never priced from the base item's quote.
+NaowhForever.AuctionPrice=function() return 99999,server end
+p=q(1234,55) assert(p.source=="Naowh*" and p.price==8000)
+d.quotes[market.."1234:0"]={at=server,price=7}
+NaowhForever=nil
+p=q(1234,55) assert(p.source=="Vendor")
+p=q(1234) assert(p.price==7)
+-- Bound items use vendor pricing.
+d.quotes[market.."9999:0"]={at=server,price=99999}
+p=q(9999) assert(p.source=="Vendor" and p.price==500)
+-- Auctionator only proves a same-day scan; its quote is always flagged cached.
+Auctionator={API={v1={GetAuctionPriceByItemID=function() return 1800 end,GetAuctionAgeByItemID=function() return 0 end}}}
+d.quotes={}
+p=q(4306) assert(p.source=="Auctionator" and p.cached)
+Auctionator.API.v1.GetAuctionAgeByItemID=function() return 1 end
+p=q(4306) assert(p.source=="Auctionator" and p.old)
+Auctionator.API.v1.GetAuctionAgeByItemID=function() return 7 end
+p=q(4306) assert(p.source=="Vendor")
+Auctionator=nil
+-- Reading a cached price never refreshes its timestamp.
+own(7200)
+local at=d.quotes[market.."4306:0"].at
+q(4306) q(4306)
+assert(d.quotes[market.."4306:0"].at==at)
+pass("price ages (<1h, 1h, 24h, older up to 7 days, >7 days, undated), unit prices, unpriced, hybrid freshest, variants, bound, providers absent")
+
+---------------------------------------------------------------- 4. Auction House refresh
+fresh({items={item(4306,999)},rule="Loot"})
+H.action("start")
+loot(4306,5) loot(2589,5) loot(9999,1)
+local s=d.session
+d.quotes[market.."2589:0"]={at=server-7200,price=40}
+H.scan(s)
+assert(said("Open the Auction House") and #ah.sent==0,"away from the AH: saved data only")
+event("AUCTION_HOUSE_SHOW")
+ah.ready=false
+H.scan(s)
+tick(0.1)
+assert(#ah.sent==0,"waits for the throttle")
+ah.ready=true
+tick(0.1)
+assert(#ah.sent==1 and ah.sent[1].sorts[1].sortOrder==0,"one search at a time, commodity sort")
+local asked=ah.sent[1].key.itemID
+assert(asked==4306 or asked==2589)
+ah.rows[asked]={{unitPrice=1200,quantity=10},{unitPrice=1500,quantity=10}}
+event("COMMODITY_SEARCH_RESULTS_UPDATED",asked)
+assert(d.quotes[market..asked..":0"].price==1200 and d.quotes[market..asked..":0"].at==server)
+tick(0.1)
+assert(#ah.sent==2,"bound items are not searched")
+local other=ah.sent[2].key.itemID
+-- Closing the AH mid-search keeps the earlier quote.
+event("AUCTION_HOUSE_CLOSED")
+assert(said("Auction House closed"))
+ah.rows[other]={{unitPrice=1,quantity=1}}
+event("COMMODITY_SEARCH_RESULTS_UPDATED",other)
+assert(other~=2589 or d.quotes[market.."2589:0"].price==40)
+-- A competing search interrupts; earlier prices survive.
+event("AUCTION_HOUSE_SHOW")
+d.quotes={[market.."2589:0"]={at=server-7200,price=40}}
+H.scan(s)
+tick(0.1)
+asked=ah.sent[#ah.sent].key.itemID
+event("COMMODITY_SEARCH_RESULTS_UPDATED",12345)
+assert(said("Another search interrupted") and d.quotes[market.."2589:0"].price==40)
+-- No answer: time out after 12 seconds.
+H.scan(s)
+tick(0.1)
+local n=#ah.sent
+tick(13)
+assert(said("Search timed out") and #ah.sent==n)
+-- Equipment variants: only matching variant rows count.
+local sword={key="1234:55",id=1234,suffix=55,link=link(1234,55),n=1}
+H.scan({loot={["1234:55"]=sword},coins=0})
+tick(0.1)
+local key=ah.sent[#ah.sent].key
+assert(key.itemSuffix==55 and ah.sent[#ah.sent].sorts[1].sortOrder==4)
+ah.rows[1234]={{buyoutAmount=500,quantity=1,itemLink=link(1234,7)},{buyoutAmount=900,quantity=1,itemLink=link(1234,55)}}
+event("ITEM_SEARCH_RESULTS_UPDATED",key)
+assert(d.quotes[market.."1234:55"].price==900 and not d.quotes[market.."1234:7"])
+assert(said("Price refresh finished"))
+pass("AH refresh: throttle, one at a time, close, competing search, timeout, variants, bound skipped")
+
+---------------------------------------------------------------- 5. History, records, presets
+fresh({mobs={mob(1)},items={item(4306,1)},rule="All"})
+H.action("start")
+tick(600)
+loot(4306,120) -- 120 x 150c = 18000c = 1.8g
+chat("CHAT_MSG_MONEY","You loot 1 Gold")
+kill()
+assert(d.state=="complete")
+H.action("stop")
+local r=d.history[1]
+assert(r.value.total==10000+18000 and d.records["Estimated value"].value==28000)
+-- Prices rise later: current estimate changes, the record and gold looted do not.
+d.quotes[market.."4306:0"]={at=server,price=250}
+assert(H.value(r,true).total==10000+120*238,"auction 250c each, after the 5% cut")
+assert(r.value.total==28000 and r.coins==10000 and r.seconds==600 and d.records["Estimated value"].value==28000)
+assert(r.value.lines["4306:0"].source=="Vendor" and r.value.lines["4306:0"].price==150,"original sources and unit values kept")
+-- Short hunts cannot set per-hour records.
+assert(d.records["Value/hour"] and d.records["Value/hour"].value==28000*6)
+fresh({mobs={mob(1)},rule="All"})
+d.records={}
+H.action("start")
+chat("CHAT_MSG_MONEY","You loot 50 Gold")
+tick(10)
+kill()
+H.action("stop")
+assert(d.records["Estimated value"] and not d.records["Value/hour"])
+-- Presets: a fresh start reads current inventory; earlier hunts are not mutated.
+fresh({mobs={mob(3)},items={item(4306,50,true)},rule="Any",minutes=20})
+d.presets.Cloth=H.config()
+d.items[1].goal=999
+d.mobs[1].goal=1
+assert(d.presets.Cloth.items[1].goal==50 and d.presets.Cloth.mobs[1].goal==3)
+H.loadPreset(d.presets.Cloth)
+bags={[4306]=12}
+H.action("start")
+assert(d.items[1].n==12 and d.deadline==1200 and d.rule=="Any")
+d.items[1].goal=70
+assert(d.presets.Cloth.items[1].goal==50,"running a preset cannot edit it")
+loot(4306,3)
+kill()
+H.action("stop")
+local saved=d.history[1]
+H.loadPreset(d.presets.Cloth)
+d.mobs[1].goal=77
+H.action("start")
+kill()
+assert(saved.mobs[1].n==1 and saved.mobs[1].goal==3 and saved.config.mobs[1].goal==3,"earlier hunts stay as saved")
+H.action("stop")
+assert(#d.history==2)
+pass("original vs current value, fixed records, presets isolated from history")
+
+---------------------------------------------------------------- 6. Views
+fresh({mobs={mob(500),{id="2831",name="Giant Buzzard",goal=200,n=0}},items={item(4306,100)},rule="All"})
+H.action("start") H.refresh()
+local t=HuntMasterTracker
+assert(t.mini.shown and t.mini.gold.shown and t.mini.gold.text:find("est.",1,true) and t.mini.rate.text:find("/h",1,true))
+assert(t.mini.lines[2].left.shown and t.mini.footer.text:find("kills/h",1,true),"kills, XP and value lines as in 2.2")
+d.settings.showGold=false H.refresh()
+assert(not t.mini.gold.shown)
+d.settings.showGold=true
+H.action("pause") H.refresh()
+assert(t.mini.head.text:find("Paused",1,true))
+H.action("resume")
+loot(7777,2)
+H.book("Loot")
+assert(HuntMasterJournal.shown)
+H.book("History") H.book("Records") H.book("Presets") H.book("Goals")
+H.closeBook()
+d.deadline=d.elapsed+1
+tick(2)
+H.refresh()
+assert(d.state=="timeout" and t.finish.shown and t.more.text=="No Timer" and t.again.text=="Extend +15m" and not t.mini.shown)
+H.action("continue") H.refresh()
+assert(t.mini.shown)
+fresh({items={item(4306,10)},rule="Loot"})
+H.action("start") H.refresh()
+t=HuntMasterTracker
+assert(t.mini.sub.text:find("10 items left",1,true) and t.mini.head.text:find("Hunting",1,true))
+H.action("stop")
+H.book("History")
+H.closeBook()
+pass("compact earnings line, paused, unpriced, timeout and journal views")
+
+---------------------------------------------------------------- 6. UI walkthrough
+-- Click every control, render every tab with data and open every tooltip.
+local tipLines,tipText=0,""
+GameTooltip=setmetatable({},{__index=function(_,k)
+    return function(_,a,b)
+        if k=="AddLine" or k=="AddDoubleLine" or k=="SetText" then
+            tipLines=tipLines+1
+            tipText=tipText..tostring(a).."="..(type(b)=="string" and b or "").."\n"
+        end
+    end
+end})
+local popup
+function StaticPopup_Show(name,text,_,data)
+    local dlg=StaticPopupDialogs[name]
+    local box={text="",SetText=function(self,t) self.text=t end,GetText=function(self) return self.text end,HighlightText=function() end}
+    popup={dlg=dlg,data=data,self={editBox=box},box=box}
+    if dlg.OnShow then dlg.OnShow(popup.self,data) end
+end
+local function accept(text)
+    if text then popup.box.text=text end
+    popup.dlg.OnAccept(popup.self,popup.data)
+end
+local function click(b,...) assert(b and b.scripts.OnClick,"not a button") b.scripts.OnClick(b,...) end
+local function hover(w) if w.scripts.OnEnter then w.scripts.OnEnter(w) end if w.scripts.OnLeave then w.scripts.OnLeave(w) end end
+local function tipOf(f) tipLines,tipText=0,"" hover(f) return tipText end
+bags={}
+fresh({})
+local S=HuntMasterSetup
+H.setup:Show()
+click(S.modes.buttons[2])
+assert(d.mode=="Combined" and S.goal.shown)
+click(S.modes.buttons[1])
+click(S.rules.buttons[5])
+assert(d.rule=="Time" and S.ready.text:find("time limit",1,true))
+click(S.rules.buttons[1])
+for _,b in ipairs(S.modes.buttons) do hover(b) end
+units.target=guid(1)
+SlashCmdList.HUNTMASTER("add 3")
+assert(#d.mobs==1 and S.mobs.rows[1].shown and S.mobs.rows[1].name.text:find("Brute",1,true))
+S.input:SetText("4306")
+S.input.scripts.OnEnterPressed(S.input)
+S.input:SetText(link(2589))
+S.input.scripts.OnEnterPressed(S.input)
+assert(#d.items==2 and d.items[2].id==2589 and S.items.rows[2].shown)
+S.input:SetText("4306") S.input.scripts.OnEnterPressed(S.input)
+assert(#d.items==2,"duplicates rejected")
+click(S.items.rows[1].mode.buttons[2])
+assert(d.items[1].bags)
+click(S.items.rows[2].del)
+assert(#d.items==1)
+S.items.rows[1].goal.scripts.OnTextChanged(setmetatable({GetNumber=function() return 40 end},{__index=S.items.rows[1].goal}),true)
+assert(d.items[1].goal==40)
+hover(S.items.rows[1])
+assert(S.ready.text:find("Ready",1,true))
+-- Presets: save, rename, copy, delete, load.
+H.book("Presets")
+local J=HuntMasterJournal
+local P=J.pages.Presets
+assert(J.shown and P.shown and P.list.empty.shown)
+click(P.save)
+accept("Brutes")
+assert(d.presets.Brutes and P.list.rows[1].shown and P.list.rows[1].name.text=="Brutes")
+hover(P.list.rows[1])
+click(P.list.rows[1].copy)
+accept("Brutes 2")
+click(P.list.rows[1].rename)
+accept("Alpha")
+assert(d.presets.Alpha and d.presets["Brutes 2"] and not d.presets.Brutes)
+click(P.list.rows[1].rename)
+accept("Brutes 2")
+assert(d.presets.Alpha,"renaming onto another preset is refused")
+click(P.list.rows[2].del)
+assert(P.list.rows[2].del.text=="Confirm")
+click(P.list.rows[2].del)
+assert(not d.presets["Brutes 2"])
+d.items={}
+click(P.list.rows[1].load)
+assert(#d.items==1 and not J.shown and H.setup.shown)
+-- Start from the button; then the tracker.
+click(S.start)
+assert(d.state=="running" and not H.setup.shown)
+local T=HuntMasterTracker
+for i=1,3 do loot(4306,10) end
+loot(9999,1) loot(7777,2)
+chat("CHAT_MSG_MONEY","You loot 2 Gold")
+tick(30)
+click(T.mini.pause)
+assert(d.state=="paused" and T.mini.pause.text=="Resume")
+click(T.mini.pause)
+click(T.mini.detail)
+assert(T.full.shown and not T.mini.shown)
+click(T.rows[1].plus) click(T.rows[1].plus) click(T.rows[1].minus)
+assert(d.mobs[1].n==1)
+click(T.pause) assert(d.state=="paused" and T.pause.text=="Resume") click(T.pause) assert(d.state=="running")
+for i=1,8 do d.mobs[#d.mobs+1]={id=tostring(100+i),name="Mob "..i,goal=5,n=0} end
+H.refresh()
+-- Details tabs: Mobs (default) and Items, each with its own rows and count.
+assert(H.detailTab()=="Mobs" and T.tabs.buttons[1].text=="Mobs  9" and T.tabs.buttons[2].text=="Items  3")
+assert(T.overflow.shown and T.overflow.text:find("of 9",1,true),"the Mobs tab lists only mobs")
+T.scripts.OnMouseWheel(T,-1)
+assert(T.rows[1].mob==d.mobs[2] and T.overflow.text:find("2-6",1,true))
+click(T.tabs.buttons[2])
+assert(H.detailTab()=="Items" and not T.overflow.shown,"switching tabs starts at the top")
+assert(T.rows[1].mob==d.items[1] and T.rows[2].loot and T.rows[3].loot and T.rows[3].icon.shown and not T.rows[4].shown)
+tipLines=0 hover(T.rows[2]) assert(tipLines>=2)
+d.settings.topLoot=0 H.refresh()
+assert(T.rows[3].loot,"the Items tab lists all loot; Top loot only sizes the compact view")
+d.settings.topLoot=3
+click(T.tabs.buttons[1])
+assert(T.rows[1].mob==d.mobs[1] and not T.empty.shown)
+click(T.fold)
+assert(T.mini.shown and T.mini.overflow.shown)
+hover(T.mini.pause) hover(T.mini.journal)
+-- Minimap: tooltip summary and right-click journal.
+local M=HuntMasterMinimap
+tipLines=0 hover(M) assert(tipLines>=5)
+click(M,"RightButton")
+assert(J.shown and J.pages.Current.shown)
+-- Current hunt tab: cards, rows sorted by value, tooltips.
+local C_=J.pages.Current
+assert(C_.cards[2].value.text=="2g" and C_.list.rows[1].name.text:find("Silk Cloth",1,true))
+assert(C_.list.rows[1].total.text=="45s","30 x 150c, most valuable first")
+for i=1,3 do assert(C_.list.rows[i].shown) hover(C_.list.rows[i]) end
+assert(not C_.list.rows[4].shown and C_.list.rows[3].source.text:find("No price",1,true))
+for _,c in ipairs(C_.cards) do hover(c) end
+assert(C_.status.text:find("Open the Auction House",1,true))
+event("AUCTION_HOUSE_SHOW") H.refresh()
+click(C_.scan)
+assert(C_.scan.text=="Cancel refresh")
+click(C_.scan)
+event("AUCTION_HOUSE_CLOSED")
+-- Mobs view: one row per mob with kills.
+click(C_.view.buttons[2])
+assert(C_.mobs.shown and not C_.list.shown and C_.mobs.rows[1].shown and C_.mobs.rows[1].name.text:find("Brute",1,true))
+hover(C_.mobs.rows[1])
+click(C_.view.buttons[1])
+assert(C_.list.shown and not C_.mobs.shown)
+-- Finish, then History, the saved hunt view, Records and delete.
+d.mobs[1].goal=1 d.items[1].goal=1
+for i=#d.mobs,2,-1 do table.remove(d.mobs,i) end
+bags={[4306]=30}
+event("BAG_UPDATE_DELAYED")
+assert(d.state=="complete" and T.finish.shown)
+hover(T.more) hover(T.again)
+click(T.finish)
+assert(d.state=="setup" and #d.history>=1)
+H.book("History")
+local Hi=J.pages.History
+assert(Hi.list.rows[1].shown and Hi.list.rows[1].cells[7].text:find("Complete",1,true))
+hover(Hi.list.rows[1])
+click(Hi.list.rows[1])
+assert(C_.shown and C_.back.shown and C_.title.text:find("Hunt #",1,true) and C_.cards[1].label.text=="Value at finish")
+hover(C_.list.rows[1])
+H.book("Records")
+local R=J.pages.Records
+assert(R.cards[1].value.text~="" and R.cards[1].hunt)
+hover(R.cards[1])
+click(R.cards[1])
+assert(C_.shown and C_.delete.shown)
+local before=#d.history
+click(C_.delete) click(C_.delete)
+assert(#d.history==before-1 and Hi.shown)
+assert(next(d.records)==nil or d.records["Estimated value"].id~=R.cards[1].hunt.id)
+for _,t in ipairs({"Current","History","Records","Presets","Settings"}) do click(J.tabs[t]) assert(J.pages[t].shown) end
+SlashCmdList.HUNTMASTER("scale 120") assert(d.settings.scale==120)
+SlashCmdList.HUNTMASTER("records") assert(R.shown)
+SlashCmdList.HUNTMASTER("nonsense")
+pass("UI walkthrough: setup, presets, tracker, minimap, journal tabs, saved hunt view, delete, slash commands")
+
+---------------------------------------------------------------- 7. Editing a running hunt (2.2.0)
+local function killOf(npc) victim=victim+1 event("PARTY_KILL",units.player,"Creature-0-1-2-3-"..npc.."-"..victim) end
+bags={}
+fresh({mobs={mob(3)},items={},rule="All"})
+H.action("start")
+kill() kill()
+assert(H.add("2831","Giant Buzzard",2)==nil and #d.mobs==2 and d.mobs[2].n==0 and d.state=="running","add a mob mid-hunt")
+assert(d.session.edited)
+killOf("2831")
+assert(d.mobs[2].n==1 and H.stats().total==3)
+H.setCount(d.mobs[1],3) H.setCount(d.mobs[2],2)
+assert(d.state=="complete","typed counts can complete the hunt")
+H.setCount(d.mobs[2],1)
+assert(d.state=="paused","lowering a count reopens the hunt")
+H.action("resume")
+H.setGoal(d.mobs[2],1)
+assert(d.state=="complete","lowering a goal can complete it")
+H.setGoal(d.mobs[2],5)
+H.action("resume")
+H.removeGoal(d.mobs[1])
+assert(#d.mobs==1 and H.stats().total==1,"removed mob's kills leave the totals")
+-- A Loot goal added mid-hunt starts from what this hunt already looted; Bags reads the bags.
+loot(4306,7)
+assert(H.addItem(item(4306,20))==nil and d.items[1].n==7)
+assert(H.addItem(item(4306,5))~=nil,"duplicate item refused")
+bags={[2589]=4}
+assert(H.addItem(item(2589,10,true))==nil and d.items[2].n==4)
+H.setCount(d.items[2],9)
+assert(d.items[2].n==4,"bag goals follow the bags")
+H.removeGoal(d.items[2])
+-- Timer: a timeout returns to paused when the new deadline is later; 0 removes it.
+H.setTimer(1)
+assert(d.deadline==60)
+tick(70)
+assert(d.state=="timeout")
+H.setTimer(5)
+assert(d.state=="paused" and d.deadline==300)
+H.setTimer(0)
+assert(d.deadline==nil and d.minutes==0)
+H.action("resume")
+H.action("stop")
+assert(d.history[1].edited and d.history[1].mobs[1].id=="2831")
+-- Edit Hunt window: count fields, remove confirmation, Done.
+fresh({mobs={mob(10)},items={item(4306,50)},rule="All"})
+H.action("start") H.refresh()
+kill() kill() loot(4306,3)
+local T=HuntMasterTracker
+local S=HuntMasterSetup
+click(T.mini.edit)
+assert(S.shown and S.title.text=="Edit Hunt" and S.start.text=="Done" and not S.sound.shown)
+assert(S.mobs.rows[1].count.shown and S.items.rows[1].count.shown and S.mobHead[2].shown)
+local box=setmetatable({GetNumber=function() return 6 end},{__index=S.mobs.rows[1].count})
+S.mobs.rows[1].count.scripts.OnTextChanged(box,true)
+assert(d.mobs[1].n==2 and not d.session.edited,"held while typing")
+kill()
+assert(d.mobs[1].n==3)
+S.mobs.rows[1].count.scripts.OnEditFocusLost(S.mobs.rows[1].count)
+assert(d.mobs[1].n==6 and d.session.edited,"applies on leaving the box")
+box=setmetatable({GetNumber=function() return 1 end},{__index=S.mobs.rows[1].goal})
+S.mobs.rows[1].goal.scripts.OnTextChanged(box,true)
+kill()
+assert(d.state=="running" and d.mobs[1].goal==10,"a half-typed goal never completes the hunt")
+S.minutes.scripts.OnTextChanged(setmetatable({GetNumber=function() return 30 end},{__index=S.minutes}),true)
+click(S.start)
+assert(d.mobs[1].goal==1 and d.state=="running" and d.deadline==1800 and not S.shown,"Done applies every held box")
+H.setGoal(d.mobs[1],10) H.setTimer(0)
+H.editHunt()
+units.target="Creature-0-1-2-3-2831-1"
+click(S.addTarget)
+assert(#d.mobs==2 and d.state=="running")
+click(S.mobs.rows[1].del)
+assert(popup.dlg==StaticPopupDialogs.HUNTMASTER_REMOVE and #d.mobs==2)
+accept()
+assert(#d.mobs==1 and d.mobs[1].id=="2831")
+click(S.mobs.rows[1].del)
+assert(#d.mobs==0,"a mob with no kills is removed at once")
+click(S.start)
+assert(not S.shown and d.state=="running")
+-- Details row: right-click to type a count; tooltip; flash.
+H.add("2715","Dustbelcher Brute",5)
+d.expanded=true H.refresh()
+tipLines=0 hover(T.rows[1]) assert(tipLines>=3)
+click(T.rows[1],"RightButton")
+assert(popup.dlg==StaticPopupDialogs.HUNTMASTER_COUNT and popup.box.text=="0")
+accept("4")
+assert(d.mobs[1].n==4)
+kill()
+assert(d.state=="running" and H.flashes[d.mobs[1]]<0,"goal reached flashes green")
+assert(said("Dustbelcher Brute goal reached (5)"))
+H.action("stop")
+SlashCmdList.HUNTMASTER("edit")
+assert(S.shown and S.title.text=="New Hunt" and S.start.text=="Start Hunt")
+pass("editing mid-hunt: add, remove, counts, goals, items from the ledger, timer, Edit Hunt window, count prompt")
+
+---------------------------------------------------------------- 8. XP per hour
+xpNow,xpMax=0,1000
+fresh({mobs={mob(100)},items={},rule="All"})
+T=HuntMasterTracker
+d.expanded=nil
+H.action("start") H.refresh()
+event("PLAYER_XP_UPDATE","player")
+local rate,eta=H.xpInfo()
+assert(rate==0 and eta==nil)
+assert(T.mini.lines[2].left.text=="- XP/h" and T.mini.lines[2].right.text=="","no rate in the first minute")
+for i=1,6 do tick(10) end
+xpNow=100 event("PLAYER_XP_UPDATE","player")
+H.refresh()
+rate,eta=H.xpInfo()
+assert(d.session.xp==100 and math.abs(rate-100*3600/d.elapsed)<1e-6 and math.abs(eta-900*3600/rate)<1e-6)
+local X=T.mini.lines[2]
+assert(X.left.text==H.group(math.floor(rate)).." XP/h" and X.right.text:find("Level in",1,true))
+assert(T.xp.text:find("100 XP",1,true) and T.xp.text:find("level in",1,true))
+tipLines=0 hover(X.hit) assert(tipLines>=6,"XP hover: totals, level time and sources")
+xpMax=0
+assert(select(2,H.xpInfo())==nil,"no level ETA at max level")
+xpMax=1000
+d.settings.showXP=false H.refresh()
+assert(not X.left.shown)
+d.settings.showXP=true d.settings.showRate=false H.refresh()
+assert(X.left.shown and not T.mini.footer.shown)
+d.settings.showRate=true
+H.action("stop")
+local Hi=HuntMasterJournal.pages.History
+H.book("History")
+assert(Hi.list.rows[1].cells[6].text~="" and Hi.head[6].text=="XP/h")
+pass("XP per hour, level ETA, max level, XP line toggles, History XP/h column")
+
+---------------------------------------------------------------- 9. Resizable panels
+fresh({mobs={mob(5),{id="2831",name="Giant Buzzard",goal=5,n=0},{id="3",name="C",goal=5,n=0},
+    {id="4",name="D",goal=5,n=0},{id="5",name="E",goal=5,n=0}},items={},rule="All"})
+T=HuntMasterTracker
+d.expanded=nil
+H.action("start") H.refresh()
+local function shownRows(rows) local n=0 for _,r in ipairs(rows) do if r.shown then n=n+1 end end return n end
+assert(shownRows(T.mini.rows)==5)
+local function drag(f,w,h)
+    f.GetWidth=function() return w end
+    f.GetHeight=function() return h end
+    f.grip.scripts.OnMouseDown(f.grip)
+    assert(f.sizing)
+    f.scripts.OnSizeChanged(f,w,h)
+    f.grip.scripts.OnMouseUp(f.grip)
+    f.GetWidth,f.GetHeight=nil,nil
+    assert(not f.sizing)
+end
+drag(T,320,T.chrome+3*T.rowH)
+local snapped=T.chrome+3*T.rowH+T.ov
+drag(T,320,snapped)
+assert(d.layout.compact.rows==3,"releasing at the snapped height keeps the rows")
+assert(d.layout.compact.w==320 and d.layout.compact.rows==3 and shownRows(T.mini.rows)==3 and T.mini.overflow.shown)
+assert(d.layout.tracker==nil)
+drag(T,900,snapped)
+assert(d.layout.compact.w==900)
+H.refresh()
+reload() H.refresh()
+T=HuntMasterTracker
+assert(d.layout.compact.rows==3 and shownRows(T.mini.rows)==3,"tracker size survives reload")
+d.settings.lock=true H.applySettings()
+assert(not T.grip.shown and T.grip.locked)
+T.grip.scripts.OnMouseDown(T.grip)
+assert(not T.sizing,"locked tracker does not resize")
+d.settings.lock=false H.applySettings()
+local J=HuntMasterJournal
+H.book("History")
+drag(J,900,700)
+Hi=J.pages.History
+assert(d.layout.journal.w==900 and Hi.list.count==math.floor((700-122)/22))
+assert(J.pages.Current.list.count==math.floor((700-226)/20))
+S=HuntMasterSetup
+drag(S,500,488+6*22)
+assert(S.mobs.count==6 and S.items.count==6)
+reload()
+J,S=HuntMasterJournal,HuntMasterSetup
+assert(J.pages.History.list.count==26 and S.mobs.count==6,"window sizes survive reload")
+SlashCmdList.HUNTMASTER("reset layout")
+assert(next(d.layout)==nil and J.pages.History.list.count==15 and S.mobs.count==3)
+pass("resizable tracker, journal and setup; rows follow height; lock; persistence; reset layout")
+
+---------------------------------------------------------------- 10. Settings, compartment and bindings
+fresh({mobs={mob(50)},items={item(4306,20)},rule="All"})
+H.action("start") H.refresh()
+T,J,S=HuntMasterTracker,HuntMasterJournal,HuntMasterSetup
+H.book("Settings")
+local St=J.pages.Settings
+assert(J.shown and St.shown)
+local function check(key) for _,c in ipairs(St.checks) do if c.key==key then return c end end end
+click(check("showGold"))
+assert(not d.settings.showGold and not T.mini.gold.shown)
+click(check("showGold"))
+click(check("showItems"))
+assert(not d.settings.showItems and not T.mini.rows[2].shown)
+click(check("showItems"))
+assert(T.mini.rows[2].shown and T.mini.rows[2].mob==d.items[1])
+click(check("minimap"))
+assert(not HuntMasterMinimap.shown)
+click(check("minimap"))
+assert(HuntMasterMinimap.shown)
+click(check("announce"))
+for i=#printed,1,-1 do printed[i]=nil end
+loot(4306,20)
+assert(d.items[1].n==20)
+assert(not said("Silk Cloth goal reached"),"announce off")
+click(check("announce"))
+St.opacity.slider.scripts.OnValueChanged(St.opacity.slider,52,true)
+assert(d.settings.opacity==50 and St.opacity.value.text=="50%")
+St.scale.slider.scripts.OnValueChanged(St.scale.slider,150,true)
+assert(d.settings.scale==150)
+click(St.density.buttons[3])
+assert(d.settings.density=="Roomy" and T.rowH==32)
+click(St.density.buttons[1])
+assert(T.rowH==18)
+for _,c in ipairs(St.checks) do hover(c) end
+click(St.reset)
+-- Addon compartment and key bindings.
+J:Hide()
+HuntMaster_OnCompartmentClick(nil,"RightButton")
+assert(J.shown and J.pages.Current.shown)
+tipLines=0 HuntMaster_OnCompartmentEnter(nil,HuntMasterMinimap) assert(tipLines>=5)
+HuntMaster_OnCompartmentLeave()
+HuntMaster_OnCompartmentClick(nil,"LeftButton")
+assert(d.hidden)
+HuntMaster_Binding("toggle")
+assert(not d.hidden)
+HuntMaster_Binding("pause") assert(d.state=="paused")
+HuntMaster_Binding("pause") assert(d.state=="running")
+HuntMaster_Binding("edit") assert(S.shown and S.title.text=="Edit Hunt")
+HuntMaster_Binding("journal")
+assert(BINDING_HEADER_HUNTMASTER and BINDING_NAME_HUNTMASTER_EDIT)
+local xml=io.open("HuntMaster/Bindings.xml"):read("*a")
+for _,a in ipairs({"toggle","pause","journal","edit"}) do assert(xml:find('HuntMaster_Binding("'..a..'")',1,true)) end
+local toc=io.open("HuntMaster/HuntMaster.toc"):read("*a")
+assert(toc:find("AddonCompartmentFunc: HuntMaster_OnCompartmentClick",1,true))
+-- One version everywhere: the TOC and the guide's heading (scripts/hm.py bump keeps them in step).
+local version=toc:match("## Version: (%d+%.%d+%.%d+)\n")
+assert(version and io.open("HuntMaster/README.md"):read("*l")=="# HuntMaster "..version,"TOC and README versions differ")
+-- Hunt names: rename a saved hunt; the zone is recorded at start.
+H.action("stop")
+H.book("Current",d.history[1])
+local C_=J.pages.Current
+assert(C_.rename.shown)
+click(C_.rename)
+accept("Badlands brutes")
+assert(d.history[1].name=="Badlands brutes" and C_.title.text:find("Badlands brutes",1,true))
+H.book("History")
+assert(J.pages.History.list.rows[1].cells[3].text:find("Badlands brutes",1,true))
+H.book("Current",d.history[1])
+click(C_.rename) accept("")
+assert(d.history[1].name==nil)
+function GetRealZoneText() return "Badlands" end
+fresh({mobs={mob(5)},items={},rule="All"})
+H.action("start")
+assert(d.session.zone=="Badlands")
+kill()
+H.action("stop")
+H.book("History")
+assert(HuntMasterJournal.pages.History.list.rows[1].cells[3].text=="Badlands")
+GetRealZoneText=nil
+pass("settings tab, density, opacity, scale, toggles, compartment, key bindings, hunt rename and zone")
+
+---------------------------------------------------------------- 11. Free mode and the kill ledger (3.0)
+local unitNames,creature={},{}
+function UnitName(u) return unitNames[u] or "Brute" end
+function UnitCreatureType(u) return creature[u] end
+bags={}
+fresh({mobs={mob(5)},items={},rule="All",mode="Individual"})
+SlashCmdList.HUNTMASTER("go")
+assert(d.state=="running" and d.mode=="Free" and #d.mobs==0 and d.stash and d.stash.mobs[1].goal==5,"quick Free hunt keeps the setup")
+T=HuntMasterTracker
+killOf("3001")
+assert(#d.mobs==1 and d.mobs[1].name=="NPC #3001" and d.mobs[1].n==1 and d.session.ledger["3001"].n==1,"an unseen mob is added at 1")
+units.mouseover="Creature-0-1-2-3-3001-77" unitNames.mouseover="Scorpid Worker"
+event("UPDATE_MOUSEOVER_UNIT")
+assert(d.mobs[1].name=="Scorpid Worker" and d.session.ledger["3001"].name=="Scorpid Worker" and d.names["3001"]=="Scorpid Worker")
+killOf("3001") killOf("3002") killOf("3002") killOf("3002")
+assert(#d.mobs==2 and H.allKills(d.session)==5 and d.mobs[1].n==2)
+units.target="Creature-0-1-2-3-4075-1" unitNames.target="Rat" creature.target="Critter"
+event("PLAYER_TARGET_CHANGED")
+killOf("4075")
+assert(#d.mobs==2 and not d.session.ledger["4075"],"critters are ignored")
+d.settings.ignoreCritters=false
+killOf("4075")
+assert(#d.mobs==3 and H.find("4075").name=="Rat")
+d.settings.ignoreCritters=true
+-- Compact: the top mobs by kills and a "+N more" line.
+d.settings.topMobs=1 d.expanded=nil H.refresh()
+assert(T.mini.rows[1].mob.id=="3002" and not T.mini.rows[2].shown and T.mini.overflow.text:find("+2 more mobs",1,true))
+assert(T.mini.sub.text:find("6 kills",1,true) and T.mini.sub.text:find("3 mobs",1,true))
+d.settings.topMobs=3 H.refresh()
+assert(T.mini.rows[3].shown)
+-- Remove for this hunt, or always ignore.
+S=HuntMasterSetup
+H.editHunt()
+local function rowOf(id) for _,r in ipairs(S.mobs.rows) do if r.value and r.value.id==id then return r end end end
+click(rowOf("4075").del)
+assert(popup.dlg==StaticPopupDialogs.HUNTMASTER_REMOVE)
+accept()
+killOf("4075")
+assert(not H.find("4075") and not d.session.ledger["4075"],"removed for this hunt")
+click(rowOf("3001").del)
+popup.dlg.OnAlt(popup.self,popup.data)
+assert(d.ignore["3001"]=="Scorpid Worker" and not H.find("3001"))
+click(S.start)
+H.action("stop")
+assert(d.state=="setup" and d.mode=="Individual" and #d.mobs==1 and d.mobs[1].goal==5 and not d.stash,"setup restored")
+assert(d.history[1].mode=="Free" and d.history[1].allKills==3)
+SlashCmdList.HUNTMASTER("go")
+killOf("3001")
+assert(#d.mobs==0,"ignored in every Free hunt")
+H.action("stop")
+-- Continue Farming counts every kill.
+fresh({mobs={mob(1)},items={},rule="All"})
+H.action("start")
+kill()
+assert(d.state=="complete")
+H.action("continue")
+killOf("3005")
+assert(H.find("3005") and H.find("3005").free and H.mode()=="Free")
+H.action("stop")
+assert(not H.find("3005"),"auto-added mobs do not carry into the next hunt")
+-- A goal hunt keeps other kills in the ledger only.
+fresh({mobs={mob(5)},items={},rule="All"})
+H.action("start") d.expanded=true H.refresh()
+T=HuntMasterTracker
+killOf("3005") kill()
+assert(#d.mobs==1 and d.session.ledger["3005"].n==1 and d.mobs[1].n==1 and H.stats().total==1)
+local other
+for _,r in ipairs(T.rows) do if r.shown and r.other then other=r end end
+assert(other and other.info.text:find("not a goal",1,true))
+tipLines=0 hover(other) assert(tipLines>=3)
+H.adjust(d.mobs[1],2)
+assert(d.session.ledger["2715"].n==3,"corrections keep the ledger in step")
+H.action("stop")
+assert(d.history[1].allKills==4 and d.history[1].kills==3)
+boot({mode="Unlimited",mobs={},state="setup",presets={x={mode="Unlimited",mobs={},items={}}}})
+assert(d.mode=="Free" and d.presets.x.mode=="Free" and d.version==6,"Unlimited saves become Free")
+pass("Free mode: auto-add, names, critters, top mobs, remove and ignore, quick start keeps setup, continue farming, ledger")
+
+---------------------------------------------------------------- 12. Loot per mob
+local lootSlots={}
+function GetNumLootItems() return #lootSlots end
+function GetLootSlotType(i) return lootSlots[i].money and 2 or 1 end
+function GetLootSlotLink(i) return lootSlots[i].link end
+function GetLootSourceInfo(i) return unpack(lootSlots[i].src) end
+bags={}
+fresh({mobs={},items={},rule="All",mode="Free"})
+H.action("start")
+local g1,g2="Creature-0-1-2-3-3010-501","Creature-0-1-2-3-3011-502"
+event("PARTY_KILL",units.player,g1) event("PARTY_KILL",units.player,g2)
+lootSlots={{link=link(4306),src={g1,3}},{money=true,src={g1,250}}}
+event("LOOT_READY")
+loot(4306,3)
+chat("CHAT_MSG_MONEY","You loot 2 Silver 50 Copper")
+event("LOOT_CLOSED")
+local A,B=d.session.ledger["3010"],d.session.ledger["3011"]
+assert(A.looted==1 and A.items["4306:0"]==3 and A.coins==250 and A.drops[4306]==1,"one corpse")
+-- Area loot: one slot from two corpses; coins split by each corpse's share.
+lootSlots={{link=link(4306),src={g1,2,g2,4}},{money=true,src={g1,100,g2,300}}}
+event("LOOT_READY")
+loot(4306,6)
+chat("CHAT_MSG_MONEY","You loot 4 Silver")
+assert(A.items["4306:0"]==5 and B.items["4306:0"]==4,"items by source quantity")
+assert(A.coins==350 and B.coins==300 and A.looted==1 and B.looted==1 and A.drops[4306]==1 and B.drops[4306]==1)
+event("LOOT_CLOSED")
+wait(4)
+loot(2589,1)
+assert(d.session.loot["2589:0"] and not A.items["2589:0"] and not B.items["2589:0"],"pushed items stay in the total only")
+assert(H.mobValue(A,H.value(d.session,true))==350+5*150)
+H.book("Current")
+local CJ=HuntMasterJournal.pages.Current
+click(CJ.view.buttons[2])
+assert(CJ.mobs.rows[1].shown and CJ.mobs.rows[1].drop.text:find("100%",1,true))
+tipLines=0 hover(CJ.mobs.rows[1]) assert(tipLines>=5)
+click(CJ.view.buttons[1])
+H.closeBook()
+lootSlots={}
+pass("loot per mob: one corpse, area loot by source, coin split, pushed items unattributed, drop rates, Mobs view")
+
+---------------------------------------------------------------- 13. Accurate rates and values
+local realInfo=C_Item.GetItemInfo
+fresh({mobs={},items={},rule="All",mode="Free"})
+T=HuntMasterTracker
+H.action("start") d.expanded=nil H.refresh()
+tick(60)
+loot(4306,10)
+H.action("pause")
+C_Item.GetItemInfo=function() end
+H.cachedSession=nil H.refresh()
+assert(T.mini.gold.text:find("pricing",1,true),"items without details are flagged")
+C_Item.GetItemInfo=realInfo
+event("GET_ITEM_INFO_RECEIVED",4306)
+tick(1)
+assert(d.state=="paused" and not T.mini.gold.text:find("pricing",1,true) and T.mini.gold.text=="15s est.",
+    "a paused hunt updates once item details arrive")
+H.action("resume")
+-- Valuation: auction prices after the 5% cut; Best takes the higher of vendor and auction.
+d.quotes[market.."4306:0"]={at=server,price=1000}
+local function net(mode) d.settings.valuation=mode return H.value(d.session,true) end
+local v=net("Best") assert(v.lines["4306:0"].net==950 and v.auction==9500 and v.vendor==0)
+v=net("Vendor") assert(v.lines["4306:0"].net==150 and v.vendor==1500 and v.auction==0)
+v=net("Auction") assert(v.lines["4306:0"].net==950)
+d.quotes[market.."4306:0"]={at=server,price=100}
+v=net("Best") assert(v.lines["4306:0"].net==150 and v.vendor==1500,"vendor beats a low auction price")
+v=net("Auction") assert(v.lines["4306:0"].net==95)
+d.settings.valuation="Best"
+chat("CHAT_MSG_MONEY","You loot 1 Gold")
+H.cachedSession=nil H.refresh()
+assert(T.mini.gold.text=="1.1g est." and T.earn.text:find("1.1g est.",1,true) and T.coins.text=="incl. coins 1g","one number: coins plus items")
+local tip=tipOf(T.mini.lines[3].hit)
+assert(tip:find("Coins looted=",1,true) and tip:find("Items=",1,true),"the hover splits coins and items")
+-- XP: kills, quests and rested; level time with rested XP running out.
+local restPool
+function GetXPExhaustion() return restPool end
+xpNow,xpMax=0,10000
+fresh({mobs={},items={},rule="All",mode="Free"})
+T=HuntMasterTracker
+d.settings.idleMinutes=0 -- this test waits ten minutes without activity
+H.action("start")
+event("PLAYER_XP_UPDATE","player")
+H.learn("3020","Scorpid")
+for i=1,60 do tick(10) end
+killOf("3020")
+event("CHAT_MSG_COMBAT_XP_GAIN","Scorpid dies, you gain 200 experience. (+100 exp Rested bonus)")
+xpNow=200 event("PLAYER_XP_UPDATE","player")
+xpNow=500 event("PLAYER_XP_UPDATE","player")
+local s=d.session
+assert(s.xp==500 and s.killXP==200 and s.rested==100 and s.ledger["3020"].xp==200 and s.ledger["3020"].rested==100)
+d.expanded=true H.refresh()
+local tip=tipOf(T.stats.xp.hit)
+assert(tip:find("From kills=200",1,true) and tip:find("Quests and other=300",1,true) and tip:find("Rested bonus=100",1,true))
+restPool=300
+local rate,eta,lasts=H.xpInfo()
+assert(rate==3000 and math.abs(lasts-1800)<1e-6 and math.abs(eta-13800)<1e-6,"rested runs out, then the base rate applies")
+restPool=nil
+rate,eta=H.xpInfo()
+assert(math.abs(eta-11400)<1e-6)
+assert(H.pace("kills")==6 and H.pace("xp")==3000,"recent rates over active time")
+H.action("pause") tick(600) H.action("resume")
+assert(H.pace("kills")==6,"pauses never dilute recent rates")
+pass("rates: paused value refresh, pricing flag, valuation modes and AH cut, coins vs value, XP split, rested ETA, recent rates")
+
+---------------------------------------------------------------- 14. Auto-pause
+local resting,taxi,ghost=false,false,false
+function IsResting() return resting end
+function UnitOnTaxi() return taxi end
+function UnitIsDeadOrGhost() return ghost end
+fresh({mobs={},items={},rule="All",mode="Free"})
+T=HuntMasterTracker
+H.action("start") d.expanded=nil H.refresh()
+tick(30) killOf("3030")
+resting=true event("PLAYER_UPDATE_RESTING")
+assert(d.state=="paused" and d.auto=="in town" and T.mini.head.text:find("Paused: in town",1,true))
+local e=d.elapsed
+tick(30)
+assert(d.elapsed==e,"no time counted in town")
+resting=false tick(1)
+assert(d.state=="running" and not d.auto)
+H.action("pause") resting=true tick(1) resting=false tick(1)
+assert(d.state=="paused" and not d.auto,"a manual pause is never resumed automatically")
+H.action("resume")
+resting=true tick(1) assert(d.auto=="in town")
+H.action("resume") tick(1) tick(1)
+assert(d.state=="running","a manual resume overrides the current reason")
+resting=false tick(1) resting=true tick(1)
+assert(d.auto=="in town","and pauses again after leaving and coming back")
+resting=false tick(1)
+taxi=true event("PLAYER_CONTROL_LOST") assert(d.auto=="on flight")
+taxi=false event("PLAYER_CONTROL_GAINED") assert(d.state=="running")
+ghost=true tick(1) assert(d.state=="running","death pause is off by default")
+d.settings.autoDead=true tick(1) assert(d.auto=="dead")
+ghost=false tick(1) assert(d.state=="running")
+killOf("3030")
+local before=d.elapsed
+for i=1,301 do tick(1) end
+assert(d.state=="paused" and d.auto=="idle" and d.elapsed==before,"idle time is taken back")
+event("PLAYER_REGEN_DISABLED")
+assert(d.state=="running" and not d.auto,"combat resumes an idle pause")
+d.settings.idleMinutes=0
+for i=1,400 do tick(1) end
+assert(d.state=="running")
+pass("auto-pause: town, flight, death, idle rollback, manual pause and resume win")
+
+---------------------------------------------------------------- 15. Compact sections
+fresh({mobs={mob(5)},items={item(2589,10)},rule="All"})
+T=HuntMasterTracker
+H.action("start") d.expanded=nil H.refresh()
+loot(4306,20) loot(7777,1) loot(1234,1) loot(2589,2)
+d.settings.topLoot=2 H.cachedSession=nil H.refresh()
+local rows={}
+for _,r in ipairs(T.mini.rows) do if r.shown then rows[#rows+1]=r end end
+assert(#rows==4 and rows[1].mob==d.mobs[1] and rows[2].mob==d.items[1])
+assert(rows[3].loot.key=="4306:0" and rows[4].loot.item.id==1234 and rows[3].count.text:find("x20",1,true),"most valuable loot, goals excluded")
+tipLines=0 hover(rows[3]) assert(tipLines>=3)
+assert(T.mini.head.text:find("Hunting",1,true) and T.mini.sub.text:find("5 left",1,true))
+d.settings.topLoot=0 H.refresh()
+rows={}
+for _,r in ipairs(T.mini.rows) do if r.shown then rows[#rows+1]=r end end
+assert(#rows==2)
+H.book("Settings")
+local St=HuntMasterJournal.pages.Settings
+St.topLoot.slider.scripts.OnValueChanged(St.topLoot.slider,4,true)
+assert(d.settings.topLoot==4)
+click(St.valuation.buttons[3]) assert(d.settings.valuation=="Vendor")
+click(St.valuation.buttons[1])
+d.ignore["9"]="Ogre"
+H.book("Settings")
+click(St.catButtons.Hunting)
+assert(St.sections.Hunting.frame.shown and not St.sections.General.frame.shown)
+assert(St.ignored.rows[1].shown and St.ignored.rows[1].name.text:find("Ogre",1,true))
+click(St.ignored.rows[1].del)
+assert(next(d.ignore)==nil and not St.ignored.rows[1].shown and St.ignored.empty.shown)
+pass("compact sections: goals, item goals, top loot, header lines, settings for top lists, valuation and ignored mobs")
+
+---------------------------------------------------------------- 16. Free hunt layout (in-game feedback)
+xpNow,xpMax=0,1000
+local zone="Stormwind City"
+function GetRealZoneText() return zone end
+fresh({mobs={},items={},rule="All",mode="Free"})
+d.layout.compact={w=260,rows=1} -- an old compact size of one goal row
+d.settings.topMobs,d.settings.topLoot,d.settings.density,d.settings.idleMinutes=3,3,"Roomy",0
+T=HuntMasterTracker
+H.action("start") d.expanded=nil H.refresh()
+assert(d.session.zone=="Stormwind City")
+zone="Elwynn Forest"
+for i=1,3 do killOf("3040") end killOf("3041") killOf("3041") killOf("3042") killOf("3043")
+loot(4306,4) loot(1234,1)
+H.cachedSession=nil H.refresh()
+local shown={}
+for _,r in ipairs(T.mini.rows) do if r.shown then shown[#shown+1]=r end end
+assert(#shown==5 and shown[1].mob.id=="3040" and shown[3].mob and shown[4].loot and shown[5].loot,"top 3 mobs and top loot ignore the goal row limit")
+assert(T.mini.overflow.text=="+1 more mob  •  + for all","no scroll note without goals")
+assert(not shown[1].bar.shown and shown[1].h==24 and shown[1].oy==-(48-8),"one-line rows, no gap for a missing bar")
+assert(d.session.zone=="Elwynn Forest","the zone of most kills")
+-- "now" appears only once it differs from the hunt average.
+tick(120) H.refresh()
+d.expanded=true H.refresh()
+assert(not T.rate.text:find("now",1,true))
+for i=1,15 do tick(60) end H.refresh()
+assert(T.rate.text:find("now",1,true))
+-- XP tile: none before any XP; none at the level cap.
+d.expanded=true H.refresh()
+assert(T.xp.shown and T.rate.shown and T.earn.shown)
+event("PLAYER_XP_UPDATE","player")
+event("CHAT_MSG_COMBAT_XP_GAIN","Defias Bandit dies, you gain 50 experience.")
+xpNow=50 event("PLAYER_XP_UPDATE","player")
+tick(1) tick(1) H.refresh()
+assert(T.xp.text:find("50 XP",1,true))
+assert(T.rows[1].info.text:find("43%",1,true) and T.rows[1].bar.shown,"share of all kills, with a share bar")
+xpMax=0 tick(1) H.refresh()
+assert(not T.xp.shown)
+d.expanded=nil H.refresh()
+assert(not T.mini.lines[2].left.shown,"compact hides XP/h at the level cap")
+xpMax=1000
+H.action("stop")
+assert(d.history[1].zone=="Elwynn Forest")
+GetRealZoneText=nil
+d.settings.density="Comfortable"
+pass("Free hunt layout: top lists beyond the row limit, one-line rows, hunt zone, now rates, XP lines, kill share")
+
+---------------------------------------------------------------- 17. Value labels, Pause placement, first-minute rates
+fresh({mobs={},items={},rule="All",mode="Free"})
+T=HuntMasterTracker
+H.action("start") d.expanded=nil H.refresh()
+killOf("3050")
+chat("CHAT_MSG_MONEY","You loot 5 Silver")
+tick(10) H.refresh()
+assert(T.mini.footer.text=="- kills/h" and T.mini.timer.text=="" and T.mini.gold.text=="5s est." and T.mini.rate.text=="-/h",
+    "no rates in the first minute")
+tick(50) H.refresh()
+assert(T.mini.footer.text=="60 kills/h" and T.mini.rate.text=="3g/h")
+d.expanded=true H.refresh()
+assert(T.pause.shown and T.reset.shown and T.stop.shown and T.earn.text:find("5s est.",1,true) and T.rate.text:find("1 kills",1,true))
+local tip=tipOf(T.stats.kills.hit)
+assert(tip:find("This hunt=1",1,true) and tip:find("Most killed=",1,true))
+assert(T.time.text=="Active  00:01:00" and T.progress.text:find("1 kill",1,true))
+d.deadline=d.elapsed+600 H.refresh()
+assert(T.mini.timer.text=="Left 00:10:00" and T.eta.text=="Left 00:10:00","a timer shows the time left")
+d.deadline=nil
+SlashCmdList.HUNTMASTER("stats") assert(said("XP/h") and said("est."))
+click(T.pause) assert(d.state=="paused" and T.pause.text=="Resume")
+click(T.pause)
+H.action("stop")
+pass("2.2 stat lines with hovers, time left, Pause in the Details title bar, rates after the first minute")
+
+---------------------------------------------------------------- 18. Drop-rate ETA, mob database, mob tooltips, settings (3.1)
+do
+local hooks,registered={},nil
+TooltipDataProcessor={AddTooltipPostCall=function(kind,fn) hooks[kind]=fn end}
+Enum.TooltipDataType={Item=0,Unit=2,Object=3}
+Settings={RegisterCanvasLayoutCategory=function(frame,name) registered={frame=frame,name=name} return registered end,
+    RegisterAddOnCategory=function(cat) cat.added=true end}
+local shift=false
+function IsShiftKeyDown() return shift end
+local n=0
+-- One looted corpse: its coins and the items on it.
+local function corpse(npc,drops)
+    n=n+1
+    local g="Creature-0-1-2-3-"..npc.."-"..(9000+n)
+    event("PARTY_KILL",units.player,g)
+    lootSlots={{money=true,src={g,50}}}
+    for id,qty in pairs(drops or {}) do lootSlots[#lootSlots+1]={link=link(id),src={g,qty}} end
+    event("LOOT_READY")
+    for id,qty in pairs(drops or {}) do loot(id,qty) end
+    chat("CHAT_MSG_MONEY","You loot 50 Copper")
+    event("LOOT_CLOSED")
+    wait(4)
+end
+HuntMasterShared=nil
+bags={}
+fresh({mobs={},items={},rule="All",mode="Free"})
+d.settings.idleMinutes=0
+assert(registered and registered.added and registered.name=="HuntMaster","listed in Options → AddOns")
+assert(H.sharedCount()==0 and HuntMasterShared.version==1)
+H.learn("3100","Defias Bandit") H.learn("3101","Defias Wizard")
+-- Hunt 1: bandits drop one Linen Cloth on 4 of 10 corpses, wizards two on 3 of 5.
+H.action("start")
+for i=1,10 do corpse("3100",i<=4 and {[2589]=1} or nil) end
+for i=1,5 do corpse("3101",i<=3 and {[2589]=2} or nil) end
+assert(H.mobInfo("3100").n==10 and H.sharedCount()==0,"the running hunt counts before it is saved")
+H.action("stop")
+local B,W=HuntMasterShared.mobs["3100"],HuntMasterShared.mobs["3101"]
+assert(B.n==10 and B.looted==10 and B.items[2589].q==4 and B.items[2589].d==4 and B.coins==500 and B.name=="Defias Bandit")
+assert(W.n==5 and W.items[2589].q==6 and W.items[2589].d==3 and W.hunts==1)
+assert(H.mobInfo("3100").n==10,"a saved hunt is not counted twice")
+-- A new account database fills itself once from this character's history.
+HuntMasterShared=nil reload()
+assert(H.sharedCount()==2 and HuntMasterShared.mobs["3100"].n==10)
+reload()
+assert(HuntMasterShared.mobs["3100"].n==10,"seeded once per character")
+d.settings.idleMinutes=0
+
+-- New Hunt: the best mob for an item goal, with enough kills for it.
+d.mode,d.rule="Individual","Loot"
+H.addItem(item(2589,20)) H.addItem(item(4306,5))
+local Su=HuntMasterSetup
+Su:Show() H.drawSetup()
+local info=H.dropInfo(d.items[1])
+assert(info.best.id=="3101" and math.abs(info.best.per-1.2)<1e-9 and #info.sources==2 and not info.eta)
+assert(Su.ready.text:find("no drop data yet for 1 item",1,true),"Silk Cloth has no known source")
+assert(Su.items.rows[1].src.shown and not Su.items.rows[2].src.shown)
+local tip=tipOf(Su.items.rows[1])
+assert(tip:find("Drops from=Defias Wizard 60%",1,true) and tip:find("Best to farm=Defias Wizard",1,true))
+assert(tipOf(Su.items.rows[2]):find("No drops seen yet",1,true))
+hover(Su.items.rows[1].src)
+click(Su.items.rows[1].src)
+assert(d.mobs[1].id=="3101" and d.mobs[1].goal==17,"20 cloth at 1.2 per kill")
+assert(not Su.items.rows[1].src.shown,"already a target")
+H.removeGoal(d.items[2])
+
+-- Hunt 2: two bandit corpses with one cloth each. Bandit rate: (2 + 0.4*10) / (2+10) = 0.5.
+H.action("start") d.expanded=nil
+local T=HuntMasterTracker
+tick(600)
+corpse("3100",{[2589]=1}) corpse("3100",{[2589]=1})
+local g=d.items[1]
+assert(g.n==2)
+info=H.dropInfo(g)
+assert(math.abs(info.perKill-.5)<1e-9 and info.killsLeft==36 and math.abs(info.eta-10800)<1)
+assert(info.confidence=="fair" and info.found==9 and info.killing and info.best.id=="3101")
+assert(H.dropLeft(g)=="36 kills  •  3h 00m" and H.dropEta(g)=="3h 00m")
+assert(H.mobInfo("3100").n==12,"saved hunts plus the running one")
+H.refresh()
+local row
+for _,r in ipairs(T.mini.rows) do if r.shown and r.mob==g then row=r end end
+assert(row and row.count.text:find("3h 00m",1,true) and row.count.text:find("/ 20",1,true),"time left beside the count")
+assert(T.mini.timer.text=="ETA 03:00:00","Loot rule: the item goal sets the hunt ETA")
+tip=tipOf(row)
+assert(tip:find("Kills left=36",1,true) and tip:find("Time left=3h 00m",1,true) and tip:find("Drop rate=1 per 2 kills",1,true))
+assert(tip:find("Based on=9 drops in 17 corpses",1,true))
+d.rule="All" H.refresh() assert(T.mini.timer.text=="","All: no wizard kills yet, so no ETA")
+d.rule="Any" H.refresh() assert(T.mini.timer.text=="ETA 03:00:00","Any: the fastest known goal")
+d.rule="Kills" H.refresh() assert(T.mini.timer.text=="")
+d.rule="Loot"
+d.expanded=true H.refresh()
+click(T.tabs.buttons[2])
+for _,r in ipairs(T.rows) do if r.shown and r.mob==g then row=r end end
+assert(row.info.text=="2 / 20  •  10%  •  36 kills  •  3h 00m")
+d.expanded=nil
+-- Little data: the estimate is marked rough.
+H.addItem(item(4306,5))
+corpse("3100",{[4306]=1})
+assert(H.dropInfo(d.items[2]).confidence=="rough" and H.dropEta(d.items[2]):sub(1,1)=="~")
+assert(H.dropInfo(d.items[1]).killsLeft==39,"three bandit corpses this hunt: 18 / (6/13)")
+H.removeGoal(d.items[2])
+
+-- Mob tooltips.
+local unit=hooks[2]
+local function mobTip(npc,guid)
+    tipLines,tipText=0,""
+    unit(GameTooltip,{guid=guid or ("Creature-0-1-2-3-"..npc.."-1")})
+    return tipText
+end
+tip=mobTip("3101")
+assert(tip:find("HuntMaster=5 kills",1,true) and tip:find("/kill",1,true) and tip:find("Target=0 / 17",1,true))
+assert(tip:find("Goal: Linen Cloth 60%",1,true),"goal items first, in green")
+shift=true tip=mobTip("3101") shift=false
+assert(tip:find("Goal: Linen Cloth=60%  •  1.2 each",1,true) and tip:find("Looted=5 of 5",1,true))
+assert(mobTip("9999")=="","nothing for an unknown mob")
+unit({},{guid="Creature-0-1-2-3-3101-1"})
+issecretvalue=function(v) return v=="SECRET" end
+assert(mobTip(nil,"SECRET")=="")
+issecretvalue=nil
+d.settings.mobTips="Off" assert(mobTip("3101")=="")
+d.settings.mobTips="Full" assert(mobTip("3100"):find("Looted=13 of 13",1,true))
+d.settings.mobTips="Compact" d.settings.tipDrops=0
+assert(not mobTip("3100"):find("Linen",1,true))
+d.settings.tipDrops=3
+
+-- Settings: categories, Defaults per page, prices, data.
+H.book("Settings")
+local J=HuntMasterJournal
+local St=J.pages.Settings
+for _,name in ipairs({"General","Tracker","Hunting","Alerts","Tooltips","Prices","Data"}) do
+    click(St.catButtons[name])
+    assert(St.sections[name].frame.shown and St.cat==name)
+    hover(St.catButtons[name])
+end
+local function check(key) for _,c in ipairs(St.checks) do if c.key==key then return c end end end
+click(check("itemEta"))
+assert(d.settings.itemEta==false)
+for _,r in ipairs(T.mini.rows) do if r.shown and r.mob==g then assert(not r.count.text:find("3h",1,true)) end end
+d.settings.opacity=50
+click(St.sections.Tracker.defaults)
+assert(d.settings.itemEta==true and d.settings.opacity==50,"Defaults restores only its own page")
+click(St.quoteDays.buttons[1]) assert(d.settings.quoteDays==1 and H.maxAge()==86400)
+click(St.quoteDays.buttons[3]) assert(d.settings.quoteDays==7)
+d.quotes["Realm/Horde/2589:0"]={at=server-10,price=1000}
+assert(H.value(d.session,true).lines["2589:0"].source=="HuntMaster")
+click(check("priceScans"))
+assert(H.value(d.session,true).lines["2589:0"].source=="Vendor","scans turned off")
+click(St.sections.Prices.defaults) assert(d.settings.priceScans)
+click(St.mobTips.buttons[3]) assert(d.settings.mobTips=="Full")
+click(St.sections.Tooltips.defaults) assert(d.settings.mobTips=="Compact")
+click(St.catButtons.Data)
+assert(St.mobCount.text:find("2 mobs and 0 node types known",1,true))
+click(St.clear) assert(St.clear.text=="Click again to confirm" and H.sharedCount()==2)
+click(St.clear) assert(H.sharedCount()==0 and St.clear.text=="Clear mob database")
+assert(H.mobInfo("3101").n==0 and H.mobInfo("3100").n==3,"only the running hunt is left")
+click(St.rebuild) click(St.rebuild)
+assert(H.sharedCount()==2 and HuntMasterShared.mobs["3100"].n==10)
+St.history.slider.scripts.OnValueChanged(St.history.slider,100,true)
+assert(d.settings.historySize==100)
+click(St.resetAll) click(St.resetAll)
+assert(d.settings.historySize==200 and d.settings.opacity==94)
+J:Hide()
+click(registered.frame.open)
+assert(J.shown and St.shown and St.cat=="Data")
+J:Hide() SlashCmdList.HUNTMASTER("config") assert(J.shown and St.shown)
+H.action("stop")
+assert(HuntMasterShared.mobs["3100"].n==13 and HuntMasterShared.mobs["3100"].hunts==2)
+lootSlots={}
+pass("3.1: shared mob database, drop-rate ETA, hunt ETA by rule, best mob in New Hunt, mob tooltips, settings pages")
+end
+
+---------------------------------------------------------------- 19. Bags, durability, alerts, auto-start, auto-finish (3.2)
+do
+-- Bags 0-3 are normal, bag 4 is a profession bag (not counted).
+local free,kinds={8,4,4,4,4},{0,0,0,0,256}
+C_Container={GetContainerNumFreeSlots=function(bag) return free[bag+1],kinds[bag+1] end,
+    GetContainerNumSlots=function() return 16 end}
+local dur={[1]={50,100},[5]={80,100}}
+function GetInventoryItemDurability(slot) local x=dur[slot] if x then return x[1],x[2] end end
+local combat,instance=false,false
+function InCombatLockdown() return combat end
+function IsInInstance() return instance end
+local notices,sounds={},0
+RaidWarningFrame={}
+function RaidNotice_AddMessage(_,msg) notices[#notices+1]=msg end
+function PlaySound() sounds=sounds+1 end
+local function count(text) local n=0 for _,p in ipairs(printed) do if p:find(text,1,true) then n=n+1 end end return n end
+local function bags(a,b,c,e) free[1],free[2],free[3],free[4]=a,b,c,e event("BAG_UPDATE_DELAYED") end
+HuntMasterShared=nil
+fresh({mobs={},items={},rule="All",mode="Free"})
+d.settings.idleMinutes=0
+for i=#printed,1,-1 do printed[i]=nil end
+local T=HuntMasterTracker
+assert(select(1,H.bagSpace())==20 and select(2,H.bagSpace())==64 and H.durability()==50)
+H.action("start") d.expanded=nil H.refresh()
+tick(1)
+bags(8,4,4,4)
+-- Forecast: 10 slots used in 10 active minutes, 10 left: full in 10 minutes.
+tick(600)
+bags(2,4,2,2)
+assert(math.abs(H.bagsFullIn(10)-600)<1e-6)
+tick(1)
+assert(T.mini.supply.shown and T.mini.supply.text:find("Bags 10",1,true),"filling within 30 minutes")
+assert(count("Bags:")==0,"no alert above the warning level")
+local tip=tipOf(T.mini.supplyHit)
+assert(tip:find("Free bag slots=10 of 64",1,true) and tip:find("Bags full in=~10m",1,true) and tip:find("Lowest durability=50%",1,true))
+-- One alert at 5 or fewer, not again while it stays low.
+bags(1,1,1,1)
+assert(count("Bags: 4 free slots left")==1 and sounds==1)
+bags(1,1,1,0) tick(1)
+assert(count("Bags:")==1)
+-- In combat the alert waits for the fight to end.
+combat=true bags(0,0,0,0)
+assert(count("Bags full")==0)
+combat=false event("PLAYER_REGEN_ENABLED")
+assert(count("Bags full")==1 and count("Bags:")==1,"the full alert covers the milder one")
+-- Freeing space re-arms both; the forecast starts over.
+bags(8,4,4,4)
+assert(H.bagsFullIn(20)==nil,"freeing space starts the forecast over")
+tick(1)
+assert(not T.mini.supply.shown,"nothing to show")
+bags(2,1,1,1)
+assert(count("Bags: 5 free slots left")==1)
+-- Durability: soon, then now; after repairing only the worse alert shows.
+dur[1]={25,100} event("UPDATE_INVENTORY_DURABILITY")
+assert(count("Durability 25%: repair soon.")==1)
+dur[1]={8,100} event("UPDATE_INVENTORY_DURABILITY")
+assert(count("Durability 8%: repair now.")==1)
+dur[1]={100,100} event("UPDATE_INVENTORY_DURABILITY")
+dur[1]={5,100} event("UPDATE_INVENTORY_DURABILITY")
+assert(count("Durability 5%: repair now.")==1 and count("repair soon")==1)
+-- Details: one line while it matters.
+d.expanded=true H.refresh()
+assert(T.supply.shown and T.supply.text:find("Bags 5 free",1,true) and T.supply.text:find("durability 5%",1,true))
+hover(T.supplyHit)
+dur[1]={100,100} bags(8,4,4,4)
+tick(1) tick(1)
+assert(not T.supply.shown,"the line goes away after repairing and selling")
+d.expanded=nil H.refresh()
+-- Alert styles.
+d.settings.alertStyle="Screen"
+dur[1]={20,100} event("UPDATE_INVENTORY_DURABILITY")
+assert(#notices==1 and notices[1]:find("Durability 20%",1,true))
+d.settings.alertStyle="Chat"
+local before=sounds
+dur[1]={100,100} event("UPDATE_INVENTORY_DURABILITY")
+dur[1]={20,100} event("UPDATE_INVENTORY_DURABILITY")
+assert(sounds==before and count("Durability 20%")==2)
+d.settings.alertStyle="Sound"
+dur[1]={100,100} event("UPDATE_INVENTORY_DURABILITY")
+-- Only during hunts.
+H.action("stop")
+dur[1]={20,100} event("UPDATE_INVENTORY_DURABILITY")
+assert(count("Durability 20%")==2,"no alert outside a hunt")
+dur[1]={100,100} event("UPDATE_INVENTORY_DURABILITY")
+d.settings.alertsHunting=false
+dur[1]={20,100} event("UPDATE_INVENTORY_DURABILITY")
+assert(count("Durability 20%")==3)
+d.settings.alertsHunting=true dur[1]={100,100}
+
+-- Auto-start on the first kill outside town.
+H.book("Settings")
+local St=HuntMasterJournal.pages.Settings
+click(St.catButtons.Alerts)
+St.bagWarn.slider.scripts.OnValueChanged(St.bagWarn.slider,8,true) assert(d.settings.bagWarn==8)
+click(St.alertStyle.buttons[1]) assert(d.settings.alertStyle=="Chat")
+click(St.sections.Alerts.defaults) assert(d.settings.bagWarn==5 and d.settings.alertStyle=="Sound")
+click(St.catButtons.Hunting)
+click(St.autoStart.buttons[2]) assert(d.settings.autoStart=="Kill")
+HuntMasterJournal:Hide()
+local function kill(npc) killOf(npc) end
+wait(121)
+resting=true kill("3200") assert(d.state=="setup","not in town")
+resting=false
+d.critters["3300"]=true kill("3300") assert(d.state=="setup","not for a critter")
+instance=true kill("3200") assert(d.state=="setup","not in a dungeon")
+d.settings.autoDungeons=true kill("3200")
+assert(d.state=="running" and d.mode=="Free" and d.mobs[1].id=="3200" and d.mobs[1].n==1,"starts and counts the kill")
+assert(said("Free hunt started on your first kill"))
+instance,d.settings.autoDungeons=false,false
+H.action("stop")
+kill("3200") assert(d.state=="setup","2 minutes after Stop")
+wait(121)
+-- My setup, when it is ready; a Free hunt otherwise.
+d.settings.autoStartAs="Setup"
+d.mode,d.mobs={},{}
+d.mode="Individual" d.mobs={mob(50)}
+kill("3200") assert(d.state=="running" and d.mode=="Individual" and d.mobs[1].n==0 and d.session.ledger["3200"].n==1)
+-- Auto-finish: saved after 5 minutes auto-paused.
+d.settings.autoFinish=5
+local saved=#d.history
+resting=true tick(1)
+assert(d.state=="paused" and d.auto=="in town")
+tick(300)
+assert(d.state=="setup" and #d.history==saved+1 and said("Hunt saved after 5 minutes paused (in town)."))
+assert(not HuntMasterSetup.shown,"no New Hunt window pops up")
+resting=false
+d.mobs={}
+kill("3200") assert(d.state=="running" and d.mode=="Free","an auto-finish does not block the next auto-start")
+H.action("stop")
+d.settings.autoStart,d.settings.autoStartAs,d.settings.autoFinish="Off","Free",0
+C_Container,GetInventoryItemDurability,InCombatLockdown,IsInInstance,PlaySound=nil,nil,nil,nil,nil
+pass("3.2: bag space and forecast, durability, one alert per crossing, combat queue, styles, auto-start and auto-finish")
+end
+
+---------------------------------------------------------------- 20. Gathering: nodes, skinning, fishing, goals, auto-start (3.3)
+do
+local hooks={}
+TooltipDataProcessor={AddTooltipPostCall=function(kind,fn) hooks[kind]=fn end}
+-- Trade Goods (7) subclasses: 9 herb, 7 metal and stone, 6 leather, 5 cloth, 8 cooking. Gems are class 3.
+local classes={[2447]={7,9},[2770]={7,7},[774]={3,0},[2318]={7,6},[2589]={7,5},[6303]={7,8},[4306]={7,5}}
+items[2447]={"Peacebloom",10,0,20} items[2770]={"Copper Ore",5,0,20} items[774]={"Malachite",25,0,20}
+items[2318]={"Light Leather",15,0,20} items[6303]={"Raw Slitherskin Mackerel",1,0,20}
+C_Item.GetItemInfoInstant=function(id) local c=classes[tonumber(id)] return id,nil,nil,nil,nil,c and c[1],c and c[2] end
+local fishing=false
+function IsFishingLoot() return fishing end
+local n=0
+local function object(id) n=n+1 return "GameObject-0-1-2-3-"..id.."-"..(500+n) end
+-- A loot window: slots of {item id, quantity, source guids}, then the chat lines.
+local function window(list,money)
+    lootSlots={}
+    local srcs={}
+    for _,x in ipairs(list) do
+        local src={}
+        for _,g in ipairs(x.from or {}) do src[#src+1]=g src[#src+1]=x.n end
+        lootSlots[#lootSlots+1]={link=link(x.id),src=src}
+    end
+    if money then lootSlots[#lootSlots+1]={money=true,src={money,30}} end
+    event("LOOT_READY")
+    for _,x in ipairs(list) do loot(x.id,x.n) end
+    if money then chat("CHAT_MSG_MONEY","You loot 30 Copper") end
+    event("LOOT_CLOSED")
+    wait(4)
+end
+local function corpse(npc) n=n+1 local g="Creature-0-1-2-3-"..npc.."-"..(700+n) event("PARTY_KILL",units.player,g) return g end
+HuntMasterShared=nil
+bags={}
+fresh({mobs={},items={},rule="All",mode="Free"})
+d.settings.idleMinutes=0
+local T=HuntMasterTracker
+H.action("start") d.expanded=nil H.refresh()
+assert(not T.mini.stats.gather.left.shown,"no gathering line before the first gather")
+-- Herb node; opening the same node again does not count it twice.
+local herb=object(1617)
+window({{id=2447,n=2,from={herb}}})
+local s=d.session
+assert(s.nodes.o1617.n==1 and s.nodes.o1617.kind=="herb" and s.nodes.o1617.items["2447:0"]==2)
+window({{id=2447,n=1,from={herb}}})
+assert(s.nodes.o1617.n==1 and s.nodes.o1617.items["2447:0"]==3)
+assert(T.mini.stats.gather.left.shown,"the line appears with the first gather")
+-- A vein with a gem: both are the vein's yield.
+window({{id=2770,n=2,from={object(1731)}},{id=774,n=1,from={object(1731)}}})
+local vein
+for k,x in pairs(s.nodes) do if x.kind=="ore" then vein=x end end
+assert(vein and vein.key=="o1731" and vein.items["2770:0"]==2)
+-- A chest is plain loot.
+window({{id=2589,n=3,from={object(2843)}}})
+assert(not s.nodes.o2843 and s.loot["2589:0"].n==3)
+-- Skinning: leather from a corpse looted before, or a corpse holding only leather.
+local c1=corpse("3110")
+window({},c1)
+window({{id=2318,n=1,from={c1}}})
+assert(s.nodes.m3110.kind=="skin" and s.nodes.m3110.items["2318:0"]==1 and not s.ledger["3110"].items["2318:0"])
+assert(s.ledger["3110"].looted==1 and not s.ledger["3110"].drops[2318],"skinning is not a drop")
+local c2=corpse("3111")
+window({{id=2318,n=2,from={c2}}})
+assert(s.nodes.m3111.n==1)
+-- Leather dropped with coins on the first opening is mob loot.
+local c3=corpse("3112")
+window({{id=2318,n=1,from={c3}}},c3)
+assert(not s.nodes.m3112 and s.ledger["3112"].drops[2318]==1)
+-- Fishing: the whole window is one catch.
+fishing=true
+window({{id=6303,n=1}})
+fishing=false
+assert(s.nodes.fishing.kind=="fish" and s.nodes.fishing.n==1 and s.nodes.fishing.items["6303:0"]==1)
+local st=H.gatherStats(s)
+assert(st.nodes==5 and st.kinds.herb==1 and st.kinds.ore==1 and st.kinds.skin==2 and st.kinds.fish==1)
+tick(60) H.refresh()
+assert(T.mini.stats.gather.right.text=="Herb 1 • Ore 1 • Skin 2 • Fish 1" and T.mini.stats.gather.left.text=="300 nodes/h")
+local tip=tipOf(T.mini.stats.gather.hit)
+assert(tip:find("This hunt=5 nodes",1,true) and tip:find("Per node=",1,true))
+assert(tipOf(T.mini.lines[3].hit):find("From gathering=",1,true),"earnings split")
+d.expanded=true H.refresh()
+assert(T.stats.gather.left.shown and T.stats.gather.left.text:find("5 nodes",1,true))
+d.expanded=nil
+d.settings.gatherLine="Off" H.refresh() assert(not T.mini.stats.gather.left.shown)
+d.settings.gatherLine="Auto"
+-- Journal → Current hunt → Gathering.
+H.book("Current")
+local CJ=HuntMasterJournal.pages.Current
+assert(CJ.view.buttons[3].shown)
+click(CJ.view.buttons[3])
+assert(CJ.nodes.shown and CJ.nodes.rows[1].shown and not CJ.list.shown)
+for i=1,5 do assert(CJ.nodes.rows[i].shown) hover(CJ.nodes.rows[i]) end
+click(CJ.view.buttons[1])
+HuntMasterJournal:Hide()
+-- Counting off: items are plain loot.
+d.settings.gather=false
+window({{id=2447,n=1,from={object(1617)}}})
+assert(s.nodes.o1617.n==1)
+d.settings.gather=true
+H.action("stop")
+assert(HuntMasterShared.nodes.o1617.n==1 and HuntMasterShared.nodes.o1617.items[2447]==3 and HuntMasterShared.nodes.m3110.kind=="skin")
+-- Node tooltips learn the node's name.
+tipLines,tipText=0,""
+hooks[3](GameTooltip,{guid="GameObject-0-1-2-3-1617-9",lines={{leftText="Peacebloom"}}})
+assert(tipText:find("HuntMaster=1 gathered",1,true) and tipText:find("Peacebloom 3.0 per node",1,true))
+assert(H.nodeLabel("o1617")=="Peacebloom" and H.nodeLabel("o1731",HuntMasterShared.nodes.o1731)=="Copper Ore node")
+d.settings.nodeTips=false tipLines,tipText=0,"" hooks[3](GameTooltip,{guid="GameObject-0-1-2-3-1617-9"}) assert(tipText=="")
+d.settings.nodeTips=true
+
+-- New Hunt: gathering goals from the picker.
+local Su=HuntMasterSetup
+d.mode,d.rule="Free","Loot"
+Su:Show() H.drawSetup()
+click(Su.gather)
+assert(Su.picker.shown and Su.picker.list.rows[1].name.text=="Any herb")
+local found
+for _,r in ipairs(Su.picker.list.rows) do if r.shown and r.value.id==2770 then found=r end end
+assert(found,"Copper Ore is known from a vein")
+hover(found)
+click(found)
+assert(d.items[1].id==2770 and d.items[1].goal==20 and not Su.picker.shown)
+click(Su.gather) click(Su.picker.list.rows[5])
+assert(d.items[2].id=="nodes:ore" and d.items[2].nodes=="ore" and not Su.items.rows[2].mode.shown)
+d.items[2].goal=3
+H.addItem(H.typeGoal(H.TYPE_GOALS[1],4))
+d.presets.gathering=H.config()
+-- Copper Ore: prior 2 per vein (1 vein). This hunt 2 veins with 1 each: (2 + 2*1) / (2+1) = 4/3 per vein.
+H.action("start")
+tick(600)
+window({{id=2770,n=1,from={object(1731)}}})
+window({{id=2770,n=1,from={object(1731)}}})
+local g=d.items[1]
+local info=H.dropInfo(g)
+assert(math.abs(info.perNode-4/3)<1e-9 and info.nodesLeft==14 and not info.killsLeft and math.abs(info.eta-4050)<1e-6)
+assert(H.dropLeft(g)=="14 nodes  •  1h 07m")
+tip=tipOf(Su.items.rows[1])
+assert(tip:find("Nodes left=14",1,true) and tip:find("Gathered from=Copper Ore node 1.3",1,true))
+assert(d.items[2].n==2,"two mining nodes")
+window({{id=2447,n=2,from={object(1617)}}})
+assert(d.items[3].n==2 and d.items[3].name=="Any herb","any herb counts each herb looted")
+window({{id=2770,n=1,from={object(1731)}}})
+assert(d.items[2].n==3 and said("Mining nodes goal reached (3)"))
+-- A goal added mid-hunt starts from what this hunt already has.
+H.addItem(H.typeGoal(H.TYPE_GOALS[6],10))
+assert(d.items[4].n==4)
+H.action("stop")
+H.loadPreset(d.presets.gathering)
+assert(d.items[2].nodes=="ore" and d.items[3].kind=="herb" and d.items[1].id==2770,"presets keep gathering goals")
+-- Auto-start on the first gather, not on a kill.
+d.items,d.mobs={},{}
+d.settings.autoStart="Gather"
+wait(121)
+killOf("3120") assert(d.state=="setup")
+window({{id=2447,n=1,from={object(1617)}}})
+assert(d.state=="running" and d.mode=="Free" and d.session.nodes.o1617.n==1 and said("started on your first gather"))
+H.action("stop")
+d.settings.autoStart="Off"
+lootSlots={}
+C_Item.GetItemInfoInstant=nil
+pass("3.3: herb, vein, chest, skinning, fishing, line and hover, Gathering view, node tooltips, picker, node ETA, type goals, auto-start")
+end
+
+---------------------------------------------------------------- 21. Details tabs: Mobs | Items (3.3.1)
+do
+fresh({mobs={},items={item(4306,5)},rule="Loot",mode="Individual"})
+H.action("start") d.expanded=true H.refresh()
+local T=HuntMasterTracker
+assert(H.detailTab()=="Items","a hunt with only item goals opens on Items")
+assert(T.rows[1].mob==d.items[1] and T.tabs.buttons[1].text=="Mobs" and T.tabs.buttons[2].text=="Items  1")
+click(T.tabs.buttons[1])
+assert(T.empty.shown and T.empty.text=="No kills yet." and not T.rows[1].shown)
+killOf("3005")
+assert(not T.empty.shown and T.rows[1].other and T.tabs.buttons[1].text=="Mobs  1")
+H.action("stop")
+fresh({mobs={mob(5)},items={item(4306,5)},rule="All",mode="Individual"})
+H.action("start") d.expanded=true H.refresh()
+assert(H.detailTab()=="Mobs","each hunt starts on its default tab")
+H.action("stop")
+d.expanded=nil
+pass("3.3.1: Details tabs, default per hunt, counts, empty tab")
+end

@@ -1,0 +1,104 @@
+<div align="center">
+
+# HuntMaster
+
+**Farming goals, drop-rate ETAs and live hunting statistics for World of Warcraft: Forever.**
+
+[![CI](https://github.com/AhmadAltomy/HuntMaster/actions/workflows/ci.yml/badge.svg)](https://github.com/AhmadAltomy/HuntMaster/actions/workflows/ci.yml)
+[![Latest release](https://img.shields.io/github/v/release/AhmadAltomy/HuntMaster?label=release)](https://github.com/AhmadAltomy/HuntMaster/releases/latest)
+[![WoW Forever 1.60.1](https://img.shields.io/badge/WoW%20Forever-1.60.1%20(16001)-ffcc66)](#compatibility)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
+
+![HuntMaster tracking a hunt](docs/images/hero.png)
+
+</div>
+
+HuntMaster turns farming into a goal with a finish line. Tell it what you are after, such as 200 Dustbelcher Brutes, 20 Copper Ore, or simply "everything I kill for the next hour", and it counts kills, loot, coins, XP and gathering as you play. It tells you how fast you are going, what it is worth, and **how long until you are done**.
+
+## Features
+
+- **Free hunts.** Type `/hm go` and every mob you kill is counted, with no setup.
+- **Goals.** Kill goals per mob or combined, item goals (newly looted or in your bags), a timer, and finish rules (All, Any, Kills, Loot, Time).
+- **Drop-rate ETA.** For an item goal, HuntMaster learns how often each mob drops it and estimates the **kills and time left**, with a confidence mark.
+- **Live statistics.** Kills/h with the ETA, XP/h with time to level (rested-aware), and the value of your loot per hour after the 5% Auction House cut.
+- **Loot per mob.** Even with area loot, HuntMaster knows which corpse each item and coin came from: value per kill, drop rates and the best mob to farm.
+- **Mob tooltips.** Hover a mob you have farmed before, on any character, to see kills, value per kill and top drops.
+- **Gathering.** Herb, mining, skinning and fishing nodes per hour, value per node, node tooltips and gathering goals.
+- **Quiet alerts.** A "bags full in 12 min" forecast and low-durability warnings. Each alert fires once and waits until combat ends.
+- **Auto-pause** in town, on flights, while dead or idle, so your rates stay honest.
+- **Journal.** The current hunt by item, mob or node, a full history with records, presets, and a settings panel with categories.
+
+## Screenshots
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/images/tracker-compact.png" alt="Compact tracker"><br><sub><b>Compact tracker:</b> progress, goal rows and the kills, XP and value lines.</sub></td>
+    <td width="50%"><img src="docs/images/new-hunt.png" alt="New Hunt window"><br><sub><b>New Hunt:</b> targets, item goals, finish rule and timer in one window.</sub></td>
+  </tr>
+  <tr>
+    <td><img src="docs/images/tracker-details-mobs.png" alt="Details view, Mobs tab"><br><sub><b>Details, Mobs tab:</b> every mob with corrections and its share of kills.</sub></td>
+    <td><img src="docs/images/tracker-details-items.png" alt="Details view, Items tab"><br><sub><b>Details, Items tab:</b> item goals with ETA, then all loot by value.</sub></td>
+  </tr>
+  <tr>
+    <td><img src="docs/images/mob-tooltip.png" alt="Mob tooltip with drop rates"><br><sub><b>Mob tooltips:</b> what a mob is worth before you pull it.</sub></td>
+    <td><img src="docs/images/gathering.png" alt="Gathering line and node tooltip"><br><sub><b>Gathering:</b> nodes per hour and yield per node.</sub></td>
+  </tr>
+  <tr>
+    <td><img src="docs/images/journal-current.png" alt="Journal, current hunt by mob"><br><sub><b>Journal:</b> the current hunt by mob, with value per kill and top drops.</sub></td>
+    <td><img src="docs/images/journal-history.png" alt="Journal history"><br><sub><b>History:</b> every saved hunt with its rates and records.</sub></td>
+  </tr>
+</table>
+
+## Installation
+
+1. Download `HuntMaster-X.Y.Z.zip` from the [latest release](https://github.com/AhmadAltomy/HuntMaster/releases/latest).
+2. Extract it into `World of Warcraft/_forever_/Interface/AddOns/`, so the path is `AddOns/HuntMaster/HuntMaster.toc`.
+3. Restart the game, or log in, and make sure HuntMaster is enabled in the AddOns list.
+
+To find the folder, open Battle.net → WoW Forever → the gear icon → **Show in Finder** (macOS) or **Show in Explorer** (Windows). When updating, replace the whole `HuntMaster` folder and restart the client. Your hunts and settings are kept.
+
+## Quick start
+
+| You want to… | Do this |
+| --- | --- |
+| Count everything you kill | `/hm go` (or **Free Hunt** in the New Hunt window) |
+| Farm a specific mob | Target it, `/hm`, **Add Target**, set the goal, **Start Hunt** |
+| Farm an item | `/hm`, drag the item from your bags onto the item box, set the amount, **Start Hunt** |
+| See everything about the hunt | Click **+** on the tracker for Details, or the book icon for the Journal |
+| Stop and save | `/hm stop`. The hunt goes to Journal → History. |
+
+### Commands
+
+`/hm` or `/huntmaster`, followed by:
+
+| Command | What it does |
+| --- | --- |
+| *(none)* / `hide` | Show or hide the tracker |
+| `go` | Start a Free hunt |
+| `start`, `pause`, `resume`, `stop`, `reset` | Control the hunt |
+| `edit` | Edit the running hunt |
+| `journal`, `history`, `records`, `presets`, `settings` | Open a Journal page |
+| `compact` | Switch between compact and Details |
+| `add [goal]` | Add your target as a goal |
+| `scale 50-200`, `lock`, `reset layout` | Size, lock and reset the windows |
+| `stats` | Print the hunt's statistics in chat |
+| `debug` | Kill-detection diagnostics, for bug reports |
+
+You can also set key bindings in Options → Keybindings → AddOns → HuntMaster. The complete player guide, covering every view, setting and rule, is in [HuntMaster/README.md](HuntMaster/README.md).
+
+## Compatibility
+
+- **Client:** World of Warcraft: Forever 1.60.1 (Interface 16001). Forever uses the Mainline (retail) API, so Classic Era clients are not supported.
+- **Language:** kills, loot and XP are read from chat lines through the client's own strings, and are tested on English (enUS) clients.
+- **Prices:** from your own Auction House scans, or from NaowhForever or Auctionator when installed. No other addon is required.
+- **Saved data:** hunts, presets and settings from every earlier version (1.1.0 onward) load and upgrade automatically.
+
+## Contributing
+
+Bug reports and ideas are welcome in [Issues](https://github.com/AhmadAltomy/HuntMaster/issues). For a counting problem, please include your client build (`/dump GetBuildInfo()`) and the `/hm debug` output.
+
+To work on the code, see [CONTRIBUTING.md](CONTRIBUTING.md). The whole addon runs in Lua simulations (`python3 scripts/hm.py test`), so most changes can be tested without opening the game. [docs/architecture.md](docs/architecture.md) explains how the code is organized, and [CHANGELOG.md](CHANGELOG.md) lists every release.
+
+## License
+
+[MIT](LICENSE) © AhmadAltomy

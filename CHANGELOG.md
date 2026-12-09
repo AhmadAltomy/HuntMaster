@@ -1,0 +1,85 @@
+# Changelog
+
+All notable changes to HuntMaster. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versions follow [Semantic Versioning](https://semver.org/) as described in [CONTRIBUTING.md](CONTRIBUTING.md#versioning).
+
+## [Unreleased]
+
+## [3.3.2] - 2026-12-09
+
+### Changed
+- The TOC now names the author, website and license, and its notes describe what the addon does.
+- The guide links to the project page for the changelog and bug reports.
+
+## [3.3.1] - 2026-12-09
+
+### Changed
+- Details view: mobs and items are on two tabs, **Mobs** and **Items**, each with its row count. A hunt opens on Mobs, or on Items when it has item goals and no mobs; the tab you pick is kept for that hunt.
+- The Items tab lists everything you looted, most valuable first. The "Most valuable loot" setting now sizes only the compact view.
+
+## [3.3.0] - 2026-12-09 — Gathering
+
+### Added
+- Herb, mining, skinning and fishing nodes, detected from what you loot. Chests stay plain loot.
+- A gathering line in the tracker (Auto, Always or Off) with nodes per hour and kinds, and a hover with value per node.
+- Journal → Current hunt → Gathering view; node tooltips with gather counts and yield.
+- Gathering goals in New Hunt: any herb, ore or leather, node counts, and known gathered items.
+- Drop-rate ETA from items per node for herb, ore and leather goals.
+- Auto-start on the first gather. Settings → Gathering page.
+
+## [3.2.0] - 2026-12-09 — Alerts
+
+### Added
+- Bag space and durability marker with a "bags full in" forecast.
+- One alert per crossing (chat, sound or on-screen), queued until combat ends.
+- Auto-start on the first kill outside town, and auto-finish after a long pause.
+- Settings → Alerts and Hunting pages.
+
+## [3.1.0] - 2026-12-09 — Drops
+
+### Added
+- An account-wide mob database (`HuntMasterShared`), built from saved hunts.
+- Drop-rate ETA for item goals: kills left and time left, with a confidence mark.
+- Mob tooltips with kills, value per kill and top drops.
+- Settings reorganized into category pages, plus an Options → AddOns panel.
+
+## [3.0.5] - 2026-12-09
+
+### Fixed
+- Fixes and polish after 3.0.0 (3.0.1 to 3.0.5).
+
+## [3.0.0] - 2026-12-09 — Free hunts
+
+### Added
+- **Free** mode and `/hm go`: every mob you kill is counted and added automatically.
+- A kill ledger for every hunt, loot and coins per mob, and the Journal Mobs view.
+- Auto-pause in town, on flights, while dead or idle.
+- Valuation settings with the 5% Auction House cut; top mobs and top loot in the compact tracker.
+
+### Changed
+- Unlimited mode became Free.
+
+## [2.2.0] - 2026-12-08
+
+### Added
+- Key bindings (toggle, pause, journal, edit) and editing targets and goals during a hunt.
+
+## [2.1.0] - 2026-12-08
+
+### Added
+- One New Hunt window for targets, item goals and finish rules; the Journal with history and records.
+
+## [2.0.0] - 2026-12-08
+
+### Added
+- Item goals (Loot or Bags counting), a timer and finish rules (All, Any, Kills, Loot, Time).
+- Earnings and value tracking with Auction House prices.
+
+## [1.1.0] - 2026-12-08
+
+### Fixed
+- Fixes to the first release.
+
+## [1.0.0] - 2026-12-08
+
+### Added
+- First release: kill goals per mob (Individual, Combined or Unlimited), a movable tracker with ETA, and a minimap button.

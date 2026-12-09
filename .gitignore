@@ -1,0 +1,19 @@
+# Builds, installed-copy backups and the test environment (scripts/hm.py)
+dist/
+.venv/
+__pycache__/
+*.pyc
+
+# Release zips made by hand
+*.zip
+
+# OS and editor files
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/
+*.swp
+
+# Personal Claude Code settings (the shared skills in .claude/skills are committed)
+.claude/settings.local.json

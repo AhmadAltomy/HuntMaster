@@ -1,0 +1,243 @@
+local _,H=...
+-- Drop-rate ETA: kills and time left for each item goal. Rates are per looted corpse:
+-- this hunt counts in full, saved hunts act as a prior worth up to PRIOR corpses, so a
+-- few lucky drops early on do not swing the estimate.
+local PRIOR=30
+local REFRESH=1
+
+local function blend(hunt,corpses,priorQty,priorCorpses)
+    local w=math.min(PRIOR,priorCorpses)
+    if corpses+w<=0 then return end
+    return (hunt+(priorCorpses>0 and priorQty/priorCorpses or 0)*w)/(corpses+w)
+end
+local function huntQty(k,iid)
+    local n=0
+    for key,q in pairs(k.items or {}) do if H.itemOf(key)==iid then n=n+q end end
+    return n
+end
+
+-- info: left, perKill, perHour, killsLeft, eta, found (drops seen), confidence,
+-- sources (best first), best, killing (a source is being killed this hunt), other.
+local cache=setmetatable({},{__mode="k"})
+local function confidence(info) return info.found<3 and "rough" or info.found<=10 and "fair" or "good" end
+-- Any herb, ore or leather, or a number of nodes: counted by time this hunt.
+local function typed(g,s,secs)
+    local info={sources={},nodes={},found=g.n or 0,corpses=0,other=0,typed=true,left=math.max(0,(g.goal or 0)-(g.n or 0))}
+    if s and secs>=60 and (g.n or 0)>0 then info.perHour=g.n*3600/secs end
+    if info.left>0 then
+        if info.perHour then info.eta=info.left*3600/info.perHour end
+    elseif s then info.eta=0 end
+    info.confidence=confidence(info)
+    return info
+end
+local function compute(g)
+    local d=H.db
+    local s=H.liveSession()
+    local secs=s and d.elapsed-(s.offset or 0) or 0
+    if H.isTypeGoal(g) then return typed(g,s,secs) end
+    local shared=H.shared and H.shared.mobs or {}
+    local iid=g.id
+    local mobs={}
+    for id in pairs(H.dropIndex()[iid] or {}) do mobs[id]=true end
+    if s then for id in pairs(s.ledger) do mobs[id]=true end end
+    local info={sources={},nodes={},found=0,corpses=0,other=0,left=math.max(0,(g.goal or 0)-(g.n or 0))}
+    local itemsFromKills,kills,attributed=0,0,0
+    for id in pairs(mobs) do
+        local k=s and s.ledger[id]
+        local m=shared[id]
+        local x=m and m.items[iid]
+        local hq,hc,hd=0,0,0
+        if k then hq,hc,hd=huntQty(k,iid),k.looted or 0,(k.drops or {})[iid] or 0 end
+        attributed=attributed+hq
+        local pq,pd,pc=x and x.q or 0,x and x.d or 0,m and m.looted or 0
+        local per=blend(hq,hc,pq,pc)
+        if per and k and (k.n or 0)>0 then
+            itemsFromKills=itemsFromKills+per*k.n
+            kills=kills+k.n
+        end
+        if per and per>0 then
+            info.sources[#info.sources+1]={id=id,name=(k and k.name) or (m and m.name) or H.nameOf(id),
+                per=per,chance=blend(hd,hc,pd,pc) or 0,kills=k and k.n or 0,corpses=hc+pc}
+            info.found=info.found+hd+pd
+            info.corpses=info.corpses+hc+pc
+            if k and (k.n or 0)>0 then info.killing=true end
+        end
+    end
+    table.sort(info.sources,function(a,b)
+        if a.per~=b.per then return a.per>b.per end
+        return a.id<b.id
+    end)
+    info.best=info.sources[1]
+    -- Herbs, veins, pools and skinned corpses: items per node, the same way.
+    local sharedNodes=H.shared and H.shared.nodes or {}
+    local keys={}
+    for key in pairs(H.nodeIndex()[iid] or {}) do keys[key]=true end
+    if s then for key in pairs(s.nodes or {}) do keys[key]=true end end
+    local itemsFromNodes,nodes=0,0
+    for key in pairs(keys) do
+        local k=s and s.nodes and s.nodes[key]
+        local m=sharedNodes[key]
+        local hq,hn=0,0
+        if k then hq,hn=huntQty(k,iid),k.n or 0 end
+        attributed=attributed+hq
+        local pq,pn=m and m.items[iid] or 0,m and m.n or 0
+        local per=blend(hq,hn,pq,pn)
+        if per and hn>0 then
+            itemsFromNodes=itemsFromNodes+per*hn
+            nodes=nodes+hn
+        end
+        if per and per>0 then
+            info.nodes[#info.nodes+1]={key=key,name=H.nodeLabel(key,k or m),per=per,gathered=hn}
+            info.found=info.found+hn+pn
+            if hn>0 then info.gathering=true end
+        end
+    end
+    table.sort(info.nodes,function(a,b)
+        if a.per~=b.per then return a.per>b.per end
+        return a.key<b.key
+    end)
+    info.bestNode=info.nodes[1]
+    -- Items of this kind from chests or pushed loot: counted by time.
+    if s then
+        local total=0
+        for _,item in pairs(s.loot) do if item.id==iid then total=total+item.n end end
+        info.other=math.max(0,total-attributed)
+    end
+    info.found=info.found+info.other
+    info.perKill=kills>0 and itemsFromKills/kills or nil
+    info.perNode=nodes>0 and itemsFromNodes/nodes or nil
+    if s and secs>=60 then
+        local perHour=(itemsFromKills+itemsFromNodes+info.other)*3600/secs
+        if perHour>0 then info.perHour=perHour end
+    end
+    if info.left>0 then
+        -- Kills or nodes left, by where most of it comes from.
+        if itemsFromNodes>itemsFromKills and info.perNode then info.nodesLeft=math.ceil(info.left/info.perNode-1e-9)
+        elseif info.perKill and info.perKill>0 then info.killsLeft=math.ceil(info.left/info.perKill-1e-9) end
+        if info.perHour then info.eta=info.left*3600/info.perHour end
+    elseif s then info.eta=0 end
+    info.confidence=confidence(info)
+    return info
+end
+function H.dropInfo(g)
+    local c=cache[g]
+    local now=GetTime()
+    if c and now-c.t<REFRESH and c.n==g.n and c.goal==g.goal then return c.info end
+    local info=compute(g)
+    cache[g]={t=now,n=g.n,goal=g.goal,info=info}
+    return info
+end
+function H.dropReset() cache=setmetatable({},{__mode="k"}) end
+
+-- The best mob for an item goal that is not a target yet, with the kills it needs.
+function H.bestSource(g)
+    local b=H.dropInfo(g).best
+    if not b or H.find(b.id) then return end
+    local left=math.max(1,(g.goal or 1)-(g.n or 0))
+    return {id=b.id,name=b.name,per=b.per,kills=math.min(999999,math.max(1,math.ceil(left/b.per-1e-9)))}
+end
+
+---------------------------------------------------------------- Text
+local function approx(info) return info.confidence=="rough" and "~" or "" end
+-- 0.45 per kill reads better as "1 per 2.2 kills".
+function H.perKillText(per)
+    if not per or per<=0 then return "none" end
+    if per>=1 then return (("%.1f per kill"):format(per):gsub("%.0 "," ")) end
+    return (("1 per %.1f kills"):format(1/per):gsub("%.0 "," "))
+end
+-- Compact item row: the time left, if known.
+function H.dropEta(g)
+    if g.n>=g.goal or not H.liveSession() then return end
+    local info=H.dropInfo(g)
+    if info.eta and info.eta>0 then return approx(info)..H.shortTime(info.eta) end
+end
+-- Details item row: kills and time left.
+function H.dropLeft(g)
+    if g.n>=g.goal or not H.liveSession() then return end
+    local info=H.dropInfo(g)
+    local a,out=approx(info),{}
+    if info.killsLeft then out[#out+1]=a..H.group(info.killsLeft).." kills" end
+    if info.nodesLeft then out[#out+1]=a..H.group(info.nodesLeft).." nodes" end
+    if info.eta and info.eta>0 then out[#out+1]=a..H.shortTime(info.eta) end
+    if #out>0 then return table.concat(out,"  •  ") end
+end
+local function row(tip,label,value,r,g,b)
+    tip:AddDoubleLine(label,value,.8,.8,.8,r or 1,g or 1,b or 1)
+end
+-- Hover lines for an item goal (goal=true) or any looted item: where it drops and how often.
+function H.dropTip(tip,g,goal)
+    local info=H.dropInfo(g)
+    local live=H.liveSession()
+    if not goal then
+        if #info.sources==0 and #info.nodes==0 then return end
+        tip:AddLine(" ")
+    end
+    if info.typed then
+        if live and info.left>0 and info.eta then row(tip,"Time left",approx(info)..H.shortTime(info.eta)) end
+        tip:AddLine(live and g.n>0 and ("Estimated from your pace this hunt: "..H.group(g.n).." so far.")
+            or "The estimate starts with the first one this hunt.",.56,.6,.66,true)
+        return
+    end
+    if goal and info.left>0 and live then
+        if info.perKill and info.perKill>0 then row(tip,"Drop rate",H.perKillText(info.perKill)) end
+        if info.perNode and info.perNode>0 then row(tip,"Per node",("%.1f"):format(info.perNode)) end
+        if info.killsLeft then row(tip,"Kills left",approx(info)..H.group(info.killsLeft)) end
+        if info.nodesLeft then row(tip,"Nodes left",approx(info)..H.group(info.nodesLeft)) end
+        if info.eta then
+            local count=info.nodesLeft and H.gatherStats(live).nodes or H.allKills(live)
+            local per=H.db.elapsed>=60 and count*3600/H.db.elapsed
+            row(tip,"Time left",approx(info)..H.shortTime(info.eta)..(per and per>0 and ("  at "..H.num(per)..(info.nodesLeft and " nodes/h" or " kills/h")) or ""))
+        end
+    end
+    if #info.sources>0 then
+        local list={}
+        for i=1,math.min(3,#info.sources) do
+            local x=info.sources[i]
+            list[#list+1]=x.name.." "..H.pct(x.chance)
+        end
+        row(tip,"Drops from",table.concat(list,"  •  "),.8,.8,.8)
+        local b=info.best
+        row(tip,"Best to farm",b.name.."  ("..H.perKillText(b.per)..")",.4,.85,.45)
+        if goal and live and not info.killing then
+            tip:AddLine("None of these mobs has been killed this hunt.",.95,.6,.3,true)
+        end
+        row(tip,"Based on",H.group(info.found).." drop"..(info.found==1 and "" or "s").." in "..H.group(info.corpses).." corpses"
+            ..(info.confidence~="good" and ("  ("..info.confidence..")") or ""),.56,.6,.66)
+    end
+    if #info.nodes>0 then
+        local list={}
+        for i=1,math.min(3,#info.nodes) do
+            local x=info.nodes[i]
+            list[#list+1]=x.name..(" %.1f"):format(x.per)
+        end
+        row(tip,"Gathered from",table.concat(list,"  •  "),.8,.8,.8)
+    end
+    if #info.sources==0 and #info.nodes==0 and info.other>0 then
+        row(tip,"Source","not from mobs (counted by time)",.8,.8,.8)
+    elseif #info.sources==0 and #info.nodes==0 then
+        tip:AddLine("No drops seen yet. The estimate starts with the first one.",.56,.6,.66,true)
+    end
+end
+
+---------------------------------------------------------------- Hunt ETA
+-- When the hunt should finish under its rule: All and Loot wait for the slowest goal,
+-- Any for the fastest, Kills for kill goals only. Unknown while a needed goal has no rate.
+function H.huntEta()
+    local d=H.db
+    if d.continued or d.rule=="Time" or not d.session then return end
+    local etas,unknown={},false
+    local function add(t) if t then etas[#etas+1]=t else unknown=true end end
+    if d.rule~="Loot" and d.mode~="Free" and #d.mobs>0 then
+        local st=H.stats()
+        if st.goal>0 and st.progress<st.goal then add(st.eta) end
+    end
+    if d.rule~="Kills" then
+        for _,g in ipairs(d.items) do
+            if g.n<g.goal then add(H.dropInfo(g).eta) end
+        end
+    end
+    if #etas==0 then return end
+    if d.rule=="Any" then return math.min(unpack(etas)) end
+    if unknown then return end
+    return math.max(unpack(etas))
+end

@@ -1,0 +1,37 @@
+# Push a tag such as v3.3.2 to publish a GitHub release with the addon zip.
+# The tag must match the TOC version; the notes come from CHANGELOG.md.
+name: Release
+
+on:
+  push:
+    tags: ["v*.*.*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install lupa
+        run: pip install -r tests/requirements.txt
+      - name: Tag matches the TOC version
+        run: |
+          v="$(python scripts/hm.py version)"
+          [ "v$v" = "${GITHUB_REF_NAME}" ] || { echo "Tag ${GITHUB_REF_NAME} but the TOC says $v"; exit 1; }
+      - name: Check, test and build
+        run: |
+          python scripts/hm.py check
+          python scripts/hm.py test
+          python scripts/hm.py build
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          v="$(python scripts/hm.py version)"
+          python scripts/hm.py notes "$v" > notes.md
+          gh release create "${GITHUB_REF_NAME}" "dist/HuntMaster-$v.zip" --title "HuntMaster $v" --notes-file notes.md

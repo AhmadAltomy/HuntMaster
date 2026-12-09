@@ -1,0 +1,1105 @@
+local _,H=...
+local U=H.U
+local d,S,track,icon,refresh,last
+local BOOK="Interface\\Icons\\INV_Misc_Book_09"
+-- Row geometry per density: height, text offset, bar offset, bar height.
+local DENSITY={
+    Compact={mini={18,1,13,3},full={30,2,26,3},plain=16},
+    Comfortable={mini={26,3,18,4},full={36,3,28,4},plain=20},
+    Roomy={mini={32,5,23,5},full={42,5,33,5},plain=24},
+}
+local VIEWS={compact={w=260,rows=6,minW=200},details={w=320,rows=5,minW=280}}
+local MAX_W=480
+local TOP=48 -- compact rows start below the two header lines and the bar
+local offset=0
+
+local function clock(t)
+    if not t then return "--:--" end
+    t=math.max(0,t)
+    return ("%02d:%02d:%02d"):format(math.floor(t/3600),math.floor(t/60)%60,math.floor(t)%60)
+end
+H.clock=clock
+local function say(msg) print("|cffffcc66HuntMaster|r  "..msg) end
+H.say=say
+local function run(cmd)
+    local err=H.action(cmd)
+    if err then say(err) return end
+    if cmd=="start" or cmd=="reset" or cmd=="free" then H.closeBook() end
+    H.setup:Hide()
+    d.hidden=nil
+    offset=0
+    refresh()
+    if d.state=="setup" then H.setup:Show() end
+end
+H.run=run
+local function confirm(cmd)
+    if d.state=="setup" then return end
+    StaticPopup_Show("HUNTMASTER_CONFIRM",cmd=="reset" and "Save this hunt to history and restart at zero?" or "Save this hunt to history and stop?",nil,cmd)
+end
+H.confirm=confirm
+StaticPopupDialogs.HUNTMASTER_CONFIRM={
+    text="%s",button1=YES,button2=NO,timeout=0,whileDead=true,hideOnEscape=true,
+    OnAccept=function(_,cmd) run(cmd) end
+}
+function H.addTarget(goal)
+    local id=H.id(UnitGUID("target"))
+    local name=UnitName("target")
+    local attack=UnitCanAttack("player","target")
+    if not id or (issecretvalue and (issecretvalue(name) or issecretvalue(attack))) or not attack then
+        say("Select an attackable creature first.") return
+    end
+    local err=H.add(id,name,goal or 10)
+    if err then say(err) return end
+    H.setup:Show()
+    refresh()
+end
+local function toggle()
+    if d.state=="setup" then H.setup:SetShown(not H.setup:IsShown())
+    else d.hidden=not d.hidden end
+    refresh()
+end
+H.toggle=toggle
+local function switchView()
+    d.expanded=not d.expanded
+    offset=0
+    refresh()
+end
+local function pause() if d.state=="running" or d.state=="paused" then run(d.state=="running" and "pause" or "resume") end end
+local function journal() H.book(d.state=="setup" and "History" or "Current") end
+local function edit()
+    if d.state=="setup" then H.setup:Show() H.drawSetup() else H.editHunt() end
+end
+
+local function counted(m) return m.item or H.mode()=="Individual" end
+local function free() return H.mode()=="Free" end
+local function byKills(list)
+    table.sort(list,function(a,b)
+        if a.n~=b.n then return a.n>b.n end
+        return tostring(a.name)<tostring(b.name)
+    end)
+    return list
+end
+-- Most valuable session items that are not item goals.
+local function topLoot(limit)
+    local s=d.session
+    local out={}
+    if not s or limit<=0 then return out end
+    local v=H.value(s)
+    local goal={}
+    for _,g in ipairs(d.items) do goal[g.id]=true end
+    for key,item in pairs(s.loot) do
+        if not goal[item.id] then
+            local q=v.lines[key]
+            out[#out+1]={loot=true,key=key,item=item,value=(q and q.net or 0)*item.n}
+        end
+    end
+    table.sort(out,function(a,b)
+        if a.value~=b.value then return a.value>b.value end
+        return a.key<b.key
+    end)
+    for i=#out,limit+1,-1 do out[i]=nil end
+    return out
+end
+-- Compact: fixed top mobs of a Free hunt, then goals (the tracker height sets how many show,
+-- the rest scroll), then the most valuable loot. The top lists are sized in Settings.
+local function compactList()
+    local head,goals,more={},{},0
+    if free() then
+        local mobs={}
+        for _,m in ipairs(d.mobs) do mobs[#mobs+1]=m end
+        byKills(mobs)
+        for i,m in ipairs(mobs) do if i<=S.topMobs then head[#head+1]=m end end
+        more=math.max(0,#mobs-S.topMobs)
+    else for _,m in ipairs(d.mobs) do goals[#goals+1]=m end end
+    if S.showItems then for _,g in ipairs(d.items) do goals[#goals+1]=g end end
+    return {head=head,goals=goals,tail=topLoot(S.topLoot),more=more}
+end
+-- Details has two tabs. Mobs: every mob, then kills of mobs that are not goals.
+-- Items: item goals, then all other loot by value.
+local function mobList()
+    local list={}
+    for _,m in ipairs(d.mobs) do list[#list+1]=m end
+    if free() then byKills(list) end
+    if d.session then
+        for _,k in ipairs(H.kills(d.session)) do
+            if not H.find(k.id) and k.n>0 then list[#list+1]={other=true,k=k} end
+        end
+    end
+    return list
+end
+local function itemList()
+    local list={}
+    if S.showItems then for _,g in ipairs(d.items) do list[#list+1]=g end end
+    for _,x in ipairs(topLoot(math.huge)) do list[#list+1]=x end
+    return list
+end
+-- The tab picked for this hunt; until then Mobs, or Items for a hunt with item goals and no mobs.
+function H.detailTab()
+    local id=d.session and d.session.id
+    if d.tab and d.tab.hunt==id then return d.tab.name end
+    return (#d.mobs==0 and #d.items>0) and "Items" or "Mobs"
+end
+local function setTab(name)
+    d.tab={name=name,hunt=d.session and d.session.id}
+    offset=0
+    refresh()
+end
+local function fullList()
+    return H.detailTab()=="Items" and itemList() or mobList()
+end
+local function summary(s)
+    if s.goal>0 then
+        return ("%d left  •  %d%%"):format(s.goal-s.progress,math.floor(100*s.progress/s.goal))
+    end
+    local got,want=0,0
+    for _,g in ipairs(d.items) do got,want=got+math.min(g.n,g.goal),want+g.goal end
+    local items=want>0 and ("%d items left  •  %d%%"):format(want-got,math.floor(100*got/want))
+    if free() then
+        local kills=d.session and H.allKills(d.session) or s.total
+        local text=("%s kill%s  •  %d mob%s"):format(H.group(kills),kills==1 and "" or "s",#d.mobs,#d.mobs==1 and "" or "s")
+        return items and (text.."  •  "..items) or text
+    end
+    if #d.mobs>0 then return s.total.." kills" end
+    if items then return items end
+    return d.deadline and "Timed hunt" or "HuntMaster"
+end
+local function overall(s)
+    if s.goal>0 then return s.progress/s.goal end
+    local got,want=0,0
+    for _,g in ipairs(d.items) do got,want=got+math.min(g.n,g.goal),want+g.goal end
+    if want>0 then return got/want end
+end
+local function short(t)
+    if not t then return "--" end
+    if t>=3600 then return ("%dh %02dm"):format(math.floor(t/3600),math.floor(t/60)%60) end
+    return math.max(1,math.floor(t/60)).."m"
+end
+H.shortTime=short
+-- Big counts in little space: 950, 9,500, 12.4k, 125k.
+local function num(n)
+    n=math.floor((n or 0)+.5)
+    if n>=100000 then return math.floor(n/1000).."k" end
+    if n>=10000 then return (("%.1f"):format(n/1000):gsub("%.0$","")).."k" end
+    return H.group(n)
+end
+H.num=num
+-- XP per active hour, time to the next level and when rested XP runs out.
+-- While rested, kills give a bonus; after the pool is spent the base rate applies.
+function H.xpInfo()
+    local s=d.session
+    if not s then return 0 end
+    local secs=d.elapsed-(s.offset or 0)
+    local rate=secs>0 and s.xp*3600/secs or 0
+    if rate<=0 or not UnitXP then return rate end
+    local cur,cap=UnitXP("player"),UnitXPMax("player")
+    local secret=issecretvalue and (issecretvalue(cur) or issecretvalue(cap))
+    if secret or not cur or not cap or cap<=0 then return rate end
+    local need=cap-cur
+    local pool=GetXPExhaustion and GetXPExhaustion() or 0
+    if issecretvalue and issecretvalue(pool) then pool=0 end
+    local bonus=(s.rested or 0)*3600/secs
+    if (pool or 0)<=0 or bonus<=0 then return rate,need*3600/rate end
+    local lasts=pool*3600/bonus
+    local gained=rate*lasts/3600
+    if gained>=need then return rate,need*3600/rate,lasts end
+    local base=rate-bonus
+    if base<=0 then return rate,nil,lasts end
+    return rate,lasts+(need-gained)*3600/base,lasts
+end
+local function perHour(x,secs) return secs>0 and x*3600/secs or 0 end
+local function goalTip(m)
+    return function(tip)
+        tip:SetText(m.item and U.itemName(m.link,m.name) or m.name)
+        local secs=d.elapsed
+        if m.item then
+            tip:AddDoubleLine(m.nodes and "Gathered this hunt" or m.bags and "In bags" or "Looted this hunt",H.group(m.n).." / "..H.group(m.goal),.8,.8,.8,1,1,1)
+            H.dropTip(tip,m,true)
+            tip:AddLine(" ")
+        else
+            tip:AddDoubleLine("Kills",H.group(m.n)..(counted(m) and (" / "..H.group(m.goal)) or ""),.8,.8,.8,1,1,1)
+            if H.last[m.id] then tip:AddDoubleLine("Last kill",H.ago(GetTime()-H.last[m.id]),.8,.8,.8,1,1,1) end
+            local k=d.session and d.session.ledger and d.session.ledger[m.id]
+            if k then
+                if k.xp>0 then tip:AddDoubleLine("XP from kills",H.group(k.xp),.8,.8,.8,1,1,1) end
+                if k.looted>0 then
+                    local value=H.mobValue(k,H.value(d.session))
+                    tip:AddDoubleLine("Loot value",H.short(value)..(k.n>0 and ("  ("..H.short(value/k.n).." each)") or ""),.8,.8,.8,1,.84,.3)
+                end
+            end
+            tip:AddDoubleLine("NPC ID",m.id,.56,.6,.66,.56,.6,.66)
+        end
+        if secs>0 then
+            tip:AddDoubleLine("Per hour",("%.0f"):format(perHour(m.n,secs)),.8,.8,.8,1,1,1)
+            if counted(m) and not m.item and m.n<m.goal and m.n>0 then
+                tip:AddDoubleLine("Goal in",short((m.goal-m.n)*secs/m.n),.8,.8,.8,1,1,1)
+            end
+        end
+        if d.state~="setup" and not (m.item and m.bags) then tip:AddLine("Right-click to type a count.",.56,.6,.66) end
+    end
+end
+-- Stat tile hovers: the totals and parts behind each per-hour number.
+local function line(tip,label,value,c)
+    c=U.C[c or "text"]
+    tip:AddDoubleLine(label,value,.8,.8,.8,c[1],c[2],c[3])
+end
+local function killsTip()
+    local s=d.session
+    if not s then return end
+    local st=H.stats()
+    return function(tip)
+        local all=H.allKills(s)
+        tip:SetText("Kills",1,1,1)
+        line(tip,"This hunt",H.group(all))
+        if d.elapsed>=60 then line(tip,"Per active hour",num(perHour(all,d.elapsed))) end
+        if H.paceReady() then line(tip,"Last 15 minutes",num(H.pace("kills") or 0).."/h") end
+        if st.goal>0 then
+            line(tip,"Goal",H.group(st.progress).." / "..H.group(st.goal))
+            if st.eta then line(tip,"Goal in",short(st.eta)) end
+        end
+        local top=H.kills(s)[1]
+        if top then line(tip,"Most killed",top.name.."  x"..H.group(top.n),"dim") end
+        line(tip,"Active time",clock(d.elapsed),"dim")
+    end
+end
+local function xpTip()
+    local s=d.session
+    if not s then return end
+    return function(tip)
+        local rate,levelIn,restedFor=H.xpInfo()
+        local other=math.max(0,s.xp-(s.killXP or 0))
+        tip:SetText("Experience",1,1,1)
+        line(tip,"This hunt",H.group(s.xp).." XP")
+        if d.elapsed>=60 then line(tip,"Per active hour",H.group(math.floor(rate))) end
+        if H.paceReady() then line(tip,"Last 15 minutes",H.group(math.floor(H.pace("xp") or 0)).."/h") end
+        if levelIn then line(tip,"Next level in",short(levelIn)) end
+        tip:AddLine(" ")
+        line(tip,"From kills",H.group(s.killXP or 0))
+        line(tip,"Quests and other",H.group(other))
+        if (s.rested or 0)>0 then line(tip,"Rested bonus",H.group(s.rested)..(restedFor and ("  ("..short(restedFor).." left)") or "")) end
+    end
+end
+local function earnTip()
+    local s=d.session
+    if not s then return end
+    return function(tip)
+        local v=H.value(s)
+        local secs=d.elapsed-(s.offset or 0)
+        tip:SetText("Estimated value",1,.84,.3)
+        line(tip,"This hunt",H.coins(v.total),"gold")
+        if secs>=60 then line(tip,"Per active hour",H.coins(perHour(v.total,secs)),"gold") end
+        if H.paceReady() then line(tip,"Last 15 minutes",H.short(H.valuePace() or 0).."/h","gold") end
+        tip:AddLine(" ")
+        line(tip,"Coins looted",H.coins(s.coins))
+        line(tip,"Items",H.coins(v.total-s.coins))
+        if v.auction>0 then line(tip,"   at auction price",H.coins(v.auction),"dim") end
+        if v.vendor>0 then line(tip,"   at vendor price",H.coins(v.vendor),"dim") end
+        -- Where it came from: mobs (coins and drops), gathering, and the rest.
+        local mobs=0
+        for _,k in pairs(s.ledger or {}) do mobs=mobs+H.mobValue(k,v) end
+        local gathering=H.gatherStats(s,v).value
+        tip:AddLine(" ")
+        line(tip,"From mobs",H.coins(mobs))
+        if gathering>0 then line(tip,"From gathering",H.coins(gathering)) end
+        line(tip,"Other (chests, quests)",H.coins(math.max(0,v.total-mobs-gathering)),"dim")
+        if v.loading>0 then tip:AddLine("Some item prices are still loading.",1,.62,.26,true) end
+        if s.partial then tip:AddLine("Partial: carried over from an older version.",1,.62,.26,true) end
+        tip:AddLine("Items count at what they sell for. Journal → Current hunt lists every item.",.56,.6,.66,true)
+    end
+end
+local function gatherTip() if d.session then return H.gatherTip end end
+local TILES={"kills","gather","xp","earned"}
+local TIPS={kills=killsTip,gather=gatherTip,xp=xpTip,earned=earnTip}
+local function lootTip(x)
+    return function(tip)
+        if x.item.link then tip:SetHyperlink(x.item.link) tip:AddLine(" ") else tip:SetText(tostring(x.item.id)) end
+        tip:AddDoubleLine("Looted this hunt",H.group(x.item.n),.8,.8,.8,1,1,1)
+        tip:AddDoubleLine("Value",H.coins(x.value),.8,.8,.8,1,1,1)
+        if d.elapsed>0 then tip:AddDoubleLine("Per hour",H.short(perHour(x.value,d.elapsed)),.8,.8,.8,1,1,1) end
+    end
+end
+local function otherTip(k)
+    return function(tip)
+        tip:SetText(k.name)
+        tip:AddDoubleLine("Kills",H.group(k.n),.8,.8,.8,1,1,1)
+        if k.xp>0 then tip:AddDoubleLine("XP from kills",H.group(k.xp),.8,.8,.8,1,1,1) end
+        tip:AddDoubleLine("Loot value",H.short(H.mobValue(k,H.value(d.session))),.8,.8,.8,1,.84,.3)
+        tip:AddLine("Not a goal of this hunt. Counted in the kill ledger.",.56,.6,.66,true)
+        tip:AddDoubleLine("NPC ID",k.id,.56,.6,.66,.56,.6,.66)
+    end
+end
+-- Prompt for an exact count (corrections without many +/- clicks).
+StaticPopupDialogs.HUNTMASTER_COUNT={
+    text="%s",button1=ACCEPT or "Accept",button2=CANCEL or "Cancel",hasEditBox=1,maxLetters=6,
+    timeout=0,whileDead=true,hideOnEscape=true,
+    OnShow=function(self,x)
+        local e=self.editBox or self.EditBox or (self.GetEditBox and self:GetEditBox())
+        if e and x then e:SetText(tostring(x.n)) e:HighlightText() end
+    end,
+    OnAccept=function(self,x)
+        local e=self.editBox or self.EditBox or (self.GetEditBox and self:GetEditBox())
+        if e and x then H.setCount(x,tonumber(e:GetText())) refresh() end
+    end,
+    EditBoxOnEnterPressed=function(self)
+        local p=self:GetParent()
+        local b=p.button1 or (p.GetButton1 and p:GetButton1()) or (p.ButtonContainer and p.ButtonContainer.Button1)
+        if b then b:Click() end
+    end,
+    EditBoxOnEscapePressed=function(self) self:GetParent():Hide() end,
+}
+local function askCount(m)
+    if d.state=="setup" or (m.item and m.bags) then return end
+    StaticPopup_Show("HUNTMASTER_COUNT","Set the count for "..(m.name or "this goal")..":",nil,m)
+end
+
+local function view() return (d.state=="complete" or d.state=="timeout" or d.expanded) and "details" or "compact" end
+local function size(v)
+    local def,saved=VIEWS[v],d.layout[v] or {}
+    return math.max(def.minW,math.min(MAX_W,saved.w or def.w)),math.max(1,math.min(30,saved.rows or def.rows))
+end
+local function startDrag()
+    if not S.lock then track:StartMoving() end
+end
+local function stopDrag()
+    track:StopMovingOrSizing()
+    d.x,d.y=track:GetLeft(),track:GetTop()-UIParent:GetHeight()
+    track:ClearAllPoints()
+    track:SetPoint("TOPLEFT",UIParent,"TOPLEFT",d.x,d.y)
+end
+local function wheel(_,delta) offset=offset-delta refresh() end
+-- Rows forward drags and the mouse wheel to the tracker.
+local function rowFrame(parent)
+    local r=CreateFrame("Button",nil,parent)
+    r:RegisterForDrag("LeftButton")
+    r:RegisterForClicks("RightButtonUp")
+    r:SetScript("OnDragStart",startDrag)
+    r:SetScript("OnDragStop",stopDrag)
+    r:EnableMouseWheel(true)
+    r:SetScript("OnMouseWheel",wheel)
+    r:SetScript("OnEnter",function(self)
+        if self.mob then U.tooltip(self,goalTip(self.mob))
+        elseif self.loot then U.tooltip(self,lootTip(self.loot))
+        elseif self.other then U.tooltip(self,otherTip(self.other))
+        elseif self.tip then U.tooltip(self,self.tip()) end
+    end)
+    r:SetScript("OnLeave",U.leave)
+    r:SetScript("OnClick",function(self,button) if button=="RightButton" and self.mob then askCount(self.mob) end end)
+    r.flash=r:CreateTexture(nil,"BACKGROUND")
+    r.flash:SetAllPoints()
+    r.flash:SetColorTexture(1,1,1,1)
+    r.flash:SetAlpha(0)
+    r.sep=r:CreateTexture(nil,"BORDER")
+    r.sep:SetColorTexture(1,1,1,.06)
+    r.sep:SetHeight(1)
+    r.sep:SetPoint("BOTTOMLEFT",r,"BOTTOMLEFT",0,0)
+    r.sep:SetPoint("BOTTOMRIGHT",r,"BOTTOMRIGHT",0,0)
+    r.icon=r:CreateTexture(nil,"ARTWORK")
+    r.icon:SetSize(14,14)
+    r.icon:SetTexCoord(.08,.92,.08,.92)
+    r.icon:Hide()
+    return r
+end
+local function miniRow(i)
+    local mini=track.mini
+    if mini.rows[i] then return mini.rows[i] end
+    local r=rowFrame(mini)
+    r.name=U.text(r,"small","text")
+    r.count=U.text(r,"small","text","RIGHT",110)
+    r.bar=U.bar(r,100,4)
+    mini.rows[i]=r
+    return r
+end
+local function fullRow(i)
+    if track.rows[i] then return track.rows[i] end
+    local r=rowFrame(track.full)
+    r.name=U.text(r,"small","text")
+    r.info=U.text(r,"small","dim")
+    r.bar=U.bar(r,100,3)
+    r.minus=U.button(r,20,18,"-",function() H.adjust(r.mob,-1) refresh() end,"Correction: one less")
+    r.plus=U.button(r,20,18,"+",function() H.adjust(r.mob,1) refresh() end,"Correction: one more")
+    r.minus:SetPoint("RIGHT",r,"RIGHT",-24,0)
+    r.plus:SetPoint("RIGHT",r,"RIGHT",0,0)
+    track.rows[i]=r
+    return r
+end
+
+-- Stat lines, as in 2.2: kills/h with the ETA, XP/h with the level time, the estimate with
+-- its value per hour. Hover a line for the totals and parts behind it.
+local function makeLines(parent,width)
+    local t={}
+    for _,k in ipairs(TILES) do
+        local gold=k=="earned"
+        local x={left=U.text(parent,"small",gold and "gold" or "dim"),right=U.text(parent,"small",gold and "gold" or "text","RIGHT",width)}
+        x.hit=rowFrame(parent)
+        x.hit.sep:Hide()
+        x.hit.tip=TIPS[k]
+        t[k]=x
+    end
+    return t
+end
+local function placeLine(x,parent,y,W,rightW)
+    U.at(x.left,parent,8,y)
+    x.left:SetWidth(W-16-rightW)
+    U.right(x.right,parent,8,y)
+    x.hit:ClearAllPoints()
+    x.hit:SetPoint("TOPLEFT",parent,"TOPLEFT",4,-y+2)
+    x.hit:SetSize(W-8,15)
+end
+local function showLine(x,on)
+    x.left:SetShown(on) x.right:SetShown(on) x.hit:SetShown(on)
+end
+local function buildTracker()
+    track=CreateFrame("Frame","HuntMasterTracker",UIParent,"BackdropTemplate")
+    track:SetClampedToScreen(true)
+    track:SetPoint("TOPLEFT",UIParent,"TOPLEFT",d.x or 18,d.y or -105)
+    track:SetMovable(true)
+    track:EnableMouse(true)
+    track:RegisterForDrag("LeftButton")
+    track:SetScript("OnDragStart",startDrag)
+    track:SetScript("OnDragStop",stopDrag)
+    track:EnableMouseWheel(true)
+    track:SetScript("OnMouseWheel",wheel)
+    track:Hide()
+    local tint=track:CreateTexture(nil,"BACKGROUND")
+    tint:SetPoint("TOPLEFT",track,"TOPLEFT",1,-1)
+    tint:SetPoint("TOPRIGHT",track,"TOPRIGHT",-1,-1)
+    tint:SetHeight(22)
+    tint:SetColorTexture(1,.76,.3,.06)
+
+    -- Compact view: state and time, then progress, rows and up to three lines.
+    local mini=CreateFrame("Frame",nil,track)
+    mini:SetAllPoints()
+    track.mini=mini
+    mini.rows={}
+    mini.head=U.at(U.text(mini,"title","accent"),mini,8,6)
+    mini.journal=U.right(U.icon(mini,16,BOOK,journal,{"Journal","Items, mobs, prices, history, records and settings."}),mini,5,4)
+    mini.detail=U.right(U.button(mini,18,16,"+",switchView,{"Details","Every mob, corrections, statistics and session controls."}),mini,24,4)
+    mini.edit=U.right(U.button(mini,30,16,"Edit",edit,{"Edit hunt","Add or remove mobs and items, change goals, counts, mode, rule and timer."}),mini,45,4)
+    mini.pause=U.right(U.button(mini,48,16,"Pause",pause,{"Pause or resume","Paused time and gains are not counted."}),mini,78,4)
+    mini.sub=U.at(U.text(mini,"small","text"),mini,8,24)
+    mini.clock=U.right(U.text(mini,"small","dim","RIGHT",90),mini,8,24)
+    -- Bags or durability that need attention: a small marker left of the clock.
+    mini.supply=U.right(U.text(mini,"small","warn","RIGHT",80),mini,62,24)
+    mini.supplyHit=rowFrame(mini)
+    mini.supplyHit.sep:Hide()
+    mini.supplyHit.tip=function() return H.supplyTip end
+    mini.supplyHit:SetSize(80,14)
+    mini.supplyHit:SetPoint("TOPRIGHT",mini,"TOPRIGHT",-62,-23)
+    mini.fill=U.at(U.bar(mini,100,4),mini,8,40)
+    mini.overflow=U.text(mini,"small","dim","RIGHT")
+    mini.stats=makeLines(mini,130)
+    mini.lines={mini.stats.kills,mini.stats.xp,mini.stats.earned}
+    mini.footer,mini.timer=mini.stats.kills.left,mini.stats.kills.right
+    mini.gold,mini.rate=mini.stats.earned.left,mini.stats.earned.right
+
+    -- Details view
+    local full=CreateFrame("Frame",nil,track)
+    full:SetAllPoints()
+    track.full=full
+    track.rows={}
+    track.title=U.at(U.text(full,"title","accent"),full,10,7)
+    track.journal=U.right(U.icon(full,16,BOOK,journal,{"Journal","Items, mobs, prices, history, records and settings."}),full,6,5)
+    track.fold=U.right(U.button(full,18,16,"-",switchView,"Compact view"),full,25,5)
+    track.edit=U.right(U.button(full,34,16,"Edit",edit,{"Edit hunt","Add or remove mobs and items, change goals, counts, mode, rule and timer."}),full,46,5)
+    track.pause=U.right(U.button(full,50,16,"Pause",pause,{"Pause or resume","Paused time and gains are not counted."}),full,84,5)
+    track.note=U.at(U.text(full,"small","dim"),full,10,26)
+    track.progress=U.at(U.text(full,"small","text"),full,10,43)
+    track.bar=U.at(U.bar(full,100,4),full,10,59)
+    track.tabs=U.segment(full,70,18,{"Mobs","Items"},H.detailTab,setTab,
+        {Mobs={"Mobs","Goal mobs and every other mob you killed."},Items={"Items","Item goals and everything you looted, most valuable first."}})
+    track.empty=U.text(full,"small","dim")
+    track.overflow=U.text(full,"small","dim","RIGHT")
+    track.time=U.text(full,"small","text")
+    track.supply=U.text(full,"small","warn")
+    track.supplyHit=rowFrame(full)
+    track.supplyHit.sep:Hide()
+    track.supplyHit.tip=function() return H.supplyTip end
+    track.eta=U.text(full,"small","text","RIGHT",150)
+    track.stats=makeLines(full,150)
+    track.rate,track.xp=track.stats.kills.left,track.stats.xp.left
+    track.earn,track.coins=track.stats.earned.left,track.stats.earned.right
+    U.color(track.coins,"dim")
+    U.color(track.stats.gather.right,"dim")
+    track.reset=U.button(full,90,22,"Reset",function() confirm("reset") end,{"Reset","Save this hunt and restart the same goals at zero."})
+    track.stop=U.button(full,90,22,"Stop",function() confirm("stop") end,{"Stop","Save this hunt to history and return to setup."},"danger")
+    track.finish=U.button(full,70,22,"Finish",function() run("stop") end,{"Finish","Save this hunt to history once."},"primary")
+    track.more=U.button(full,116,22,"Continue Farming",function() run("continue") end)
+    track.again=U.button(full,86,22,"Hunt Again",function() run(d.state=="timeout" and "extend" or "reset") end)
+
+    -- Width and visible rows are saved separately for each view.
+    U.resizable(track,"tracker",200,60,MAX_W,900,function(w,h)
+        local rows=math.max(1,math.min(30,math.floor((h-(track.chrome or 80)-(track.ov or 0))/(track.rowH or 26)+.5)))
+        d.layout[view()]={w=math.floor(w),rows=rows}
+        d.layout.tracker=nil
+        refresh()
+    end)
+    track.grip:SetSize(10,10)
+end
+
+-- Item goals: the drop-rate ETA beside the count (compact) or kills and time left (Details).
+local function itemCount(r,x)
+    local eta=S.itemEta and H.dropEta(x)
+    local done=x.n>=x.goal
+    r.count:SetText((eta and U.paint("dim",eta.."   ") or "")..(done and U.paint("good",H.group(x.n)) or H.group(x.n))..U.paint("dim"," / "..H.group(x.goal)))
+end
+local function goalInfo(x)
+    local n=math.min(x.goal,x.n)
+    local tail=x.n>n and ("+"..(x.n-n).." extra") or (x.item and S.itemEta and H.dropLeft(x)) or ((x.goal-n).." left")
+    return ("%s / %s  •  %d%%  •  %s"):format(H.group(n),H.group(x.goal),math.floor(100*n/x.goal),tail)
+end
+-- A mob without its own goal: kills, rate and share of all kills; updated every second.
+local function countInfo(x)
+    local all=d.session and H.allKills(d.session) or 0
+    local share=all>0 and x.n<all and ("  •  %d%%"):format(math.floor(100*x.n/all+.5)) or ""
+    local per=d.elapsed>=60 and ("  •  %.0f/h"):format(perHour(x.n,d.elapsed)) or ""
+    return H.group(x.n).." kills"..per..share
+end
+-- Live numbers, updated every second, also while paused.
+local STATES={running="Hunting",complete="Complete",timeout="Time is up"}
+local function stateText()
+    if d.state=="paused" then return "Paused"..(d.auto and (": "..d.auto) or "") end
+    return STATES[d.state] or "HuntMaster"
+end
+function H.timer()
+    if not d or not d.session or d.state=="setup" then return end
+    local s=H.stats()
+    local session=d.session
+    local value=H.value(session)
+    local secs=d.elapsed-session.offset
+    -- Rates need a minute of active time; before that one kill or coin reads as a huge rate.
+    local early=d.elapsed<60
+    local xpRate,levelIn=H.xpInfo()
+    -- "Now" covers the last 15 active minutes; until then it would repeat the average.
+    local killsNow,xpNow,valueNow
+    if H.paceReady() then killsNow,xpNow,valueNow=H.pace("kills"),H.pace("xp"),H.valuePace() end
+    local kills=free() and H.allKills(session) or s.total
+    local left=d.deadline and ("Left "..clock(d.deadline-d.elapsed))
+    local hunt=d.state=="running" and H.huntEta()
+    local eta=left or (hunt and ("ETA "..clock(hunt))) or nil
+    local whole=function(n) return H.group(math.floor(n+.5)) end
+    local killRate=early and "-" or whole(perHour(kills,d.elapsed))
+    local xpPer=early and "-" or H.group(math.floor(xpRate))
+    local hourly=(early and "-" or H.short(perHour(value.total,secs))).."/h"
+    local est=(value.loading>0 and "pricing…  " or "")..(session.partial and "Partial  " or "")..H.short(value.total).." est."
+    local mini=track.mini
+    mini.head:SetText(stateText())
+    mini.clock:SetText(clock(d.elapsed))
+    mini.sub:SetText(summary(s))
+    local supply=H.supply()
+    local marker=H.supplyMarker(supply)
+    mini.supply:SetText(marker or "")
+    mini.supply:SetShown(marker~=nil)
+    mini.supplyHit:SetShown(marker~=nil and mini:IsShown())
+    mini.sub:SetWidth((track.miniW or 260)-(marker and 150 or 90))
+    local supplyLine=H.supplyLine(supply)
+    track.supply:SetText(supplyLine or "")
+    if (supplyLine~=nil)~=(track.supplyOn or false) and track.full:IsShown() then H.dirty=H.dirty or GetTime() end
+    -- Compact: rates on the left; the ETA or time left and the level time on the right.
+    mini.footer:SetText(killRate.." kills/h")
+    mini.timer:SetText(eta or "")
+    U.color(mini.timer,left and "warn" or "text")
+    mini.lines[2].left:SetText(xpPer.." XP/h")
+    mini.lines[2].right:SetText(levelIn and ("Level in "..short(levelIn)) or "")
+    mini.gold:SetText(est)
+    mini.rate:SetText(hourly)
+    -- Details: one line each with totals, rates and the last 15 minutes.
+    track.time:SetText("Active  "..clock(d.elapsed))
+    track.eta:SetText(eta or "")
+    U.color(track.eta,left and "warn" or "text")
+    if s.goal>0 then
+        track.progress:SetText(("%d / %d kills  •  %d%%  •  %d left"):format(s.progress,s.goal,math.floor(100*s.progress/s.goal),s.goal-s.progress))
+    else track.progress:SetText(summary(s)) end
+    track.rate:SetText(("%s kills  •  %s/h%s%s"):format(H.group(kills),killRate,
+        killsNow and ("  •  now %.0f/h"):format(killsNow) or "",
+        s.goal>0 and s.total>s.progress and ("  •  "..(s.total-s.progress).." extra") or ""))
+    track.xp:SetText(H.group(session.xp).." XP  •  "..xpPer.." XP/h"
+        ..(xpNow and ("  •  now "..H.group(math.floor(xpNow)).."/h") or "")..(levelIn and ("  •  level in "..short(levelIn)) or ""))
+    track.earn:SetText(est.."  •  "..hourly..(valueNow and ("  •  now "..H.short(valueNow).."/h") or ""))
+    track.coins:SetText(session.coins>0 and ("incl. coins "..H.short(session.coins)) or "")
+    -- Gathering: nodes per hour and what kinds, once the first node is gathered.
+    local gst=H.gatherStats(session,value)
+    local nodeRate=early and "-" or num(perHour(gst.nodes,secs))
+    mini.stats.gather.left:SetText(nodeRate.." nodes/h")
+    mini.stats.gather.right:SetText(H.kindsText(gst," • "))
+    track.stats.gather.left:SetText(H.group(gst.nodes).." node"..(gst.nodes==1 and "" or "s").."  •  "..nodeRate.."/h"
+        ..(gst.value>0 and ("  •  "..H.short(gst.value)) or ""))
+    track.stats.gather.right:SetText(H.kindsText(gst," • "))
+    if H.gatherShown(session)~=(track.gatherOn or false) then H.dirty=H.dirty or GetTime() end
+    for _,r in ipairs(mini.rows) do
+        if r:IsShown() and r.mob and r.mob.item then itemCount(r,r.mob) end
+    end
+    if track.full:IsShown() then
+        for _,r in ipairs(track.rows) do
+            if r:IsShown() and r.mob and r.mob.item then r.info:SetText(goalInfo(r.mob))
+            elseif r:IsShown() and r.mob and not counted(r.mob) then r.info:SetText(countInfo(r.mob))
+            elseif r:IsShown() and r.other then r.info:SetText(countInfo(r.other).."  •  not a goal") end
+        end
+    end
+    -- Reaching the level cap removes the XP line.
+    if track.xpOn~=(not H.maxLevel()) then H.dirty=H.dirty or GetTime() end
+end
+
+-- Row flashes fade over 0.6 seconds: amber for progress, green for a goal reached.
+local FLASH=.6
+local function flashAlpha(r)
+    local t=r.mob and H.flashes[r.mob]
+    if not t or not S.flash then r.flash:SetAlpha(0) return false end
+    local age=GetTime()-math.abs(t)
+    if age>=FLASH then r.flash:SetAlpha(0) return false end
+    local c=t<0 and U.C.good or U.C.accent
+    r.flash:SetColorTexture(c[1],c[2],c[3],1)
+    r.flash:SetAlpha(.28*(1-age/FLASH))
+    return true
+end
+local function animate()
+    local any=false
+    for _,list in ipairs({track.mini.rows,track.rows}) do
+        for _,r in ipairs(list) do if r:IsShown() and flashAlpha(r) then any=true end end
+    end
+    track:SetScript("OnUpdate",any and animate or nil)
+end
+
+local NOTES={
+    complete="Looting still counts. Time and kills are frozen.",
+    paused="Paused. Time and gains are not counted.",
+}
+local RULES={All="Finish: every goal",Any="Finish: first goal reached",Kills="Finish: all kill goals",
+    Loot="Finish: all item goals",Time="Finish: when the timer ends"}
+-- One row: a goal (mob or item), a top-loot item or another kill.
+local function setRow(r,x)
+    r.mob=(not x.loot and not x.other) and x or nil
+    r.loot=x.loot and x or nil
+    r.other=x.other and x.k or nil
+end
+local function drawMini(c,s,W,maxRows)
+    local mini=track.mini
+    local g=DENSITY[S.density] or DENSITY.Comfortable
+    local rh,ty,by,bh=g.mini[1],g.mini[2],g.mini[3],g.mini[4]
+    local ph=g.plain
+    mini.head:SetWidth(W-138)
+    mini.sub:SetWidth(W-90)
+    track.miniW=W
+    mini.sub:SetText(summary(s))
+    mini.pause:SetText(d.state=="paused" and "Resume" or "Pause")
+    local p=overall(s)
+    mini.fill:SetWidth(W-16)
+    mini.fill:SetShown(p~=nil)
+    if p then U.fill(mini.fill,p) end
+    -- Rows to draw: the fixed top mobs, the visible window of goals, then top loot.
+    local rows,isGoal={},{}
+    for _,x in ipairs(c.head) do rows[#rows+1]=x end
+    local goalShown=0
+    for i=1,maxRows do
+        local x=c.goals[offset+i]
+        if x then rows[#rows+1]=x isGoal[#rows]=true goalShown=i end
+    end
+    for _,x in ipairs(c.tail) do rows[#rows+1]=x end
+    local y=p and TOP or TOP-8
+    for i=1,math.max(#rows,#mini.rows) do
+        local x=rows[i]
+        local r=x and miniRow(i) or mini.rows[i]
+        if r then
+            r:SetShown(x~=nil)
+            if x then
+                setRow(r,x)
+                -- Goal rows keep room for their bar (and set the resize step); other rows are one line.
+                local goal=isGoal[i] and counted(x)
+                local h,t=isGoal[i] and rh or ph,isGoal[i] and ty or math.floor((ph-12)/2)
+                r:ClearAllPoints()
+                r:SetPoint("TOPLEFT",mini,"TOPLEFT",4,-y)
+                r:SetSize(W-8,h)
+                local indent=x.loot and 22 or 4
+                r.icon:SetShown(x.loot and true or false)
+                U.at(r.icon,r,4,t-1)
+                U.at(r.name,r,indent,t)
+                local wide=x.item and goal and S.itemEta
+                r.name:SetWidth(W-(wide and 166 or 126)-indent)
+                r.count:SetWidth(wide and 150 or 110)
+                U.right(r.count,r,4,t)
+                U.at(r.bar,r,4,by)
+                r.bar:SetSize(W-16,bh)
+                r.bar:SetShown(goal)
+                r.sep:SetShown(h>=24 and rows[i+1]~=nil)
+                if x.loot then
+                    r.icon:SetTexture(U.itemIcon(x.item.id))
+                    r.name:SetText(U.itemName(x.item.link))
+                    r.count:SetText(U.paint("dim","x"..H.group(x.item.n).."  ")..U.paint("gold",H.short(x.value)))
+                else
+                    r.name:SetText(x.item and U.itemName(x.link,x.name) or x.name)
+                    if goal and x.item then
+                        itemCount(r,x)
+                        U.fill(r.bar,x.n/x.goal)
+                    elseif goal then
+                        local done=x.n>=x.goal
+                        r.count:SetText((done and U.paint("good",H.group(x.n)) or H.group(x.n))..U.paint("dim"," / "..H.group(x.goal)))
+                        U.fill(r.bar,x.n/x.goal)
+                    else r.count:SetText(H.group(x.n)) end
+                end
+                y=y+h
+            end
+        end
+    end
+    track.rowH=rh
+    y=y+2
+    local ov=0
+    local note=#c.goals>maxRows and ("%d-%d of %d  •  scroll"):format(offset+1,offset+goalShown,#c.goals)
+    if c.more>0 then note=(note and (note.."  •  ") or "").."+"..c.more.." more mob"..(c.more==1 and "" or "s").."  •  + for all" end
+    mini.overflow:SetShown(note and true or false)
+    if note then
+        U.at(mini.overflow,mini,8,y)
+        mini.overflow:SetWidth(W-16)
+        mini.overflow:SetText(note)
+        y,ov=y+14,14
+    end
+    track.xpOn=not H.maxLevel()
+    track.gatherOn=H.gatherShown(d.session)
+    local st=mini.stats
+    local order={{st.kills,S.showRate},{st.gather,track.gatherOn},{st.xp,S.showXP and track.xpOn},{st.earned,S.showGold}}
+    for _,e in ipairs(order) do
+        local x,on=e[1],e[2] and true or false
+        showLine(x,on)
+        if on then
+            placeLine(x,mini,y,W,130)
+            y=y+15
+        end
+    end
+    return y+11,goalShown,ov
+end
+local function drawFull(list,s,done,W,maxRows)
+    local full=track.full
+    local g=DENSITY[S.density] or DENSITY.Comfortable
+    local rh,ty,by,bh=g.full[1],g.full[2],g.full[3],g.full[4]
+    local states={running=free() and "Free hunt" or "Hunting",paused="Paused",complete="Hunt complete!",timeout="Time is up!"}
+    track.title:SetWidth(W-150)
+    track.title:SetText(states[d.state] or "HuntMaster")
+    U.color(track.title,d.state=="complete" and "good" or d.state=="timeout" and "warn" or d.state=="paused" and "dim" or "accent")
+    local note=NOTES[d.state]
+    if d.state=="paused" and d.auto then note=H.AUTO[d.auto] or note end
+    if d.state=="timeout" then
+        local left=H.remaining()
+        note=("Tracking stopped. %d goal%s left."):format(left,left==1 and "" or "s")
+    elseif d.state=="running" then
+        note=(d.continued and "Continue Farming: every kill counts, no goals." or
+            free() and "Every mob you kill is counted." or RULES[d.rule] or "")
+            ..(d.deadline and ("  •  timer "..math.floor(d.deadline/60).." min") or "")
+            ..(d.session and d.session.zone and ("  •  "..d.session.zone) or "")
+    end
+    track.note:SetWidth(W-20)
+    track.note:SetText(note)
+    local p=overall(s)
+    track.progress:SetWidth(W-20)
+    track.bar:SetWidth(W-20)
+    track.bar:SetShown(p~=nil)
+    if p then U.fill(track.bar,p) end
+    local all=d.session and H.allKills(d.session) or 0
+    local y,shown=p and 68 or 60,0
+    -- Tabs: Mobs | Items, with how many rows each has.
+    local tab=H.detailTab()
+    U.at(track.tabs,full,10,y)
+    track.tabs:refresh()
+    local counts={Mobs=tab=="Mobs" and #list or #mobList(),Items=tab=="Items" and #list or #itemList()}
+    for i,name in ipairs({"Mobs","Items"}) do
+        track.tabs.buttons[i]:SetText(name..(counts[name]>0 and ("  "..counts[name]) or ""))
+    end
+    y=y+24
+    track.empty:SetShown(#list==0)
+    if #list==0 then
+        U.at(track.empty,full,10,y+2)
+        track.empty:SetWidth(W-20)
+        track.empty:SetText(tab=="Items" and "Nothing looted yet." or "No kills yet.")
+        y=y+20
+    end
+    for i=1,math.max(maxRows,#track.rows) do
+        local x=i<=maxRows and list[offset+i] or nil
+        local r=x and fullRow(i) or track.rows[i]
+        if r then
+            r:SetShown(x~=nil)
+            if x then
+                setRow(r,x)
+                shown=i
+                r:ClearAllPoints()
+                r:SetPoint("TOPLEFT",full,"TOPLEFT",6,-y)
+                r:SetSize(W-16,rh)
+                local indent=x.loot and 22 or 4
+                r.icon:SetShown(x.loot and true or false)
+                U.at(r.icon,r,4,ty+1)
+                U.at(r.name,r,indent,ty)
+                U.at(r.info,r,indent,ty+14)
+                U.at(r.bar,r,4,by)
+                r.name:SetWidth(W-60-indent)
+                r.info:SetWidth(W-60-indent)
+                r.bar:SetSize(W-66,bh)
+                r.sep:SetShown(i<maxRows and list[offset+i+1]~=nil)
+                local mob=r.mob and not r.mob.item
+                r.minus:SetShown(mob and true or false)
+                r.plus:SetShown(mob and true or false)
+                if mob then U.enable(r.minus,r.mob.n>0) end
+                -- Mobs without a goal get a bar for their share of all kills.
+                local function share(n)
+                    r.bar:Show()
+                    U.fill(r.bar,all>0 and n/all or 0)
+                    local c=U.C.dim
+                    r.bar:SetStatusBarColor(c[1],c[2],c[3],.7)
+                end
+                if x.loot then
+                    r.bar:Hide()
+                    r.icon:SetTexture(U.itemIcon(x.item.id))
+                    r.name:SetText(U.itemName(x.item.link))
+                    r.info:SetText("x"..H.group(x.item.n).."  •  "..U.paint("gold",H.short(x.value))
+                        ..(x.item.n>1 and ("  •  "..H.short(x.value/x.item.n).." each") or ""))
+                elseif x.other then
+                    share(x.k.n)
+                    r.name:SetText(U.paint("dim",x.k.name))
+                    r.info:SetText(countInfo(x.k).."  •  not a goal")
+                else
+                    if x.item then
+                        r.name:SetText(U.itemName(x.link,x.name)..U.paint("dim",x.nodes and "  gathered" or x.bags and "  in bags" or "  looted"))
+                    else r.name:SetText(x.name) end
+                    if counted(x) then
+                        r.bar:Show()
+                        U.fill(r.bar,math.min(x.goal,x.n)/x.goal)
+                        r.info:SetText(goalInfo(x))
+                    else
+                        share(x.n)
+                        r.info:SetText(countInfo(x))
+                    end
+                end
+                y=y+rh
+            end
+        end
+    end
+    track.rowH=rh
+    local ov=0
+    track.overflow:SetShown(#list>maxRows)
+    if #list>maxRows then
+        U.at(track.overflow,full,10,y)
+        track.overflow:SetWidth(W-20)
+        track.overflow:SetText(("%d-%d of %d  •  scroll"):format(offset+1,offset+shown,#list))
+        y,ov=y+14,14
+    end
+    track.xpOn=not H.maxLevel()
+    track.gatherOn=H.gatherShown(d.session)
+    y=y+4
+    U.at(track.time,full,10,y)
+    track.time:SetWidth(W-170)
+    U.right(track.eta,full,10,y)
+    for _,k in ipairs(TILES) do
+        local x=track.stats[k]
+        local on=(k~="xp" or track.xpOn) and (k~="gather" or track.gatherOn)
+        showLine(x,on)
+        if on then
+            y=y+15
+            placeLine(x,full,y,W,k=="earned" and 110 or k=="gather" and 130 or 0)
+            x.left:ClearAllPoints() x.left:SetPoint("TOPLEFT",full,"TOPLEFT",10,-y)
+            x.right:ClearAllPoints() x.right:SetPoint("TOPRIGHT",full,"TOPRIGHT",-10,-y)
+        end
+    end
+    local line=H.supplyLine()
+    track.supplyOn=line~=nil
+    track.supply:SetShown(track.supplyOn)
+    track.supplyHit:SetShown(track.supplyOn)
+    if line then
+        y=y+15
+        track.supply:SetText(line)
+        U.at(track.supply,full,10,y)
+        track.supply:SetWidth(W-20)
+        track.supplyHit:ClearAllPoints()
+        track.supplyHit:SetPoint("TOPLEFT",full,"TOPLEFT",6,-y+2)
+        track.supplyHit:SetSize(W-12,15)
+    end
+    y=y+20
+    local row=done and {track.finish,track.more,track.again} or {track.reset,track.stop}
+    local weights=done and {.26,.42,.32} or {.5,.5}
+    local x,avail=10,W-20-8
+    for i,w in ipairs(row) do
+        local bw=math.floor(avail*weights[i])
+        w:SetWidth(bw)
+        U.at(w,full,x,y)
+        x=x+bw+4
+    end
+    track.pause:SetText(d.state=="paused" and "Resume" or "Pause")
+    track.more:SetText(d.state=="timeout" and "No Timer" or "Continue Farming")
+    track.more.tip=d.state=="timeout" and {"No Timer","Remove the deadline and keep your goals and progress."}
+        or {"Continue Farming","Keep this hunt going as a Free hunt: every kill counts, no goals. One history entry is saved when it ends."}
+    track.again:SetText(d.state=="timeout" and "Extend +15m" or "Hunt Again")
+    track.again.tip=d.state=="timeout" and {"Extend +15m","Add 15 active minutes and resume."}
+        or {"Hunt Again","Save this hunt and start fresh with the same goals."}
+    return y+36,shown,ov
+end
+
+refresh=function()
+    if H.redraw then H.redraw() end
+    if H.drawSetup then H.drawSetup() end
+    local active,done=d.state~="setup",d.state=="complete" or d.state=="timeout"
+    track:SetShown(active and not d.hidden)
+    if done and last~="complete" and last~="timeout" then
+        say(d.state=="timeout" and "Time is up!" or "Hunt complete!")
+        if S.sound and SOUNDKIT then PlaySound(SOUNDKIT.READY_CHECK or 8960) end
+    end
+    last=d.state
+    if not active then return end
+    local v=view()
+    local compact=v=="compact"
+    local list=compact and compactList() or fullList()
+    local W,maxRows=size(v)
+    offset=math.max(0,math.min(offset,#(compact and list.goals or list)-maxRows))
+    if not track.sizing then track:SetWidth(W) end
+    track.mini:SetShown(compact)
+    track.full:SetShown(not compact)
+    for _,w in ipairs({track.title,track.progress,track.time,track.note}) do w:SetShown(not compact) end
+    track.fold:SetShown(not compact and not done)
+    track.edit:SetShown(not compact)
+    for _,w in ipairs({track.pause,track.reset,track.stop}) do w:SetShown(not compact and not done) end
+    for _,w in ipairs({track.finish,track.more,track.again}) do w:SetShown(done) end
+    local s=H.stats()
+    local h,shown,ov
+    if compact then h,shown,ov=drawMini(list,s,W,maxRows) else h,shown,ov=drawFull(list,s,done,W,maxRows) end
+    -- Height without goal rows or the overflow line, for resizing.
+    track.ov=ov
+    track.chrome=h-shown*(track.rowH or 26)-ov
+    if not track.sizing then track:SetHeight(h) end
+    H.timer()
+    animate()
+end
+H.refresh=refresh
+
+-- Apply display settings to every frame.
+function H.applySettings()
+    U.skin(track,"bg","line")
+    local bg=U.C.bg
+    track:SetBackdropColor(bg[1],bg[2],bg[3],(S.opacity or 94)/100)
+    track:SetScale((S.scale or 100)/100)
+    if track.grip then
+        track.grip.locked=S.lock
+        track.grip:SetShown(not S.lock)
+    end
+    if icon then icon:SetShown(S.minimap and true or false) end
+    H.cachedSession=nil
+    if H.worthReset then H.worthReset() H.dropReset() end
+    refresh()
+end
+function H.resetLayout()
+    d.layout={}
+    if H.layoutSetup then H.layoutSetup() end
+    if H.layoutBook then H.layoutBook() end
+    offset=0
+    refresh()
+end
+function H.target()
+    local n=UnitName("target")
+    if issecretvalue and issecretvalue(n) then n=nil end
+    H.setup.target:SetText(n and ("Target: "..U.paint("text",n)) or "No target selected")
+end
+
+-- Hover summary shared by the minimap button and the addon compartment.
+local function summaryTip(tip)
+    tip:SetText("HuntMaster")
+    if d.state~="setup" and d.session then
+        local s=H.stats()
+        local v=H.value(d.session)
+        local secs=d.elapsed-d.session.offset
+        local xpRate,levelIn=H.xpInfo()
+        local kills=free() and H.allKills(d.session) or s.total
+        tip:AddDoubleLine("Hunt",stateText(),.8,.8,.8,1,1,1)
+        tip:AddDoubleLine("Progress",summary(s),.8,.8,.8,1,1,1)
+        tip:AddDoubleLine("Active",clock(d.elapsed),.8,.8,.8,1,1,1)
+        if #d.mobs>0 or free() then tip:AddDoubleLine("Kills",kills..("  (%.0f/h)"):format(perHour(kills,d.elapsed)),.8,.8,.8,1,1,1) end
+        tip:AddDoubleLine("XP",H.group(d.session.xp).."  ("..H.group(math.floor(xpRate)).."/h)",.8,.8,.8,1,1,1)
+        if levelIn then tip:AddDoubleLine("Next level",short(levelIn),.8,.8,.8,1,1,1) end
+        tip:AddDoubleLine("Estimated",H.short(v.total).."  ("..H.short(perHour(v.total,secs)).."/h)",.8,.8,.8,1,.84,.3)
+        tip:AddDoubleLine("Coins",H.short(d.session.coins).."  ("..H.short(perHour(d.session.coins,secs)).."/h)",.8,.8,.8,1,.84,.3)
+    else tip:AddLine("No hunt running.",.8,.8,.8) end
+    tip:AddLine(" ")
+    tip:AddLine("Left-click: tracker or setup.  Right-click: journal.",.56,.6,.66)
+end
+local function buildMinimap()
+    icon=CreateFrame("Button","HuntMasterMinimap",Minimap)
+    icon:SetSize(31,31)
+    icon:SetFrameLevel(Minimap:GetFrameLevel()+10)
+    icon:SetNormalTexture("Interface\\Icons\\Ability_Hunter_SniperShot")
+    icon:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square")
+    icon:RegisterForClicks("LeftButtonUp","RightButtonUp")
+    local function place()
+        local a=d.angle or 2.5
+        icon:ClearAllPoints()
+        icon:SetPoint("CENTER",Minimap,"CENTER",math.cos(a)*Minimap:GetWidth()/2,math.sin(a)*Minimap:GetHeight()/2)
+    end
+    place()
+    icon:RegisterForDrag("LeftButton")
+    icon:SetScript("OnDragStart",function(self)
+        self:SetScript("OnUpdate",function()
+            local x,y=GetCursorPosition()
+            local cx,cy=Minimap:GetCenter()
+            local s=Minimap:GetEffectiveScale()
+            d.angle=math.atan2(y/s-cy,x/s-cx)
+            place()
+        end)
+    end)
+    icon:SetScript("OnDragStop",function(self) self:SetScript("OnUpdate",nil) end)
+    icon:SetScript("OnClick",function(_,button)
+        if button=="RightButton" then journal() else toggle() end
+    end)
+    icon:SetScript("OnEnter",function(self) U.tooltip(self,summaryTip) end)
+    icon:SetScript("OnLeave",U.leave)
+end
+
+-- Addon compartment (minimap addon menu) and key bindings.
+function HuntMaster_OnCompartmentClick(_,button)
+    if not d then return end
+    if button=="RightButton" then journal() else toggle() end
+end
+function HuntMaster_OnCompartmentEnter(_,frame) if d and frame then U.tooltip(frame,summaryTip) end end
+function HuntMaster_OnCompartmentLeave() U.leave() end
+BINDING_HEADER_HUNTMASTER="HuntMaster"
+BINDING_NAME_HUNTMASTER_TOGGLE="Show or hide the tracker"
+BINDING_NAME_HUNTMASTER_PAUSE="Pause or resume the hunt"
+BINDING_NAME_HUNTMASTER_JOURNAL="Open the journal"
+BINDING_NAME_HUNTMASTER_EDIT="Edit the current hunt"
+function HuntMaster_Binding(action)
+    if not d then return end
+    if action=="toggle" then toggle()
+    elseif action=="pause" then pause()
+    elseif action=="journal" then journal()
+    elseif action=="edit" then edit() end
+end
+
+function H.ui()
+    d=H.db
+    S=d.settings
+    H.buildSetup()
+    buildTracker()
+    buildMinimap()
+    H.buildBook()
+    H.target()
+    H.applySettings()
+    if d.state=="paused" then d.hidden=nil refresh() say("Saved hunt paused. Use /hm resume.") end
+end
+SLASH_HUNTMASTER1="/hm"
+SLASH_HUNTMASTER2="/huntmaster"
+SlashCmdList.HUNTMASTER=function(msg)
+    local cmd,arg=msg:lower():match("^%s*(%S*)%s*(.-)%s*$")
+    if cmd=="" or cmd=="hide" then toggle()
+    elseif cmd=="journal" then journal()
+    elseif cmd=="history" or cmd=="records" or cmd=="presets" or cmd=="settings" then H.book((cmd:gsub("^%l",string.upper)))
+    elseif cmd=="config" or cmd=="options" then H.book("Settings")
+    elseif cmd=="edit" then edit()
+    elseif cmd=="go" or cmd=="free" then
+        if d.state=="setup" then run("free") else say("A hunt is already running.") end
+    elseif cmd=="gold" then S.showGold=not S.showGold refresh()
+    elseif cmd=="xp" then S.showXP=not S.showXP refresh()
+    elseif cmd=="compact" then switchView()
+    elseif cmd=="add" then H.addTarget(arg=="" and 10 or tonumber(arg))
+    elseif cmd=="reset" and arg=="layout" then H.resetLayout() say("Window sizes restored.")
+    elseif cmd=="stop" or cmd=="reset" then confirm(cmd)
+    elseif cmd=="lock" then S.lock=not S.lock H.applySettings()
+    elseif cmd=="scale" then
+        local n=tonumber(arg)
+        if not n or n<50 or n>200 then say("Use /hm scale 50-200 (now "..S.scale..").") return end
+        S.scale=n
+        H.applySettings()
+    elseif cmd=="stats" and d.state~="setup" then
+        H.timer()
+        say(track.time:GetText().."   "..track.rate:GetText().."   "..track.xp:GetText().."   "..track.earn:GetText())
+    elseif cmd=="start" or cmd=="pause" or cmd=="resume" then run(cmd)
+    elseif cmd=="debug" then H.debug=not H.debug say(H.debug and "Kill diagnostics on" or "Kill diagnostics off")
+    else say("/hm  go (free hunt), edit, journal, history, records, presets, settings (or config), compact, gold, xp, scale [50-200], reset layout, add [goal], start, pause, resume, stop, reset, lock, hide, stats, debug") end
+end
