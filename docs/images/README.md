@@ -1,6 +1,6 @@
 # Screenshots
 
-The images used by the project README. Each file here is a placeholder: overwrite it with a real screenshot of the same name (PNG). The sizes are a guide, not a rule; similar proportions keep the README grid tidy.
+The images used by the project README, cropped from in-game screenshots (WoW Forever 1.60.1, HuntMaster 3.3.x). To update one, overwrite it with a new PNG of the same name.
 
 General tips:
 
@@ -9,15 +9,15 @@ General tips:
 - Crop tightly around the HuntMaster frame, with a little of the game behind it. Hovered tooltips must be in the shot.
 - On macOS, Cmd+Shift+4 selects an area. In game, Print Screen saves to `_forever_/Screenshots`.
 
-| File | Size (about) | What to capture |
-| --- | --- | --- |
-| `hero.png` | 1280×640 | The banner: your character in a farming spot with the **compact tracker** visible during a running hunt. A wide crop, with the game world as the background. |
-| `tracker-compact.png` | 640×480 | The **compact tracker** close up in a goal hunt: header with state and time, progress bar, 2–4 goal rows (a mob and an item goal), and the kills/h, XP/h and value lines. |
-| `tracker-details-mobs.png` | 640×760 | **Details** (click **+**) on the **Mobs** tab: goal mobs with bars, the `-`/`+` buttons, a few "not a goal" kills, and the stat lines below. |
-| `tracker-details-items.png` | 640×760 | The same Details view on the **Items** tab: an item goal with its ETA (`… kills • 45m`), then looted items with their values. |
-| `new-hunt.png` | 1000×700 | The **New Hunt** window filled in: 2–3 targets, an item goal, a finish rule and a timer, with "Ready to start" in the footer. |
-| `journal-current.png` | 1000×700 | **Journal → Current hunt → Mobs**: several mobs with kills, value per kill and top drop. |
-| `journal-history.png` | 1000×700 | **Journal → History** with several saved hunts (the Records page also works). |
-| `mob-tooltip.png` | 640×480 | Hovering a mob you have farmed before: the HuntMaster lines in its tooltip (kills, value per kill, drop rates). |
-| `gathering.png` | 640×480 | During a hunt where you gathered: the **nodes/h** line in the tracker and, if possible, the tooltip of an herb or vein. |
-| `settings.png` | 1000×700 | **Journal → Settings** with the category list on the left (for example the Tracker or Alerts page). Not in the README grid yet: add it when you like. |
+| File | Shows |
+| --- | --- |
+| `hero.png` | The banner, made from the screenshots below: the Journal, the compact tracker and a mob tooltip over a blurred game backdrop |
+| `tracker-compact.png` | The compact tracker during a Free hunt |
+| `tracker-details-mobs.png` | Details view on the Mobs tab |
+| `mob-tooltip.png` | A mob tooltip with HuntMaster's lines |
+| `journal-mobs.png`, `journal-items.png`, `journal-gathering.png` | Journal → Current hunt, each view |
+| `journal-history.png`, `journal-records.png` | Journal → History and Records |
+| `new-hunt.png` | The hunt setup window (shown here as Edit Hunt) |
+| `settings.png` | Journal → Settings → Alerts |
+
+Crop each screenshot to the HuntMaster frame only. Never include your character name, chat, or other players' names.

@@ -32,20 +32,26 @@ HuntMaster turns farming into a goal with a finish line. Tell it what you are af
 
 <table>
   <tr>
-    <td width="50%"><img src="docs/images/tracker-compact.png" alt="Compact tracker"><br><sub><b>Compact tracker:</b> progress, goal rows and the kills, XP and value lines.</sub></td>
-    <td width="50%"><img src="docs/images/new-hunt.png" alt="New Hunt window"><br><sub><b>New Hunt:</b> targets, item goals, finish rule and timer in one window.</sub></td>
+    <td width="50%"><img src="docs/images/tracker-compact.png" alt="Compact tracker"><br><sub><b>Compact tracker:</b> top mobs and loot, then kills/h, nodes/h, XP/h with time to level, and value per hour.</sub></td>
+    <td width="50%"><img src="docs/images/tracker-details-mobs.png" alt="Details view, Mobs tab"><br><sub><b>Details:</b> Mobs and Items tabs, corrections, and totals with "now" rates for the last 15 minutes.</sub></td>
   </tr>
   <tr>
-    <td><img src="docs/images/tracker-details-mobs.png" alt="Details view, Mobs tab"><br><sub><b>Details, Mobs tab:</b> every mob with corrections and its share of kills.</sub></td>
-    <td><img src="docs/images/tracker-details-items.png" alt="Details view, Items tab"><br><sub><b>Details, Items tab:</b> item goals with ETA, then all loot by value.</sub></td>
+    <td colspan="2" align="center"><img src="docs/images/mob-tooltip.png" alt="Mob tooltip with drop rates" width="620"><br><sub><b>Mob tooltips:</b> kills, time per kill, XP and drop rates from every hunt on every character.</sub></td>
   </tr>
   <tr>
-    <td><img src="docs/images/mob-tooltip.png" alt="Mob tooltip with drop rates"><br><sub><b>Mob tooltips:</b> what a mob is worth before you pull it.</sub></td>
-    <td><img src="docs/images/gathering.png" alt="Gathering line and node tooltip"><br><sub><b>Gathering:</b> nodes per hour and yield per node.</sub></td>
+    <td><img src="docs/images/journal-mobs.png" alt="Journal, current hunt by mob"><br><sub><b>Loot per mob:</b> kills, XP, coins, value, value per kill and the best drop with its rate.</sub></td>
+    <td><img src="docs/images/journal-items.png" alt="Journal, current hunt by item"><br><sub><b>Items:</b> everything looted with Auction House and vendor values and price age.</sub></td>
   </tr>
   <tr>
-    <td><img src="docs/images/journal-current.png" alt="Journal, current hunt by mob"><br><sub><b>Journal:</b> the current hunt by mob, with value per kill and top drops.</sub></td>
-    <td><img src="docs/images/journal-history.png" alt="Journal history"><br><sub><b>History:</b> every saved hunt with its rates and records.</sub></td>
+    <td><img src="docs/images/journal-gathering.png" alt="Journal, gathering nodes"><br><sub><b>Gathering:</b> nodes gathered, items per node and value per node.</sub></td>
+    <td><img src="docs/images/new-hunt.png" alt="Hunt setup window"><br><sub><b>Hunt setup:</b> targets, item goals, gathering goals, finish rule and timer.</sub></td>
+  </tr>
+  <tr>
+    <td><img src="docs/images/journal-history.png" alt="Journal history"><br><sub><b>History:</b> every saved hunt with time, kills, XP/h and value then and now.</sub></td>
+    <td><img src="docs/images/journal-records.png" alt="Journal records"><br><sub><b>Records:</b> your best hunts by value, value per hour, kills and XP.</sub></td>
+  </tr>
+  <tr>
+    <td colspan="2" align="center"><img src="docs/images/settings.png" alt="Settings, Alerts page" width="620"><br><sub><b>Settings:</b> eight pages; here the quiet bag and durability alerts.</sub></td>
   </tr>
 </table>
 

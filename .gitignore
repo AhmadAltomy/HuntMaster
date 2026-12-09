@@ -17,3 +17,6 @@ desktop.ini
 
 # Personal Claude Code settings (the shared skills in .claude/skills are committed)
 .claude/settings.local.json
+
+# Raw screenshots before cropping
+temp-images/
