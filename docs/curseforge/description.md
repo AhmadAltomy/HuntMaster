@@ -1,6 +1,3 @@
-dsfdsdf
-
-
 ![HuntMaster](https://raw.githubusercontent.com/AhmadAltomy/HuntMaster/main/docs/images/hero.png)
 
 ## Farming with a finish line
