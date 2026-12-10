@@ -36,7 +36,7 @@ HuntMaster turns farming into a goal with a finish line. Tell it what you are af
     <td width="50%"><img src="docs/images/tracker-details-mobs.png" alt="Details view, Mobs tab"><br><sub><b>Details:</b> Mobs and Items tabs, corrections, and totals with "now" rates for the last 15 minutes.</sub></td>
   </tr>
   <tr>
-    <td colspan="2" align="center"><img src="docs/images/mob-tooltip.png" alt="Mob tooltip with drop rates" width="620"><br><sub><b>Mob tooltips:</b> kills, time per kill, XP and drop rates from every hunt on every character.</sub></td>
+    <td colspan="2" align="center"><img src="docs/images/mob-tooltip.png" alt="Mob tooltip with drop rates" width="620"><br><sub><b>Mob tooltips:</b> kills, value per kill, XP and drop rates from every hunt on every character.</sub></td>
   </tr>
   <tr>
     <td><img src="docs/images/journal-mobs.png" alt="Journal, current hunt by mob"><br><sub><b>Loot per mob:</b> kills, XP, coins, value, value per kill and the best drop with its rate.</sub></td>

@@ -84,6 +84,7 @@ Master research report: [`../reports/WoW Forever Lua addon guides.md`](../report
 | [architecture.md](architecture.md) | How the addon's code is organized: files, saved data, data flow and conventions. |
 | [testing-in-game.md](testing-in-game.md) | What to check in the game after each release. |
 | [images/README.md](images/README.md) | The screenshots used by the project README and how to take them. |
+| [curseforge/README.md](curseforge/README.md) | CurseForge listing: name, summary, logo and description. |
 | [huntmaster/research-farming-addons.md](huntmaster/research-farming-addons.md) | Research on farming and gold-tracking addons, compared with HuntMaster (2026-12-09). |
 | [huntmaster/feature-ideas.md](huntmaster/feature-ideas.md) | Backlog of feature ideas with tier, effort and status. |
 | [huntmaster/plan-3.1-3.3.md](huntmaster/plan-3.1-3.3.md) | Implementation plan for 3.1 Drops, 3.2 Alerts and 3.3 Gathering. |
