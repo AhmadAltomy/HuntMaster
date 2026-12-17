@@ -47,7 +47,7 @@ jobs:
       version: ${{ steps.version.outputs.version }}
       tag: ${{ steps.version.outputs.tag }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Version and whether it is released
         id: version
         run: |
@@ -100,7 +100,7 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       CF_API_KEY: ${{ secrets.CF_API_KEY }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: CurseForge game version
         if: inputs.curseforge == 'check'
         run: python3 scripts/curseforge.py version | tee -a "$GITHUB_STEP_SUMMARY"
