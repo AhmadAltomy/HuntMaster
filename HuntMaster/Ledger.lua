@@ -238,16 +238,25 @@ local function counts(id) return H.find(id) or H.countable(id) end
 local gathered={}
 -- Reads the loot window: each slot's item or coins and the corpses or objects it comes from.
 -- Gathering (herbs, ore, skinning, fishing) is told apart from mob loot here.
+-- What each loot window slot holds, so an item whose chat line the game kept secret can
+-- still be counted when its slot is emptied (H.lootSlotCleared, H.lootFallback).
+local window,waiting={},{}
+local HIDDEN=2
 function H.lootReady()
     local d=H.db
     local now=GetTime()
     local slots,byGuid={},{}
+    window={}
     for slot=1,(type(GetNumLootItems)=="function" and GetNumLootItems() or 0) do
         local kind=type(GetLootSlotType)=="function" and GetLootSlotType(slot)
         local money=kind==MONEY_SLOT
         local link=not money and type(GetLootSlotLink)=="function" and GetLootSlotLink(slot)
         local key,itemID
         if readable(link) and type(link)=="string" then key,itemID=H.variant(link) end
+        if key then
+            local n=type(GetLootSlotInfo)=="function" and select(3,GetLootSlotInfo(slot))
+            window[slot]={link=link,key=key,n=readable(n) and tonumber(n) or 1}
+        end
         local x={money=money,key=key,itemID=itemID,src=sources(slot)}
         slots[#slots+1]=x
         for _,src in ipairs(x.src) do
@@ -308,6 +317,32 @@ function H.lootReady()
     end
 end
 function H.lootClosed() expires=GetTime()+3 end
+function H.lootSlotCleared(slot)
+    local x=readable(slot) and window[slot]
+    if not x then return end
+    window[slot]=nil
+    x.t=GetTime()
+    waiting[#waiting+1]=x
+end
+-- Once a second: an emptied slot that no readable line confirmed, while a secret loot
+-- line came in, is counted from the window.
+function H.lootFallback()
+    if #waiting==0 then return end
+    local d=H.db
+    local now=GetTime()
+    local keep={}
+    for _,x in ipairs(waiting) do
+        if now-x.t<1 then keep[#keep+1]=x
+        elseif d.state=="running" or d.state=="complete" then
+            local seen=H.lootSeen(x.key)
+            local hidden=H.lootHidden
+            if not (seen and seen>=x.t-HIDDEN) and hidden and hidden>=x.t-HIDDEN and not H.busy() then
+                H.pickedUp(x.link,x.n,true)
+            end
+        end
+    end
+    waiting=keep
+end
 function H.attributeItem(key,n)
     fresh()
     local list=pending.items[key]

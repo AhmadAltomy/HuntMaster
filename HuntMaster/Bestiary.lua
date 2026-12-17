@@ -14,7 +14,9 @@ function H.initShared(t)
     t.nodeNames=t.nodeNames or {}
     -- 4.0.0: farming spots, from the positions of each saved hunt's kills.
     t.spots=t.spots or {}
-    t.version=2
+    -- 4.1.0: dungeons from the runs of saved hunts, by name.
+    t.dungeons=t.dungeons or {}
+    t.version=3
     H.shared,H.byItem,H.byNode=t,nil,nil
     return t
 end
@@ -80,6 +82,7 @@ function H.absorb(r)
     end
     H.byItem,H.byNode=nil,nil
     if H.absorbSpot then H.absorbSpot(r) end
+    if H.absorbRuns then H.absorbRuns(r) end
 end
 -- Each character adds its own saved hunts once.
 function H.seedShared()
@@ -93,14 +96,14 @@ end
 function H.rebuildShared()
     local Sh=H.shared
     if not Sh then return end
-    Sh.mobs,Sh.seeded,Sh.nodes,Sh.spots={},{},{},{}
+    Sh.mobs,Sh.seeded,Sh.nodes,Sh.spots,Sh.dungeons={},{},{},{},{}
     H.byItem,H.byNode=nil,nil
     H.seedShared()
 end
 function H.clearShared()
     local Sh=H.shared
     if not Sh then return end
-    Sh.mobs,Sh.nodes,Sh.spots={},{},{}
+    Sh.mobs,Sh.nodes,Sh.spots,Sh.dungeons={},{},{},{}
     H.byItem,H.byNode=nil,nil
     local key=me()
     if key then Sh.seeded[key]=true end

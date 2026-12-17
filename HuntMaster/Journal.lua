@@ -49,7 +49,7 @@ local function ask(prompt,default,done)
 end
 
 local function title(x)
-    return x.name or x.zone or ("Hunt #"..x.id)
+    return x.name or (H.runsLabel and H.runsLabel(x)) or x.zone or ("Hunt #"..x.id)
 end
 
 function H.buildBook()
@@ -173,11 +173,25 @@ function H.buildBook()
     end),hp,10,182)
     hp.nodeHead=U.columns(hp.nodes,{{6,200,"LEFT","Node"},{414,50,"LEFT","Kind",true},{358,52,"RIGHT","Gathered",true},
         {292,60,"RIGHT","Items each",true},{216,70,"RIGHT","Value",true},{150,60,"RIGHT","Per node",true},{4,140,"LEFT","Main yield",true}})
+    -- Runs view: each visit to a copy of a dungeon or raid during the hunt.
+    hp.runs=U.at(U.list(hp,11,20,W0-20,function(r)
+        r.n=U.cell(r,6,30,"LEFT","small","dim")
+        r.name=U.flex(r,40,440)
+        r.time=U.rcell(r,382,54)
+        r.bosses=U.rcell(r,330,48)
+        r.kills=U.rcell(r,262,64)
+        r.worth=U.rcell(r,190,68,"RIGHT","small","gold")
+        r.per=U.rcell(r,110,76)
+        r.started=U.rcell(r,4,100,"RIGHT","small","dim")
+    end),hp,10,182)
+    hp.runHead=U.columns(hp.runs,{{6,30,"LEFT","#"},{40,200,"LEFT","Dungeon"},{382,54,"RIGHT","Time",true},{330,48,"RIGHT","Bosses",true},
+        {262,64,"RIGHT","Kills",true},{190,68,"RIGHT","Value",true},{110,76,"RIGHT","Value/h",true},{4,100,"RIGHT","Started",true}})
     hp.mode="Items"
-    hp.view=U.segment(hp,72,22,{"Items","Mobs","Gathering"},function() return hp.mode end,function(v) hp.mode=v hp.list:top() hp.mobs:top() hp.nodes:top() draw() end,
+    hp.view=U.segment(hp,72,22,{"Items","Mobs","Gathering","Runs"},function() return hp.mode end,function(v) hp.mode=v hp.list:top() hp.mobs:top() hp.nodes:top() hp.runs:top() draw() end,
         {Items={"Items","Everything you looted, most valuable first."},
          Mobs={"Mobs","Every mob you killed: corpses looted, XP, coins, loot value per kill and the best drop rate."},
-         Gathering={"Gathering","Herbs, veins, fishing and skinned corpses: how many, what each yields and its value."}})
+         Gathering={"Gathering","Herbs, veins, fishing and skinned corpses: how many, what each yields and its value."},
+         Runs={"Runs","Each dungeon or raid run in this hunt: time inside, bosses, your group's kills and your loot."}})
     hp.view:SetPoint("BOTTOMRIGHT",hp,"BOTTOMRIGHT",-22,12)
     hp.empty=U.at(U.text(hp,"normal","dim"),hp,10,110)
 
@@ -323,6 +337,49 @@ function H.buildBook()
         end,"Nothing gathered yet.")
         return #st.list>0
     end
+    local function drawRuns(s)
+        local runs=s.runs or {}
+        hp.runs:set(runs,function(r,run)
+            local i
+            for k,x in ipairs(runs) do if x==run then i=k end end
+            local v,t,perHour=H.runStats(run)
+            r.n:SetText(tostring(i or ""))
+            r.name:SetText(run.name..((run.out or s~=d.session) and "" or U.paint("good","  now")))
+            r.time:SetText(H.clock(t))
+            r.bosses:SetText(H.group(#run.bosses))
+            r.kills:SetText(H.group(run.kills)..(run.hidden>0 and U.paint("dim"," ("..run.hidden..")") or ""))
+            r.worth:SetText(v>0 and H.short(v) or U.paint("dim","-"))
+            r.per:SetText(perHour and H.short(perHour) or U.paint("dim","-"))
+            r.started:SetText(when(run.start))
+            r.enter=function(self)
+                U.tooltip(self,function(tip)
+                    tip:SetText(run.name.."  •  run "..(i or ""),1,1,1)
+                    tip:AddDoubleLine("Time inside",H.clock(t),.8,.8,.8,1,1,1)
+                    tip:AddDoubleLine("Coins",H.coins(run.coins),.8,.8,.8,1,1,1)
+                    tip:AddDoubleLine("XP",H.group(run.xp),.8,.8,.8,1,1,1)
+                    tip:AddDoubleLine("Kills",H.group(run.kills)..(run.hidden>0 and ("  ("..run.hidden.." the game hid)") or ""),.8,.8,.8,1,1,1)
+                    for _,b in ipairs(run.bosses) do tip:AddDoubleLine(b.name,H.clock(b.at),.8,.8,.8,1,1,1) end
+                    local items={}
+                    for _,item in pairs(run.loot) do items[#items+1]=item end
+                    table.sort(items,function(a,b) if a.n~=b.n then return a.n>b.n end return a.key<b.key end)
+                    if #items>0 then tip:AddLine(" ") end
+                    for k,item in ipairs(items) do
+                        if k>8 then break end
+                        tip:AddDoubleLine(U.itemName(item.link).."  x"..item.n,"",.8,.8,.8)
+                    end
+                    tip:AddLine("Value/h counts the time inside. The hunt's per hour includes resets.",.56,.6,.66,true)
+                end)
+            end
+            r.click=nil
+        end,"No runs in this hunt.")
+        return #runs>0
+    end
+    local function runsStatus(s)
+        local sum=H.runsSummary(s)
+        if not sum then return end
+        return ("%d run%s  •  %s a run  •  %s between runs%s"):format(sum.n,sum.n==1 and "" or "s",H.short(sum.perRun),H.clock(sum.between),
+            sum.perHour and ("  •  hunt "..H.short(sum.perHour).."/h, resets included") or "")
+    end
     local function drawHunt()
         local s=record or d.session
         for _,w in ipairs({hp.title,hp.sub,hp.scan,hp.status}) do w:SetShown(s~=nil) end
@@ -338,10 +395,14 @@ function H.buildBook()
         local hasNodes=s~=nil and s.nodes~=nil and next(s.nodes)~=nil
         if hp.mode=="Gathering" and not hasNodes then hp.mode="Items" hp.view:refresh() end
         hp.view.buttons[3]:SetShown(hasNodes)
-        local mobs,nodes=hp.mode=="Mobs",hp.mode=="Gathering"
-        hp.list:SetShown(s~=nil and not mobs and not nodes)
+        local hasRuns=s~=nil and s.runs~=nil and #s.runs>0
+        if hp.mode=="Runs" and not hasRuns then hp.mode="Items" hp.view:refresh() end
+        hp.view.buttons[4]:SetShown(hasRuns)
+        local mobs,nodes,runs=hp.mode=="Mobs",hp.mode=="Gathering",hp.mode=="Runs"
+        hp.list:SetShown(s~=nil and not mobs and not nodes and not runs)
         hp.mobs:SetShown(s~=nil and mobs)
         hp.nodes:SetShown(s~=nil and nodes)
+        hp.runs:SetShown(s~=nil and runs)
         hp.empty:SetShown(s==nil)
         hp.empty:SetText("No hunt is running. Start one from New Hunt, or open a saved hunt in History.")
         if not s then return end
@@ -418,6 +479,7 @@ function H.buildBook()
         end,"Nothing looted yet.")
         drawMobs(s,v)
         drawNodes(s,v)
+        if hasRuns then drawRuns(s) end
         local scanning=H.scanInfo()
         hp.scan:SetText(scanning and "Cancel refresh" or "Refresh prices")
         U.enable(hp.scan,scanning or H.house)
@@ -425,6 +487,7 @@ function H.buildBook()
         if scanning then hp.status:SetText(U.paint("accent","Refreshing prices: "..scanning.." left."))
         elseif H.house then hp.status:SetText("Searches items with no quote or one over an hour old.")
         else hp.status:SetText("Open the Auction House to refresh prices.") end
+        if runs and not scanning then hp.status:SetText(runsStatus(s) or "") end
     end
 
     ------------------------------------------------------------ Plan (Plan.lua)
@@ -490,7 +553,7 @@ function H.buildBook()
             local c=r.cells
             c[1]:SetText(U.paint("dim","#")..x.id)
             c[2]:SetText(day(x.finish))
-            c[3]:SetText((x.big and #x.big>0 and (STAR.." ") or "")..(x.name and U.paint("text",x.name) or x.zone or ""))
+            c[3]:SetText((x.big and #x.big>0 and (STAR.." ") or "")..(x.name and U.paint("text",x.name) or H.runsLabel(x) or x.zone or ""))
             c[4]:SetText(H.duration(x.seconds))
             c[5]:SetText(H.group(x.allKills or x.kills))
             c[6]:SetText(x.xp>0 and H.group(math.floor(rate(x.xp,t))) or U.paint("dim","-"))
@@ -723,6 +786,10 @@ function H.buildBook()
     st.topMobs=slider(2,"Top mobs in a Free hunt","topMobs",0,10,1)
     st.topLoot=slider(2,"Most valuable loot","topLoot",0,10,1,function(v) return v==0 and "off" or tostring(v) end)
     check(2,"lootJunk","Gray items in top loot","Off: vendor trash stays out of the most valuable loot. Details → Items still lists it.")
+    label(2,"Run line")
+    st.runLine=segment(2,"runLine",{"Auto","Off"},
+        {Auto={"Auto","Inside a dungeon or raid during a hunt: the run, its bosses and its time. Hover it for the run's value."},
+         Off={"Off","Never shown. Runs are still counted."}})
 
     page("Hunting")
     heading(1,"Auto-pause")
@@ -742,6 +809,8 @@ function H.buildBook()
          ["My setup"]={"My setup","Start the hunt set up in New Hunt. A Free hunt when the setup is not ready."}},
         80,{["Free hunt"]="Free",["My setup"]="Setup"})
     check(1,"autoDungeons","Also in dungeons","Auto-start inside dungeons and raids too.")
+    heading(1,"Dungeons")
+    check(1,"runs","Track dungeon runs","During a hunt, each visit to a copy of a dungeon or raid is a run: time inside, bosses, your group's kills and your loot. Journal → Runs, and Plan lists your dungeons.")
     heading(2,"Kills")
     check(2,"ignoreCritters","Ignore critters","Critters killed by area damage are not counted.")
     st.ignoredLabel=label(2,"Ignored mobs")
@@ -886,7 +955,8 @@ function H.buildBook()
         hp.list:resize(iw,math.floor((h-182-44)/20))
         hp.mobs:resize(iw,math.floor((h-182-44)/20))
         hp.nodes:resize(iw,math.floor((h-182-44)/20))
-        hp.status:SetWidth(iw-330)
+        hp.runs:resize(iw,math.floor((h-182-44)/20))
+        hp.status:SetWidth(iw-402)
         hi.list:resize(iw,math.floor((h-86-36)/22))
         hi.note:SetWidth(iw)
         local per=w>=820 and 4 or 3

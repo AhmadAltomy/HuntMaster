@@ -59,6 +59,14 @@ The backlog of features that could be added to HuntMaster after 3.0.5. Backgroun
 | **Gold-target goal** | S | Done (3.4.0) | A goal of "earn 50g" alongside kill and item goals. |
 | Account-wide mob and node database | S | Done (3.1.0 mobs, 3.3.0 nodes) | Shared by all characters through a new `SavedVariables` entry. |
 
+## Done (4.1.0)
+
+- Dungeon farming: runs inside a hunt (new copy, reset or 30 minutes out), bosses from encounter events, group kills with the ones the game hides
+- Value per run and value per hour with resets; Journal Runs view; History named after the dungeon
+- Coins and items counted when the loot line is secret, from money changes and emptied loot slots
+- Item goals in runs for dungeon drops, blending your runs with the database's chance × spawns
+- Dungeons in Plan: one Find item row per dungeon, Best farms, My spots with Load and Map
+
 ## Done (4.0.0)
 
 - Journal → Plan: Find item (every mob that drops it, time at your usual pace), Best farms near your level, My spots

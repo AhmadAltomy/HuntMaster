@@ -1,4 +1,4 @@
-# HuntMaster 4.0.1
+# HuntMaster 4.1.0
 
 For WoW Forever 1.60.1 (16001). Extract HuntMaster into _forever_/Interface/AddOns so HuntMaster.toc sits directly inside HuntMaster. Restart the client after installing or updating (a /reload is not enough when a release adds files). What changed in each version is in CHANGELOG.md on the project page: https://github.com/AhmadAltomy/HuntMaster. Saved hunts, presets and settings from 1.1.0 onward load unchanged; Unlimited hunts and presets become Free. Optional: LibForeverData (installed with Polestar) for the drops and spawns of mobs you have not killed.
 
@@ -101,6 +101,19 @@ Journal → **Plan** (or /hm plan, or a key binding) answers "where do I get thi
 
 LibForeverData is optional: HuntMaster reads it in memory and never copies or saves its data. Without it, the Plan tab works from your own hunts. The first time you open Plan, it reads the database over a second or two (the status line shows the progress). Settings → Planner turns it off.
 
+## Dungeon farming
+
+A hunt keeps counting inside dungeons and raids. Each visit to a copy of an instance is a **run** inside the hunt, so one hunt can span many runs and resets, the way people farm a dungeon. Its value per hour includes walking out and resetting. Battlegrounds and arenas are not runs.
+
+- **Runs:** a new run starts when you enter a fresh copy: after a reset ("has been reset"), in a new copy (told by its creatures), or after 30 minutes outside. Dying and running back, or a trip out to repair, stays in the same run.
+- **Tracker:** inside, one more line: `Run 3 • 2 bosses` and the run's time. Hover it for the run's value, kills and bosses, and the hunt's average per run, time between runs and value per hour with resets. Settings → Tracker → Run line.
+- **Bosses** come from the game's encounter events. **Kills** count everyone in your group, also kills the game hides from addons (its creatures' identities are secret in some places); those show as "the game hid" and do not count for a mob. Loot, coins and XP are yours.
+- **Loot the game hides:** during boss fights the game can keep loot lines secret. HuntMaster then counts coins from your money change and items from the loot window slots you empty. This also works outside dungeons.
+- **Journal → Current hunt → Runs** (and the same view for a saved hunt): each run with time inside, bosses, kills, value and value per hour inside, and a line for the whole hunt. History names the hunt after its dungeon, for example `Stratholme ×5`.
+- **Item goals for dungeon drops:** when only dungeon mobs drop the item, or you are in a run, the estimate is in runs: `~1 per 3.2 runs • 6 runs • 2h 40m`, at your average run time with resets (30 minutes until you have one). It blends your own runs with LibForeverData's chances times how many of each mob spawn there, and your runs take over after 10.
+- **Plan** lists your dungeons: Find item has one row per dungeon with drops per run and runs for your amount, Best farms ranks your dungeons by value per hour with resets, and My spots lists them with runs, value per run and value per hour. **Load** loads your best hunt there; **Go** is off, as dungeon entrances are not known; **Map** opens the dungeon's map.
+- Settings → Hunting → **Track dungeon runs** turns it off. Saved hunts from before 4.1 have no runs.
+
 ## Spots and the world map
 
 Each kill and gather notes where you stood (not in dungeons). When a hunt is saved, its densest patch becomes a **spot**; hunts within a few yards of each other on the same map share one. A spot keeps hunts, time, value, XP and kills, its main mob and the hunt with the best value per hour as a preset. Spots are shared by all your characters. Hunts saved before 4.0 have no spot.
@@ -170,15 +183,15 @@ When a goal completes the hunt, active time and kills freeze but loot and coins 
 
 Open it with the book icon, a right-click on the minimap icon or /hm journal. Drag its corner to resize it.
 
-- **Current hunt**: cards for value, coins, vendor value, auction value and XP with hourly rates. The **Items** view lists every item with quantity, counted price each, total and price source; the **Mobs** view lists every mob. Refresh prices works at the Auction House.
+- **Current hunt**: cards for value, coins, vendor value, auction value and XP with hourly rates. The **Items** view lists every item with quantity, counted price each, total and price source; the **Mobs** view lists every mob; **Gathering** and **Runs** show when the hunt has them. Refresh prices works at the Auction House.
 - **Plan**: Find item, Best farms and My spots (see Plan above).
 - **History**: every saved hunt with date, name or zone, active time, all kills, XP per hour, result, value at finish and value now. Click a hunt to open it (Items and Mobs), Rename or Delete it.
 - **Records**: your personal bests.
 - **Presets**: save, Load, Rename, Copy or Delete setups.
 - **Settings** (also /hm settings, /hm config, or Esc → Options → AddOns → HuntMaster): pick a category on the left. Each page has a **Defaults** button for its own settings.
   - **General**: opacity, scale, row spacing, minimap button, lock, window sizes
-  - **Tracker**: the three stat lines, item goals, time left on item goals, row flashes, top mobs and top loot
-  - **Hunting**: auto-pause (town, flight, dead, idle), save after a long auto-pause, auto-start, ignore critters, ignored mobs one by one
+  - **Tracker**: the three stat lines, item goals, time left on item goals, row flashes, top mobs and top loot, the run line
+  - **Hunting**: auto-pause (town, flight, dead, idle), save after a long auto-pause, auto-start, dungeon runs, ignore critters, ignored mobs one by one
   - **Gathering**: count gathering, the tracker line, skinning, fishing, node tooltips
   - **Planner**: use LibForeverData, and the world map pins (your spots, target spawns, Planner preview)
   - **Alerts**: goal reached message, sound when a hunt ends, bag space and durability alerts, spot dried up, how alerts show

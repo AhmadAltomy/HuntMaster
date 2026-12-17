@@ -40,6 +40,7 @@ local function xp(active)
     if active and delta>0 then
         H.db.session.xp=H.db.session.xp+delta
         H.note("xp",delta)
+        H.runGain("xp",delta)
         H.activity()
     end
 end
@@ -121,40 +122,69 @@ function H.gain(event,a,line)
         if active and #d.items>0 then H.bags() H.evaluate() H.refresh() end
         return
     end
-    if not (active or d.state=="complete") or not d.session or not visible(a) or not a or duplicate(line) then return end
-    local s=d.session
+    if not (active or d.state=="complete") or not d.session or not a then return end
+    -- A line the game keeps secret (in boss fights) still says something was looted:
+    -- the money change or the loot window fills in (Profit.lua, Ledger.lua).
+    if not visible(a) then
+        if event=="CHAT_MSG_MONEY" then H.coinsHidden()
+        elseif event=="CHAT_MSG_LOOT" then H.lootHidden=GetTime() end
+        return
+    end
+    if duplicate(line) then return end
     if event=="CHAT_MSG_MONEY" then
         local amount=money(a)
         if amount==0 then return end
-        s.coins=s.coins+amount
-        H.attributeCoins(amount)
-        H.note("coins",amount)
-        H.activity()
+        H.coinsSeen()
+        H.gotCoins(amount)
     else
         if H.busy() then return end
         local link,n=pickup(a)
         if not link then return end
-        local key,id,suffix=H.variant(link)
-        if not key then return end
-        local item=s.loot[key] or {key=key,id=id,suffix=suffix,link=link,n=0}
-        item.n=item.n+n
-        s.loot[key]=item
-        H.attributeItem(key,n)
-        H.checkDrop(key,n)
-        H.note("loot",n,key)
-        H.activity()
-        for _,g in ipairs(d.items) do
-            if not g.bags and (g.id==id or (g.kind and H.gatherClass(id)==g.kind)) then
-                local old=g.n
-                g.n=g.n+n
-                H.bumped(g,old)
-            end
-        end
-        if active then H.evaluate() end
+        H.pickedUp(link,n)
     end
+end
+-- Your own coins from a loot line, or from a money change when the line was secret.
+function H.gotCoins(amount)
+    local d=H.db
+    local s=d.session
+    if not s or amount<=0 then return end
+    s.coins=s.coins+amount
+    H.attributeCoins(amount)
+    H.note("coins",amount)
+    H.runGain("coins",amount)
+    H.activity()
     H.cachedSession=nil
     H.refresh()
 end
+-- An item you looted, from its chat line or, when the line was secret, the loot window.
+local seenKeys={}
+function H.pickedUp(link,n,fromWindow)
+    local d=H.db
+    local s=d.session
+    local key,id,suffix=H.variant(link)
+    if not s or not key then return end
+    if not fromWindow then seenKeys[key]=GetTime() end
+    local item=s.loot[key] or {key=key,id=id,suffix=suffix,link=link,n=0}
+    item.n=item.n+n
+    s.loot[key]=item
+    H.attributeItem(key,n)
+    H.checkDrop(key,n)
+    H.note("loot",n,key)
+    H.runGain("loot",n,item)
+    H.activity()
+    for _,g in ipairs(d.items) do
+        if not g.bags and (g.id==id or (g.kind and H.gatherClass(id)==g.kind)) then
+            local old=g.n
+            g.n=g.n+n
+            H.bumped(g,old)
+        end
+    end
+    if d.state=="running" then H.evaluate() end
+    H.cachedSession=nil
+    H.refresh()
+end
+-- When a readable line last confirmed this item.
+function H.lootSeen(key) return seenKeys[key] end
 H.gainEvents={CHAT_MSG_LOOT=true,CHAT_MSG_MONEY=true,PLAYER_XP_UPDATE=true,
     PLAYER_ENTERING_WORLD=true,BAG_UPDATE_DELAYED=true}
 H.interactionEvents={PLAYER_INTERACTION_MANAGER_FRAME_SHOW=true,PLAYER_INTERACTION_MANAGER_FRAME_HIDE=true}

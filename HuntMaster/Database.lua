@@ -117,6 +117,7 @@ function H.mapName(map)
     local name=info and info.name
     return readable(name) and name or nil
 end
+function H.isDungeonMap(map) return mapType(map)==DUNGEON end
 
 ---------------------------------------------------------------- Index
 -- Mob → items (for tooltips and Best farms) and item names (for search), built a slice

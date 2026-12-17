@@ -98,6 +98,8 @@ function methods:Show() self.shown=true end
 function methods:Hide() self.shown=false end
 function methods:SetShown(v) self.shown=v end
 function methods:IsShown() return self.shown end
+function methods:SetEnabled(v) self.disabled=not v end
+function methods:IsEnabled() return not self.disabled end
 -- Unknown CamelCase methods are no-ops; unset lowercase fields stay nil as in the client.
 setmetatable(methods,{__index=function(_,k) if type(k)=="string" and k:match("^%u") then return function() end end end})
 Minimap,UIParent=make(),make()
@@ -155,7 +157,7 @@ local legacy={
 }
 boot({})
 boot(H.copy(legacy))
-assert(d.version==7 and d.state=="paused" and d.mobs[1].n==2 and d.mobs[2].id=="2831")
+assert(d.version==8 and d.state=="paused" and d.mobs[1].n==2 and d.mobs[2].id=="2831")
 assert(d.elapsed==305.8 and d.x==13.4 and d.y==14.9 and d.settings.lock==false and d.settings.sound==false and d.expanded)
 assert(d.lock==nil and d.mute==nil and d.noGold==nil and d.scale==nil and d.settings.showGold and d.settings.scale==100)
 local id=d.session.id
@@ -1128,7 +1130,7 @@ assert(d.session.ledger["2715"].n==3,"corrections keep the ledger in step")
 H.action("stop")
 assert(d.history[1].allKills==4 and d.history[1].kills==3)
 boot({mode="Unlimited",mobs={},state="setup",presets={x={mode="Unlimited",mobs={},items={}}}})
-assert(d.mode=="Free" and d.presets.x.mode=="Free" and d.version==7,"Unlimited saves become Free")
+assert(d.mode=="Free" and d.presets.x.mode=="Free" and d.version==8,"Unlimited saves become Free")
 pass("Free mode: auto-add, names, critters, top mobs, remove and ignore, quick start keeps setup, continue farming, ledger")
 
 ---------------------------------------------------------------- 12. Loot per mob
@@ -1405,7 +1407,7 @@ bags={}
 fresh({mobs={},items={},rule="All",mode="Free"})
 d.settings.idleMinutes=0
 assert(registered and registered.added and registered.name=="HuntMaster","listed in Options → AddOns")
-assert(H.sharedCount()==0 and HuntMasterShared.version==2)
+assert(H.sharedCount()==0 and HuntMasterShared.version==3)
 H.learn("3100","Defias Bandit") H.learn("3101","Defias Wizard")
 -- Hunt 1: bandits drop one Linen Cloth on 4 of 10 corpses, wizards two on 3 of 5.
 H.action("start")
@@ -2103,7 +2105,7 @@ local lib={api=1,version="test-db",
     Ids=function() return ids end,
     Name=function(kind,id) local it=kind=="item" and fakeItems[id] return it and it.name end,
 }
-atlas.lib,atlas.npcs=lib,fakeNpcs
+atlas.lib,atlas.npcs,atlas.items=lib,fakeNpcs,fakeItems
 C_Map={GetMapInfo=function(m) return ({[1429]={name="Elwynn Forest",mapType=3},[1448]={name="Felwood",mapType=3},[999]={name="The Deadmines",mapType=4}})[m] end}
 
 HuntMasterShared=nil
@@ -2309,7 +2311,13 @@ for _,x in ipairs(rows) do if x.id=="7106" then own=x else dbRow=x end end
 assert(own.src=="you" and dbRow.src=="db" and dbRow.elite and dbRow.time==dbRow.kills*3600/pace)
 assert(rows[1].time<=rows[2].time,"fastest to the goal first")
 rows=H.findItem(2589,5)
-assert(rows[#rows].id=="3104" and rows[#rows].dungeon,"dungeon mobs last")
+local deadmines
+for _,x in ipairs(rows) do
+    assert(x.id~="3104","dungeon mobs are folded into their dungeon")
+    if x.kind=="dungeon" then deadmines=x end
+end
+assert(deadmines and deadmines.name=="The Deadmines" and deadmines.perRun==.5 and deadmines.runs==10 and deadmines.time==10*1800,
+    "one row per dungeon: 50% × 1 spawn a run, 30 minutes a run assumed")
 local v,src=H.mobPerKill("7107")
 assert(src=="db" and v==50,"10% × 1 × 5s")
 v,src=H.mobPerKill("7106")
@@ -2517,10 +2525,273 @@ local old=H.copy(HuntMasterDB)
 old.session.cells,old.version=nil,6
 HuntMasterShared={version=1,mobs={},seeded={["Brute-Realm"]=true},nodes={},nodeNames={}}
 boot(old)
-assert(d.version==7 and d.session.cells and next(d.session.cells)==nil and HuntMasterShared.version==2 and HuntMasterShared.spots)
+assert(d.version==8 and d.session.cells and next(d.session.cells)==nil and HuntMasterShared.version==3 and HuntMasterShared.spots)
 H.action("stop")
 LibForeverData,C_Map,UiMapPoint,C_SuperTrack,CreateVector2D,OpenWorldMap=nil,nil,nil,nil,nil,nil
 CreateFromMixins,MapCanvasDataProviderMixin,WorldMapFrame,UnitLevel,IsInInstance=nil,nil,nil,nil,nil
 lootSlots={}
 pass("4.0: positions, spots and merging, usual pace, Find item, Best farms, camps and waypoints, map pins, spot alert, Plan tab, New Hunt suggestion, Planner settings, upgrade")
+end
+
+---------------------------------------------------------------- 25. Dungeon farming: runs, hidden kills and loot, ETAs in runs, dungeons in Plan (4.1)
+do
+local lib=atlas.lib
+items[9100]={"Defias Signet",2000,0,1}
+atlas.items[9100]={name="Defias Signet",sources={{kind="npc",id=3104,chance=10}}}
+local inst
+local function where(i) inst=i event("PLAYER_ENTERING_WORLD") end
+local DM={name="The Deadmines",kind="party",ui=999}
+function GetInstanceInfo()
+    if not inst then return "Elwynn Forest","none",0,"",0,0,false,0 end
+    return inst.name,inst.kind,1,"Normal",5,0,false,36
+end
+function IsInInstance() return inst~=nil end
+C_Map={GetBestMapForUnit=function() return inst and inst.ui or 1429 end,
+    GetMapInfo=function(m) return ({[1429]={name="Elwynn Forest",mapType=3},[999]={name="The Deadmines",mapType=4}})[m] end}
+local money=100000
+function GetMoney() return money end
+local function earn(n) money=money+n event("PLAYER_MONEY") end
+function GetLootSlotInfo(i) return nil,nil,lootSlots[i].qty or 1 end
+local function hide(v) return type(v)=="string" and v:find("^SECRET")~=nil end
+local n=0
+local function guid(npc,copy) n=n+1 return ("Creature-0-1-2-%s-%s-%d"):format(copy or "3",npc,30000+n) end
+local function corpse(npc,drops,copy)
+    local g=guid(npc,copy)
+    event("PARTY_KILL",units.player,g)
+    lootSlots={}
+    for id,qty in pairs(drops or {}) do lootSlots[#lootSlots+1]={link=link(id),src={g,qty},qty=qty} end
+    event("LOOT_READY")
+    for id,qty in pairs(drops or {}) do loot(id,qty) end
+    event("LOOT_CLOSED")
+end
+HuntMasterShared=nil
+bags={}
+LibForeverData=lib
+fresh({mobs={},items={},rule="All",mode="Free"})
+d.settings.idleMinutes=0
+local T,J=HuntMasterTracker,HuntMasterJournal
+assert(H.dbPerRun("The Deadmines",9100)==.1 and math.abs(H.runDrops("The Deadmines",9100)-.1)<1e-12,"the database alone: 10% × 1 spawn a run")
+
+-- A run opens on entering a dungeon during a hunt, and only then.
+where(DM)
+assert(not d.session or #(d.session.runs or {})==0,"no hunt, no run")
+where(nil)
+H.action("start")
+local s=d.session
+tick(60)
+assert(#s.runs==0 and not T.mini.stats.run.left.shown,"outside: no run line")
+where(DM)
+local run=H.currentRun(s)
+assert(#s.runs==1 and run.name=="The Deadmines" and run.kind=="party" and run.uiMap==999)
+H.refresh()
+assert(T.mini.stats.run.left.shown and T.mini.stats.run.left.text=="Run 1  •  0 bosses","the run line inside")
+
+-- Kills: every group kill counts for the run; the ledger only knows readable ones.
+issecretvalue=hide
+for _=1,3 do corpse("3104",{[2589]=1}) tick(20) end
+event("PARTY_KILL",units.player,"SECRET-guid")
+assert(run.kills==4 and run.hidden==1 and s.hidden==1 and s.ledger["3104"].n==3 and run.copy=="3","three readable kills and one the game hid")
+assert(tipOf(T.mini.lines[1].hit):find("Kills the game hid=1",1,true))
+-- Bosses: a kill once, not a wipe, not a secret encounter.
+event("ENCOUNTER_END",1001,"Edwin VanCleef",1,5,0)
+event("ENCOUNTER_END","SECRET",nil,1,5,1)
+assert(#run.bosses==0)
+event("ENCOUNTER_END",1001,"Edwin VanCleef",1,5,1)
+event("ENCOUNTER_END",1001,"Edwin VanCleef",1,5,1)
+assert(#run.bosses==1 and run.bosses[1].name=="Edwin VanCleef" and run.bosses[1].at==60)
+H.refresh()
+assert(T.mini.stats.run.left.text=="Run 1  •  1 boss" and T.mini.stats.run.right.text==H.clock(60))
+local tip=tipOf(T.mini.stats.run.hit)
+assert(tip:find("The Deadmines  •  run 1",1,true) and tip:find("Edwin VanCleef="..H.clock(60),1,true) and tip:find("1 the game hid",1,true))
+assert(run.loot["2589:0"].n==3 and s.loot["2589:0"].n==3,"loot goes to the hunt and the run")
+
+-- Coins: a readable line counts once; a secret line takes the money change, in either order.
+chat("CHAT_MSG_MONEY","You loot 5 Silver") earn(500)
+assert(s.coins==500 and run.coins==500)
+chat("CHAT_MSG_MONEY","SECRET coins") earn(300)
+assert(s.coins==800 and run.coins==800,"secret line, then the money")
+earn(200) chat("CHAT_MSG_MONEY","SECRET coins")
+assert(s.coins==1000,"the money, then the secret line")
+wait(3)
+earn(70) wait(3) chat("CHAT_MSG_MONEY","SECRET coins")
+assert(s.coins==1000,"too far apart: not booked")
+event("MERCHANT_SHOW") chat("CHAT_MSG_MONEY","SECRET coins") earn(50) event("MERCHANT_CLOSED")
+assert(s.coins==1000,"a sale at a merchant is not loot")
+wait(5)
+-- Items: an emptied slot counts when its line was secret, never twice.
+local g=guid("3104")
+event("PARTY_KILL",units.player,g)
+lootSlots={{link=link(4306),src={g,3},qty=3}}
+event("LOOT_READY") event("LOOT_SLOT_CLEARED",1) chat("CHAT_MSG_LOOT","SECRET loot") event("LOOT_CLOSED")
+tick(1) tick(1)
+assert(s.loot["4306:0"].n==3 and run.loot["4306:0"].n==3,"the window fills in a secret line")
+g=guid("3104")
+event("PARTY_KILL",units.player,g)
+lootSlots={{link=link(4306),src={g,2},qty=2}}
+event("LOOT_READY") event("LOOT_SLOT_CLEARED",1) loot(4306,2) chat("CHAT_MSG_LOOT","SECRET loot of someone else") event("LOOT_CLOSED")
+tick(1) tick(1)
+assert(s.loot["4306:0"].n==5,"a readable line counts once")
+g=guid("3104")
+event("PARTY_KILL",units.player,g)
+lootSlots={{link=link(4306),src={g,1},qty=1}}
+event("LOOT_READY") event("LOOT_SLOT_CLEARED",1) event("LOOT_CLOSED")
+tick(1) tick(1)
+assert(s.loot["4306:0"].n==5,"no secret line: nothing from the window")
+issecretvalue=nil
+
+-- Leaving and coming back: the same run. A reset, a new copy or 30 minutes out: a new one.
+where(nil)
+assert(run.out and not H.currentRun(s) and run.active==H.runTime(run))
+H.refresh()
+assert(not T.mini.stats.run.left.shown)
+tick(120)
+where(DM)
+assert(#s.runs==1 and H.currentRun(s)==run,"back after a repair")
+tick(60)
+where(nil)
+chat("CHAT_MSG_SYSTEM","The Deadmines has been reset.")
+assert(run.reset)
+tick(90)
+where(DM)
+assert(#s.runs==2,"reset: run 2")
+local run2=s.runs[2]
+corpse("3104",{[9100]=1})
+assert(run2.copy=="3")
+tick(300)
+corpse("3104",nil,"4")
+assert(#s.runs==3 and run2.out and s.runs[3].copy=="4" and s.runs[3].kills==1,"a new copy of the instance: run 3")
+tick(300)
+where(nil)
+wait(1801)
+where(DM)
+assert(#s.runs==4,"30 minutes out: run 4")
+tick(100)
+where({name="Warsong Gulch",kind="pvp"})
+assert(#s.runs==4 and s.runs[4].out,"battlegrounds are not runs")
+d.settings.runs=false
+where(DM)
+assert(#s.runs==4 and not H.currentRun(s),"runs off")
+d.settings.runs=true
+where(DM)
+assert(#s.runs==4 and H.currentRun(s)==s.runs[4],"back from the battleground: still run 4")
+where(nil)
+chat("CHAT_MSG_SYSTEM","The Deadmines has been reset.")
+where(DM)
+assert(#s.runs==5)
+d.settings.runLine="Off"
+H.refresh()
+assert(not T.mini.stats.run.left.shown,"the run line can be turned off")
+d.settings.runLine="Auto"
+
+-- Numbers: per run and for the hunt, resets included.
+local v,t,perHour=H.runStats(run)
+assert(t==run.active and v==H.value({coins=run.coins,loot=run.loot},true).total and perHour==v*3600/t)
+local sum=H.runsSummary(s)
+assert(sum.n==5 and sum.main=="The Deadmines" and math.abs(sum.perRun*5-sum.value)<1e-6 and sum.bosses==1 and sum.hidden==1)
+assert(math.abs(sum.between-(d.elapsed-sum.inside)/5)<1e-6 and sum.perHour)
+-- Kills stop while you reset: no "spot dried up" alert in a hunt with runs.
+d.settings.alertSpot=true
+H.spotCheckReset()
+local before=#printed
+for _=1,40 do tick(60) end
+for i=before+1,#printed do assert(not printed[i]:find("Kills slowed",1,true),"no spot alert while farming dungeons") end
+d.settings.alertSpot=false
+
+-- The Runs view in the Journal, and the history label.
+H.book("Current")
+local C_=J.pages.Current
+assert(C_.view.buttons[4].shown)
+click(C_.view.buttons[4])
+assert(C_.runs.shown and #C_.runs.data==5 and C_.status.text:find("5 runs",1,true) and C_.status.text:find("resets included",1,true))
+assert(C_.runs.rows[1].name.text=="The Deadmines" and tipOf(C_.runs.rows[1]):find("Edwin VanCleef",1,true))
+-- An item goal on a dungeon drop: runs and time with resets.
+d.items={item(9100,3)}
+d.items[1].n=1
+H.dropReset()
+local info=H.dropInfo(d.items[1])
+assert(info.dungeon=="The Deadmines" and info.runsLeft==math.ceil(2/info.perRun-1e-9) and info.eta==info.runsLeft*info.runLength and not info.killsLeft)
+assert(math.abs(info.perRun-(1+.1*3*(1-5/10))/(5+3*(1-5/10)))<1e-9,"your runs blend with the database")
+tipLines,tipText=0,""
+H.dropTip(GameTooltip,d.items[1],true)
+assert(tipText:find("Per run=",1,true) and tipText:find("Runs left=",1,true) and tipText:find("Best to farm=The Deadmines",1,true)
+    and tipText:find("Based on=5 runs of The Deadmines and the database",1,true))
+assert(H.dropLeft(d.items[1]):find(info.runsLeft.." runs",1,true))
+d.items={}
+H.action("stop")
+local r=d.history[1]
+assert(#r.runs==5 and r.runs[5].out and r.hidden==1)
+H.book("History")
+assert(J.pages.History.list.rows[1].cells[3].text:find("The Deadmines ×5",1,true),"history names the dungeon")
+H.closeBook()
+
+-- The account's dungeons: runs, time with capped gaps, drops, the best hunt as preset.
+local e=HuntMasterShared.dungeons["The Deadmines"]
+local expect=0
+for i,x in ipairs(r.runs) do
+    local nx=r.runs[i+1]
+    expect=expect+x.active+(nx and math.min(600,math.max(0,nx.start-x.start-x.active)) or 0)
+end
+assert(e and e.runs==5 and e.seconds==expect and e.drops[2589]==3 and e.drops[9100]==1 and e.drops[4306]==5 and e.bosses==1 and e.config and e.uiMap==999)
+local vh,xh,kh,perRun=H.dungeonRates(e)
+assert(vh==e.value*3600/e.seconds and perRun==e.value/5)
+H.rebuildShared()
+local e2=HuntMasterShared.dungeons["The Deadmines"]
+assert(e2.runs==5 and e2.seconds==e.seconds,"rebuilt from history")
+H.clearShared()
+assert(next(HuntMasterShared.dungeons)==nil)
+H.rebuildShared()
+e=HuntMasterShared.dungeons["The Deadmines"]
+
+-- Plan: one row per dungeon in Find item, your dungeons in Best farms and My spots.
+H.farmsReset()
+local rows=H.findItem(9100,4)
+assert(#rows==1 and rows[1].kind=="dungeon" and rows[1].name=="The Deadmines" and rows[1].src=="mixed" and rows[1].valueHour,"Find item: the dungeon")
+local farms=H.bestFarms({band="all"})
+local row
+for _,x in ipairs(farms) do if x.kind=="dungeon" then row=x end end
+assert(row and row.valueHour==vh and row.perRun==perRun)
+local pl=J.pages.Plan
+SlashCmdList.HUNTMASTER("plan item:9100")
+assert(pl.find.rows[1].drop.text:find("/run",1,true) or pl.find.rows[1].drop.text:find("runs",1,true))
+click(pl.find.rows[1])
+assert(pl.hunt:IsEnabled() and not pl.go:IsEnabled() and pl.map:IsEnabled(),"Go has nowhere to point in a dungeon")
+local opened
+function OpenWorldMap(m) opened=m end
+click(pl.map) assert(opened==999)
+d.items,d.mobs={},{}
+click(pl.hunt)
+assert(#d.items==1 and d.items[1].id==9100 and #d.mobs==0,"Hunt adds the item goal")
+SlashCmdList.HUNTMASTER("spots")
+local dm
+for i,x in ipairs(pl.spots.data) do if x.kind=="dungeon" then dm=i end end
+assert(dm and pl.spots.rows[dm].hunts.text=="5 runs")
+click(pl.spots.rows[dm])
+assert(pl.hunt.text=="Load" and not pl.go:IsEnabled())
+d.items,d.mobs={},{}
+click(pl.hunt)
+assert(d.mode=="Free" and HuntMasterSetup.shown,"Load: the dungeon's best hunt")
+H.closeBook()
+
+-- Settings.
+H.book("Settings")
+local St=J.pages.Settings
+click(St.catButtons.Hunting)
+d.settings.runs=false
+click(St.sections.Hunting.defaults)
+assert(d.settings.runs==true)
+click(St.catButtons.Tracker)
+click(St.runLine.buttons[2]) assert(d.settings.runLine=="Off")
+click(St.sections.Tracker.defaults) assert(d.settings.runLine=="Auto")
+H.closeBook()
+
+-- A 4.0 save upgrades.
+H.action("free")
+local old=H.copy(HuntMasterDB)
+old.session.runs,old.session.hidden,old.version=nil,nil,7
+boot(old)
+assert(d.version==8 and d.session.runs and #d.session.runs==0 and d.session.hidden==0)
+H.action("stop")
+GetInstanceInfo,IsInInstance,C_Map,GetMoney,GetLootSlotInfo,OpenWorldMap,LibForeverData=nil,nil,nil,nil,nil,nil,nil
+lootSlots={}
+pass("4.1: runs open, continue and split, hidden kills, bosses, coins and loot the game hides, run line, Runs view, values with resets, dungeons, ETAs in runs, Plan, settings, upgrade")
 end

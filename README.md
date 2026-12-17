@@ -19,6 +19,7 @@ HuntMaster turns farming into a goal with a finish line. Tell it what you are af
 
 - **Farm planner.** Journal → Plan: find every mob that drops an item, ranked by the time your amount takes at your usual pace; the best farms near your level by value per hour; and your own best spots. One click adds the hunt, sets a waypoint or shows the spawns on the world map.
 - **Spots and map pins.** Every saved hunt remembers where it happened. Your spots, your targets' spawns and the planner's pick show on the world map.
+- **Dungeon farming.** A hunt keeps counting inside dungeons, run after run: bosses, kills and loot the game hides, value per run and per hour with resets, item goals in runs, and your dungeons ranked next to your open-world spots.
 - **Free hunts.** Type `/hm go` and every mob you kill is counted, with no setup.
 - **Goals.** Kill goals per mob or combined, item goals (newly looted or in your bags), a timer, and finish rules (All, Any, Kills, Loot, Time).
 - **Drop-rate ETA.** For an item goal, HuntMaster learns how often each mob drops it and estimates the **kills and time left**, with a confidence mark. With LibForeverData installed, the estimate starts at your first kill.

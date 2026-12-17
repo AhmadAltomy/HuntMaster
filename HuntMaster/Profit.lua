@@ -8,6 +8,8 @@ local function readable(v) return v~=nil and (not issecretvalue or not issecretv
 -- after the window closes (a flight is paid as the map closes), so a closed window
 -- still counts for GRACE seconds. Loot coins come from chat (Gains.lua), never from here.
 local GRACE=3
+local HIDDEN=2
+local gained,hiddenAt,seenAt
 local OPENS={MERCHANT_SHOW="merchant",TAXIMAP_OPENED="taxi",QUEST_COMPLETE="quest"}
 local CLOSES={MERCHANT_CLOSED="merchant",TAXIMAP_CLOSED="taxi",QUEST_FINISHED="quest"}
 local place,placeEnds,last
@@ -63,8 +65,29 @@ local function money()
         s.spent[kind]=(s.spent[kind] or 0)-delta
     elseif at=="quest" and S.questGold then
         s.quest=(s.quest or 0)+delta
+    elseif not at and (d.state=="running" or d.state=="complete") then
+        -- Coins looted while the game kept the chat line secret: the line and this
+        -- change arrive in either order, so each waits HIDDEN seconds for the other.
+        if hiddenAt and GetTime()-hiddenAt<=HIDDEN then
+            hiddenAt=nil
+            H.gotCoins(delta)
+        elseif seenAt and GetTime()-seenAt<=HIDDEN then seenAt=nil
+        else gained={n=delta,t=GetTime()} end
+        return
     else return end
     H.dirty=H.dirty or GetTime()
+end
+-- A secret coin line: book the money change it belongs to.
+function H.coinsHidden()
+    if gained and GetTime()-gained.t<=HIDDEN then
+        local n=gained.n
+        gained=nil
+        H.gotCoins(n)
+    else hiddenAt=GetTime() end
+end
+-- A readable coin line accounts for one money change itself: the one before it, or the next.
+function H.coinsSeen()
+    if gained then gained=nil else seenAt=GetTime() end
 end
 -- Returns true for events only this file handles.
 function H.profitEvent(event)

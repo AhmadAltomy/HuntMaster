@@ -237,6 +237,8 @@ function H.spotCheck()
     local S=d.settings
     if not S.alertSpot or d.state~="running" or not d.session then return end
     local s=d.session
+    -- Dungeon farming pauses kills for every reset: not a spot drying up.
+    if s.runs and #s.runs>0 then return end
     if firedFor~=s.id then fired,firedFor=nil,s.id end
     local now=GetTime()
     if checked and now-checked<60 then return end

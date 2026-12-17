@@ -4,6 +4,24 @@ All notable changes to HuntMaster. The format follows [Keep a Changelog](https:/
 
 ## [Unreleased]
 
+## [4.1.0] - 2026-12-17
+
+### Added
+- Dungeon farming: a hunt keeps counting inside dungeons and raids, and each visit to a copy of an instance is a run inside the hunt.
+- A run line in the tracker inside instances (`Run 3 • 2 bosses` and its time), with the run's value, kills and bosses on hover (Settings → Tracker).
+- Boss kills, and kills the game hides from addons, counted for each run.
+- Journal → Current hunt → **Runs**: each run's time, bosses, kills, value and value per hour, and the hunt's value per hour with resets. History names hunts after their dungeon ("Stratholme ×5").
+- Item goals for dungeon drops estimate in runs: "~1 per 3.2 runs • 6 runs • 2h 40m".
+- Plan lists your dungeons: one row per dungeon in Find item, and dungeons in Best farms and My spots with Load and Map.
+- Settings → Hunting → Track dungeon runs.
+
+### Fixed
+- Coins and items looted while the game keeps the loot chat line secret (as in boss fights) are now counted, from your money and the loot window.
+
+### Changed
+- The "spot dried up" alert stays quiet in hunts with dungeon runs.
+- Restart the client after updating.
+
 ## [4.0.1] - 2026-12-17
 
 ### Fixed

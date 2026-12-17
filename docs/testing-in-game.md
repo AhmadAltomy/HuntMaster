@@ -10,6 +10,19 @@ The Lua simulations in `tests/` run the whole addon against stubbed game APIs, b
 
 ## Pending checks by version
 
+### 4.1.0
+
+Needs a full client restart (new file). Turn on `/console scriptErrors 1`, and note with `/hm debug` which kills show as "secret".
+
+- start a Free hunt and enter a dungeon: the run line appears (`Run 1 • 0 bosses` and a clock). Kill trash and a boss: the boss count goes up, and the hover lists the boss with its time and the kills
+- loot a boss and some trash, then compare the coins and items HuntMaster counted with your bags and money, especially for loot taken during the boss fight
+- die and run back, or walk out to repair and come back: still the same run. Walk out, reset the instance and enter again: run 2
+- Journal → Current hunt → Runs lists both runs; the line at the bottom shows value per run, time between runs and the hunt's value per hour
+- stop the hunt: History reads "<dungeon> ×2". Plan → My spots and Best farms list the dungeon; select it, Load fills New Hunt, Go is greyed out, Map opens the dungeon map
+- Plan → Find item for a dungeon drop: one row for the dungeon with drops per run. Add it as an item goal and hover it: per run, runs left, time left
+- enter a battleground during a hunt: no run line and no errors
+- record what was secret (boss loot lines, trash GUIDs, boss names) here for the next release
+
 ### 4.0.1
 
 /reload is enough.

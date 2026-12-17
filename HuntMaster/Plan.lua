@@ -197,10 +197,12 @@ function H.buildPlan(pl,open)
     pl.selected=selected
     -- Hunt: adds the mob (and the item goal) to New Hunt, or to the running hunt.
     local function hunt(x)
-        if pl.view=="My spots" then
-            if d.state~="setup" then H.say("Stop the running hunt first, then load this spot.") return end
-            if not x.spot.config then H.say("This spot has no hunt of 5 minutes or more to load.") return end
-            H.loadPreset(x.spot.config)
+        local dungeon=x.kind=="dungeon"
+        if pl.view=="My spots" or (dungeon and pl.view=="Best farms") then
+            local config=dungeon and x.dungeonInfo and x.dungeonInfo.config or x.spot and x.spot.config
+            if d.state~="setup" then H.say("Stop the running hunt first, then load this "..(dungeon and "dungeon's hunt." or "spot.")) return end
+            if not config then H.say("This "..(dungeon and "dungeon" or "spot").." has no hunt of 5 minutes or more to load.") return end
+            H.loadPreset(config)
             open("Goals")
             return
         end
@@ -213,7 +215,7 @@ function H.buildPlan(pl,open)
                 if err then H.say(err) return end
             end
         end
-        if not H.find(x.id) then
+        if not dungeon and not H.find(x.id) then
             local pace=H.usualPace()
             local goal=x.kills or math.max(10,math.floor(pace/10+.5)*10)
             local err=H.add(x.id,x.name,math.min(999999,goal))
@@ -227,7 +229,10 @@ function H.buildPlan(pl,open)
         else H.goTo(x.id,x.name) end
     end
     local function map(x)
-        if x.spot then
+        if x.kind=="dungeon" then
+            if InCombatLockdown and InCombatLockdown() then H.say("The map opens after combat.") return end
+            if x.uiMap and OpenWorldMap then OpenWorldMap(x.uiMap) end
+        elseif x.spot then
             if InCombatLockdown and InCombatLockdown() then H.say("The map opens after combat.") return end
             if OpenWorldMap then OpenWorldMap(x.spot.map) end
             H.mapRefresh()
@@ -256,7 +261,35 @@ function H.buildPlan(pl,open)
     end
     H.planProgress=function() if pl:IsShown() then status() end end
     H.planReady=function() H.farmsReset() if pl:IsShown() then draw() end end
+    local function dungeonTip(r,x)
+        U.tooltip(r,function(tip)
+            local e=x.dungeonInfo
+            tip:SetText(x.name,1,1,1)
+            tip:AddLine((e and e.kind=="raid") and "Raid" or "Dungeon",.56,.6,.66)
+            if x.perRun then
+                tip:AddDoubleLine(pl.view=="Find item" and "Drops per run" or "Value per run",
+                    pl.view=="Find item" and H.perRunText(x.perRun) or H.short(x.perRun),.8,.8,.8,1,1,1)
+            end
+            if x.runs then
+                tip:AddDoubleLine("For "..H.group(pl.goal),H.group(x.runs).." runs  •  "..H.shortTime(x.time),.8,.8,.8,1,1,1)
+                tip:AddDoubleLine("A run",H.shortTime(x.runLength)..(x.lenAssumed and " (assumed)" or " (resets included)"),.8,.8,.8,1,1,1)
+            end
+            if e then
+                local vh,xh,_,perRun=H.dungeonRates(e)
+                tip:AddLine(" ")
+                tip:AddDoubleLine("Your runs",H.group(e.runs).."  •  "..H.duration(e.seconds),.8,.8,.8,1,1,1)
+                tip:AddDoubleLine("Per run",H.short(perRun),.8,.8,.8,1,.84,.3)
+                if vh>0 then tip:AddDoubleLine("Per hour",H.short(vh).."  (resets included)",.8,.8,.8,1,.84,.3) end
+                if xh>0 then tip:AddDoubleLine("XP per hour",H.num(xh),.8,.8,.8,1,1,1) end
+                if e.best then tip:AddDoubleLine("Best run",H.short(e.best.value).."  in "..H.duration(e.best.seconds),.8,.8,.8,1,1,1) end
+                if e.config then tip:AddLine("Load: your best hunt here, from "..(e.char or "this account")..".",.56,.6,.66,true) end
+            end
+            local src=x.src
+            if src and SRC_TIP[src] then tip:AddLine(SRC_TIP[src],.56,.6,.66,true) end
+        end)
+    end
     local function tipRow(r,x)
+        if x.kind=="dungeon" then return dungeonTip(r,x) end
         U.tooltip(r,function(tip)
             tip:SetText(x.name,1,1,1)
             if x.level then tip:AddLine("Level "..x.level..(x.elite and "  elite" or "")..(x.rare and "  rare" or ""),.56,.6,.66) end
@@ -301,12 +334,13 @@ function H.buildPlan(pl,open)
         pl.sub:SetText(("%s  ×%s  •  %d mob%s drop it  •  at %s kills/h%s"):format(name,H.group(pl.goal),#rows,#rows==1 and "" or "s",
             H.num(pace),assumed and " (assumed)" or ""))
         pl.find:set(rows,function(r,x)
+            local dungeon=x.kind=="dungeon"
             r.name:SetText(x.name..((x.rare and U.paint("warn","  rare")) or (x.elite and U.paint("warn","  elite")) or "")
                 ..(x.dungeon and U.paint("dim","  dungeon") or ""))
             r.level:SetText(x.level or "—")
-            r.where:SetText((x.zone or "—")..(x.dist and ("  "..H.group(math.floor(x.dist/10+.5)*10).." yd") or ""))
-            r.drop:SetText(H.pct(x.chance)..tag(x.src))
-            r.kills:SetText(H.group(x.kills))
+            r.where:SetText(dungeon and U.paint("dim","inside") or ((x.zone or "—")..(x.dist and ("  "..H.group(math.floor(x.dist/10+.5)*10).." yd") or "")))
+            r.drop:SetText((dungeon and (x.perRun>=1 and ("%.1f/run"):format(x.perRun) or ("1/%.1f runs"):format(1/x.perRun)) or H.pct(x.chance))..tag(x.src))
+            r.kills:SetText(dungeon and (H.group(x.runs).." run"..(x.runs==1 and "" or "s")) or H.group(x.kills))
             r.time:SetText(H.shortTime(x.time))
             r.vh:SetText(x.valueHour and H.short(x.valueHour) or "—")
             r.enter=function(self) tipRow(self,x) end
@@ -323,7 +357,7 @@ function H.buildPlan(pl,open)
             r.name:SetText(x.name..(x.elite and U.paint("warn","  elite") or ""))
             r.level:SetText(x.level or "—")
             r.where:SetText(x.zone or "—")
-            r.per:SetText(H.short(x.perKill))
+            r.per:SetText(H.short(x.perKill or x.perRun or 0)..(x.kind=="dungeon" and U.paint("dim","/r") or ""))
             r.vh:SetText(H.short(x.valueHour))
             r.xp:SetText(x.xpHour and H.num(x.xpHour) or "—")
             local tops={}
@@ -342,23 +376,33 @@ function H.buildPlan(pl,open)
             local v,xp,k=H.spotRates(spot)
             rows[#rows+1]={key="spot"..i..":"..spot.map..":"..spot.x..":"..spot.y,spot=spot,name=name,id=mob,v=v,xp=xp,k=k}
         end
-        pl.sub:SetText(#rows>0 and ("%d spot%s from your saved hunts on all characters. Coins on the world map mark them."):format(#rows,#rows==1 and "" or "s")
-            or "Spots come from hunts saved from 4.0 on.")
+        local spots=#rows
+        for _,e in ipairs(H.dungeons()) do
+            local v,xp,k,perRun=H.dungeonRates(e)
+            rows[#rows+1]={key="dungeon:"..e.name,kind="dungeon",dungeonInfo=e,name=e.name,uiMap=e.uiMap,v=v,xp=xp,k=k,perRun=perRun}
+        end
+        table.sort(rows,function(a,b) if a.v~=b.v then return a.v>b.v end return a.key<b.key end)
+        local dungeons=#rows-spots
+        pl.sub:SetText(#rows>0 and ("%d spot%s and %d dungeon%s from your saved hunts on all characters. Coins on the world map mark the spots."):format(
+            spots,spots==1 and "" or "s",dungeons,dungeons==1 and "" or "s")
+            or "Spots and dungeons come from hunts saved from 4.0 and 4.1 on.")
         pl.spots:set(rows,function(r,x)
-            local spot=x.spot
-            r.name:SetText(x.name)
-            r.zone:SetText(spot.zone or H.mapName(spot.map) or "—")
-            r.hunts:SetText(H.group(spot.hunts))
-            r.time:SetText(H.duration(spot.seconds))
+            local spot,e=x.spot,x.dungeonInfo
+            r.name:SetText(x.name..(e and U.paint("dim",e.kind=="raid" and "  raid" or "  dungeon") or ""))
+            r.zone:SetText(e and U.paint("dim",H.short(x.perRun).." a run") or spot.zone or H.mapName(spot.map) or "—")
+            r.hunts:SetText(e and (H.group(e.runs).." runs") or H.group(spot.hunts))
+            r.time:SetText(H.duration((e or spot).seconds))
             r.vh:SetText(H.short(x.v))
             r.xp:SetText(x.xp>0 and H.num(x.xp) or "—")
             r.kills:SetText(H.num(x.k))
-            r.last:SetText(spot.last and H.ago(spot.last) or "")
+            local last=(e or spot).last
+            r.last:SetText(last and H.ago(last) or "")
             r.enter=function(self)
-                U.tooltip(self,function(tip) H.pinTip(tip,{kind="spot",spot=spot}) end)
+                if e then dungeonTip(self,x)
+                else U.tooltip(self,function(tip) H.pinTip(tip,{kind="spot",spot=spot}) end) end
             end
             mark(r,x)
-        end,"No spots yet. Finish a hunt outside a dungeon and it appears here.")
+        end,"No spots yet. Finish a hunt and it appears here: spots outside, dungeons from their runs.")
     end
     draw=function()
         H.dbStart()
@@ -381,9 +425,13 @@ function H.buildPlan(pl,open)
         U.number(pl.amount,pl.goal)
         if find then drawFind() elseif farms then drawFarms() else drawSpots() end
         local x=selected()
-        for _,b in ipairs({pl.hunt,pl.go,pl.map}) do U.enable(b,x~=nil) end
-        pl.hunt:SetText(spots and "Load" or "Hunt")
-        pl.hunt.tip=spots and {"Load","Loads this spot's best hunt into New Hunt."}
+        local dungeon=x and x.kind=="dungeon"
+        U.enable(pl.hunt,x~=nil)
+        U.enable(pl.go,x~=nil and not dungeon)
+        U.enable(pl.map,x~=nil and (not dungeon or x.uiMap~=nil))
+        local load=spots or (farms and dungeon)
+        pl.hunt:SetText(load and "Load" or "Hunt")
+        pl.hunt.tip=load and {"Load","Loads the best hunt here into New Hunt."}
             or {"Hunt","Adds it to New Hunt (or the running hunt) with a kill goal for your amount."}
         status()
     end

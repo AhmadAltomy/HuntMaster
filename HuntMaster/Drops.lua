@@ -140,6 +140,24 @@ local function compute(g)
         elseif info.perKill and info.perKill>0 then info.killsLeft=math.ceil(info.left/info.perKill-1e-9) end
         if info.perHour then info.eta=info.left*3600/info.perHour end
     elseif s then info.eta=0 end
+    -- Dungeon drops: per run, and the time in runs with resets. Inside a run for this
+    -- dungeon, or when only dungeon mobs drop the item.
+    local run=s and H.currentRun(s)
+    local dungeon=run and run.name
+    if not dungeon and info.best then
+        local m=H.dbMob(info.best.id)
+        if m and m.dungeon then dungeon=H.mapName(m.map) end
+    end
+    local perRun,runs,prior=H.runDrops(dungeon,iid)
+    if perRun and perRun>0 then
+        info.dungeon,info.perRun,info.runs,info.prior=dungeon,perRun,runs,prior
+        info.runLength,info.runAssumed=H.runLength(dungeon)
+        if info.left>0 then
+            info.runsLeft=math.ceil(info.left/perRun-1e-9)
+            info.killsLeft,info.nodesLeft=nil,nil
+            info.eta=info.runsLeft*info.runLength
+        end
+    end
     info.confidence=confidence(info)
     return info
 end
@@ -181,6 +199,7 @@ function H.dropLeft(g)
     local info=H.dropInfo(g)
     local a,out=approx(info),{}
     if info.killsLeft then out[#out+1]=a..H.group(info.killsLeft).." kills" end
+    if info.runsLeft then out[#out+1]=a..H.group(info.runsLeft).." run"..(info.runsLeft==1 and "" or "s") end
     if info.nodesLeft then out[#out+1]=a..H.group(info.nodesLeft).." nodes" end
     if info.eta and info.eta>0 then out[#out+1]=a..H.shortTime(info.eta) end
     if #out>0 then return table.concat(out,"  •  ") end
@@ -202,7 +221,12 @@ function H.dropTip(tip,g,goal)
             or "The estimate starts with the first one this hunt.",.56,.6,.66,true)
         return
     end
-    if goal and info.left>0 and live then
+    if goal and info.left>0 and live and info.runsLeft then
+        row(tip,"Per run",approx(info)..H.perRunText(info.perRun).."  in "..info.dungeon)
+        row(tip,"Runs left",approx(info)..H.group(info.runsLeft))
+        row(tip,"Time left",approx(info)..H.shortTime(info.eta).."  at "..H.shortTime(info.runLength).." a run"
+            ..(info.runAssumed and " (assumed)" or " (resets included)"))
+    elseif goal and info.left>0 and live then
         if info.perKill and info.perKill>0 then row(tip,"Drop rate",H.perKillText(info.perKill)) end
         if info.perNode and info.perNode>0 then row(tip,"Per node",("%.1f"):format(info.perNode)) end
         if info.killsLeft then row(tip,"Kills left",approx(info)..H.group(info.killsLeft)) end
@@ -221,11 +245,15 @@ function H.dropTip(tip,g,goal)
         end
         row(tip,"Drops from",table.concat(list,"  •  "),.8,.8,.8)
         local b=info.best
-        row(tip,"Best to farm",b.name.."  ("..H.perKillText(b.per)..")",.4,.85,.45)
+        if info.perRun then row(tip,"Best to farm",info.dungeon.."  ("..H.perRunText(info.perRun)..")",.4,.85,.45)
+        else row(tip,"Best to farm",b.name.."  ("..H.perKillText(b.per)..")",.4,.85,.45) end
         if goal and live and not info.killing then
             tip:AddLine("None of these mobs has been killed this hunt.",.95,.6,.3,true)
         end
-        if info.db then
+        if info.perRun then
+            row(tip,"Based on",H.group(info.runs).." run"..(info.runs==1 and "" or "s").." of "..info.dungeon
+                ..(info.prior and info.runs<10 and " and the database" or ""),.56,.6,.66)
+        elseif info.db then
             row(tip,"Based on","database "..H.pct(b.db)..": no drops seen yet",.56,.6,.66)
         else
             row(tip,"Based on",H.group(info.found).." drop"..(info.found==1 and "" or "s").." in "..H.group(info.corpses).." corpses"

@@ -277,6 +277,7 @@ local function killsTip()
         end
         local top=H.kills(s)[1]
         if top then line(tip,"Most killed",top.name.."  x"..H.group(top.n),"dim") end
+        if (s.hidden or 0)>0 then line(tip,"Kills the game hid",H.group(s.hidden).."  (in dungeons, counted per run)","dim") end
         line(tip,"Active time",clock(d.elapsed),"dim")
     end
 end
@@ -363,8 +364,9 @@ local function spentLine()
     return table.concat(parts,"  •  ")
 end
 local function gatherTip() if d.session then return H.gatherTip end end
-local TILES={"kills","gather","xp","earned"}
-local TIPS={kills=killsTip,gather=gatherTip,xp=xpTip,earned=earnTip}
+local function runTip() if H.currentRun(d.session) then return H.runTip end end
+local TILES={"kills","gather","run","xp","earned"}
+local TIPS={kills=killsTip,gather=gatherTip,run=runTip,xp=xpTip,earned=earnTip}
 local function lootTip(x)
     return function(tip)
         if x.item.link then tip:SetHyperlink(x.item.link) tip:AddLine(" ") else tip:SetText(tostring(x.item.id)) end
@@ -705,6 +707,13 @@ function H.timer()
         ..(gst.value>0 and ("  •  "..H.short(gst.value)) or ""))
     track.stats.gather.right:SetText(H.kindsText(gst," • "))
     if H.gatherShown(session)~=(track.gatherOn or false) then H.dirty=H.dirty or GetTime() end
+    -- Dungeon run: shown only inside, during a hunt.
+    local runLeft,runRight=H.runText()
+    mini.stats.run.left:SetText(runLeft)
+    mini.stats.run.right:SetText(runRight)
+    track.stats.run.left:SetText(runLeft)
+    track.stats.run.right:SetText(runRight)
+    if H.runShown(session)~=(track.runOn or false) then H.dirty=H.dirty or GetTime() end
     for _,r in ipairs(mini.rows) do
         if r:IsShown() and r.mob and r.mob.item then itemCount(r,r.mob) end
     end
@@ -833,8 +842,9 @@ local function drawMini(c,s,W,maxRows)
     end
     track.xpOn=not H.maxLevel()
     track.gatherOn=H.gatherShown(d.session)
+    track.runOn=H.runShown(d.session)
     local st=mini.stats
-    local order={{st.kills,S.showRate},{st.gather,track.gatherOn},{st.xp,S.showXP and track.xpOn},{st.earned,S.showGold}}
+    local order={{st.kills,S.showRate},{st.gather,track.gatherOn},{st.run,track.runOn},{st.xp,S.showXP and track.xpOn},{st.earned,S.showGold}}
     for _,e in ipairs(order) do
         local x,on=e[1],e[2] and true or false
         showLine(x,on)
@@ -961,17 +971,18 @@ local function drawFull(list,s,done,W,maxRows)
     end
     track.xpOn=not H.maxLevel()
     track.gatherOn=H.gatherShown(d.session)
+    track.runOn=H.runShown(d.session)
     y=y+4
     U.at(track.time,full,10,y)
     track.time:SetWidth(W-170)
     U.right(track.eta,full,10,y)
     for _,k in ipairs(TILES) do
         local x=track.stats[k]
-        local on=(k~="xp" or track.xpOn) and (k~="gather" or track.gatherOn)
+        local on=(k~="xp" or track.xpOn) and (k~="gather" or track.gatherOn) and (k~="run" or track.runOn)
         showLine(x,on)
         if on then
             y=y+15
-            placeLine(x,full,y,W,k=="earned" and 110 or k=="gather" and 130 or 0)
+            placeLine(x,full,y,W,k=="earned" and 110 or k=="gather" and 130 or k=="run" and 70 or 0)
             x.left:ClearAllPoints() x.left:SetPoint("TOPLEFT",full,"TOPLEFT",10,-y)
             x.right:ClearAllPoints() x.right:SetPoint("TOPRIGHT",full,"TOPRIGHT",-10,-y)
         end

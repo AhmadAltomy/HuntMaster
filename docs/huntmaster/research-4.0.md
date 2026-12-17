@@ -2,7 +2,7 @@
 
 Research date: 2026-12-17. Baseline: HuntMaster 3.4.0 on WoW Forever 1.60.1 (Interface 16001). The earlier survey is in [research-farming-addons.md](research-farming-addons.md), and the backlog is in [feature-ideas.md](feature-ideas.md).
 
-**Status:** the owner chose Atlas for 4.0 (LibForeverData optional, Plan tab plus New Hunt suggestion, all three map pin kinds). It shipped as 4.0.0. Runs (4.1) and Ledger (4.2) are still proposals.
+**Status:** the owner chose Atlas for 4.0 (LibForeverData optional, Plan tab plus New Hunt suggestion, all three map pin kinds). It shipped as 4.0.0. For 4.1 the owner chose **dungeon farming** over a full run tracker, because NaowhForever already has a Run Panel (splits, Need rolls, the 5-per-hour instance counter): runs inside hunts, hidden kills and loot, value with resets, ETAs in runs and dungeons in Plan. It shipped as 4.1.0. Ledger (4.2) is still a proposal.
 
 ## What changed since the 3.1 research (2026-12-09)
 

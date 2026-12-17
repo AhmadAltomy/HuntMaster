@@ -67,18 +67,47 @@ function H.findItem(iid,goal)
     if found and found.iid==iid and found.goal==goal and found.db==db and now-found.t<CACHE then return found.rows,found.pace,found.assumed end
     local info=H.dropInfo({id=iid,item=true,goal=goal,n=0,all=true})
     local pace,assumed=H.usualPace()
-    local rows={}
+    local rows,dungeons={},{}
     for _,x in ipairs(info.sources) do
         local a=about(x.id)
-        local row={id=x.id,name=x.name,per=x.per,chance=x.chance,src=x.src,level=a.level,zone=a.zone,map=a.map,
-            rare=a.rare,elite=a.elite,dungeon=a.dungeon}
-        row.kills=math.ceil(goal/x.per-1e-9)
-        row.time=row.kills*3600/pace
-        local v=H.mobPerKill(x.id)
-        row.valueHour=v and v*pace or nil
-        rows[#rows+1]=row
+        if a.dungeon and a.zone then
+            -- Dungeon mobs become one row per dungeon, timed in runs.
+            local g=dungeons[a.zone] or {}
+            dungeons[a.zone]=g
+            if a.min then
+                g.min=math.min(g.min or a.min,a.min)
+                g.max=math.max(g.max or a.max or a.min,a.max or a.min)
+            end
+        else
+            local row={id=x.id,name=x.name,per=x.per,chance=x.chance,src=x.src,level=a.level,zone=a.zone,map=a.map,
+                rare=a.rare,elite=a.elite,dungeon=a.dungeon}
+            row.kills=math.ceil(goal/x.per-1e-9)
+            row.time=row.kills*3600/pace
+            local v=H.mobPerKill(x.id)
+            row.valueHour=v and v*pace or nil
+            rows[#rows+1]=row
+        end
     end
-    local function late(r) return (r.rare or r.dungeon) and 1 or 0 end
+    -- Your own dungeon runs that brought the item count too.
+    for _,e in pairs(H.shared and H.shared.dungeons or EMPTY) do
+        if (e.drops[iid] or 0)>0 and not dungeons[e.name] then dungeons[e.name]={} end
+    end
+    for name,g in pairs(dungeons) do
+        local per,runs,prior=H.runDrops(name,iid)
+        if per and per>0 then
+            local len,lenAssumed=H.runLength(name)
+            local e=H.shared and H.shared.dungeons and H.shared.dungeons[name]
+            local vh=e and (H.dungeonRates(e))
+            local row={kind="dungeon",id="dungeon:"..name,name=name,zone=name,dungeon=true,perRun=per,runsSeen=runs,
+                src=runs==0 and "db" or (prior and runs<10) and "mixed" or "you",runLength=len,lenAssumed=lenAssumed,
+                level=g.min and (g.min==g.max and tostring(g.min) or (g.min.."-"..g.max)) or nil,
+                valueHour=vh and vh>0 and vh or nil,uiMap=e and e.uiMap,dungeonInfo=e}
+            row.runs=math.ceil(goal/per-1e-9)
+            row.time=row.runs*len
+            rows[#rows+1]=row
+        end
+    end
+    local function late(r) return r.rare and 1 or 0 end
     table.sort(rows,function(a,b)
         if late(a)~=late(b) then return late(a)<late(b) end
         if a.time~=b.time then return a.time<b.time end
@@ -86,7 +115,7 @@ function H.findItem(iid,goal)
     end)
     while #rows>ROWS do table.remove(rows) end
     for _,r in ipairs(rows) do
-        local c=H.camp(r.id)
+        local c=r.kind~="dungeon" and H.camp(r.id)
         if c then r.dist=H.distance(c.map,c.x,c.y) end
     end
     found={iid=iid,goal=goal,db=db,t=now,rows=rows,pace=pace,assumed=assumed}
@@ -124,6 +153,19 @@ function H.bestFarms(f)
     end
     for id in pairs(H.shared and H.shared.mobs or EMPTY) do consider(id) end
     for _,id in ipairs(H.dbMobs()) do if H.dbFarmable(id) then consider(id) end end
+    -- Your dungeons, by what your runs made with resets included.
+    for _,e in ipairs(H.dungeons()) do
+        local vh,xh,_,perRun=H.dungeonRates(e)
+        if vh>0 then
+            local top={}
+            local best={}
+            for iid,n in pairs(e.drops) do best[#best+1]={id=iid,v=n*(H.itemWorth(iid) or 0)} end
+            table.sort(best,function(a,b) if a.v~=b.v then return a.v>b.v end return a.id<b.id end)
+            for i=1,math.min(2,#best) do top[i]={id=best[i].id} end
+            rows[#rows+1]={kind="dungeon",id="dungeon:"..e.name,name=e.name,zone=e.kind=="raid" and "raid" or "dungeon",dungeon=true,
+                perRun=perRun,src="you",valueHour=vh,xpHour=xh>0 and xh or nil,top=top,uiMap=e.uiMap,dungeonInfo=e}
+        end
+    end
     local byXP=f.sort=="xp"
     table.sort(rows,function(a,b)
         local x,y=byXP and (a.xpHour or -1) or a.valueHour,byXP and (b.xpHour or -1) or b.valueHour

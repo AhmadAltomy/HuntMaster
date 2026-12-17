@@ -12,7 +12,7 @@ function H.newSession()
     local zone=GetRealZoneText and GetRealZoneText()
     if zone=="" or (issecretvalue and issecretvalue(zone)) then zone=nil end
     d.session={id=d.serial,loot={},xp=0,coins=0,start=H.now(),offset=0,zone=zone,
-        ledger={},killXP=0,rested=0,skip={},nodes={},spent={},quest=0,cells={}}
+        ledger={},killXP=0,rested=0,skip={},nodes={},spent={},quest=0,cells={},runs={},hidden=0}
     if H.resetRates then H.resetRates() end
     d.deadline=d.minutes>0 and d.minutes*60 or nil
     H.finalXP=nil
@@ -55,7 +55,9 @@ function H.migrate(d)
     d.valueGoal=d.valueGoal or 0
     -- 4.0.0: where the kills happen, for spots. Hunts saved before have no spot.
     if s and not s.cells then s.cells={} end
-    d.version=7
+    -- 4.1.0: dungeon runs inside a hunt, and kills the game hid.
+    if s and not s.runs then s.runs,s.hidden={},s.hidden or 0 end
+    d.version=8
 end
 H.DEFAULTS={opacity=94,scale=100,density="Comfortable",showRate=true,showXP=true,showGold=true,
     showItems=true,flash=true,announce=true,sound=true,lock=false,minimap=true,
@@ -72,7 +74,9 @@ H.DEFAULTS={opacity=94,scale=100,density="Comfortable",showRate=true,showXP=true
     -- 3.4.0
     trackSpending=true,netValue=false,questGold=true,alertDrop=true,dropWarn=10,lootJunk=false,
     -- 4.0.0
-    useDatabase=true,tipDatabase=true,mapSpots=true,mapTargets=true,mapPreview=true,alertSpot=false}
+    useDatabase=true,tipDatabase=true,mapSpots=true,mapTargets=true,mapPreview=true,alertSpot=false,
+    -- 4.1.0
+    runs=true,runLine="Auto"}
 local keys={"mobs","items","mode","goal","rule","minutes","valueGoal"}
 function H.config()
     local out={}
@@ -171,6 +175,7 @@ function H.archive(skipEmpty)
     local s=d.session
     if not s or d.saved==s.id then return end
     if skipEmpty and empty(s,d) then return end
+    if H.closeRun then H.closeRun(s) end
     local r=H.copy(s)
     local left=d.continued and 0 or H.remaining()
     r.finish,r.seconds,r.kills=H.now(),d.elapsed,H.stats().total
