@@ -57,14 +57,12 @@ Changes outside `HuntMaster/` (tests, docs, scripts, CI) do not change the versi
 
 ## Releasing
 
-When `main` has the version you want to publish:
+Releases are automatic. On every push to `main`, the **Release** workflow reads the version in the TOC. If that version has no GitHub release yet, it checks, tests and builds the zip, then creates the tag (`v4.3.1`) and the release, with the CHANGELOG section as its notes. A push that does not change the version (tests, docs, scripts, CI) releases nothing.
 
-```sh
-python3 scripts/hm.py check
-git tag v3.3.2 && git push origin v3.3.2
-```
+So, to release: bump the version (`python3 scripts/hm.py bump patch|minor|major`), commit, and push to `main`.
 
-The **Release** workflow tests and builds the zip, checks the tag against the TOC, and publishes a GitHub release with the CHANGELOG section as its notes.
+- If a step fails, nothing is tagged or released. Fix it and push again, or use **Actions → Release → Run workflow** to retry.
+- Pushing a tag by hand (`git tag v4.3.1 && git push origin v4.3.1`) still works. The tag must match the TOC version.
 
 ## Code style
 

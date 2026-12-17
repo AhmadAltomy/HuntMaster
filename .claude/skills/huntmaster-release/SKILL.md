@@ -65,14 +65,13 @@ Mention that nothing was committed.
 ## Publishing (only when the user asks)
 
 - The user commits and pushes. Do not commit, tag or push yourself unless the user asks.
-- To publish a GitHub release:
-  1. Make sure `main` contains the bumped version and `hm.py check` passes.
-  2. Run `git tag vX.Y.Z && git push origin vX.Y.Z`.
+- Releases are automatic: a push to `main` whose TOC version has no GitHub release yet publishes one. A push that keeps the version releases nothing.
 - `.github/workflows/release.yml` then:
-  - runs the tests
-  - checks the tag matches the TOC
-  - builds the zip
-  - publishes the release with the CHANGELOG section as its notes (`hm.py notes X.Y.Z`)
+  - runs check, the tests and the build (a failure publishes nothing)
+  - creates the tag `vX.Y.Z` on the pushed commit
+  - publishes the release with the zip and the CHANGELOG section as its notes (`hm.py notes X.Y.Z`)
+- Pushing a tag by hand still works (it must match the TOC), and Actions → Release → Run workflow retries a failed release.
+- So never push a bumped version to `main` that the user has not tested: pushing it is releasing it.
 
 ## Rolling back
 

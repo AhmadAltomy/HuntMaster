@@ -1,37 +1,68 @@
-# Push a tag such as v3.3.2 to publish a GitHub release with the addon zip.
-# The tag must match the TOC version; the notes come from CHANGELOG.md.
+# Publishes a GitHub release with the addon zip whenever main has a version that is not
+# released yet. Every change to HuntMaster/ bumps the TOC version, so a push to main with
+# such a change releases it; a push that only touches docs, tests or scripts does nothing.
+# A pushed tag such as v4.3.0 still works by hand, and "Run workflow" retries the release
+# of main's version. Notes come from that version's CHANGELOG.md section.
 name: Release
 
 on:
   push:
+    branches: [main]
     tags: ["v*.*.*"]
+  workflow_dispatch:
 
 permissions:
   contents: write
 
+# One release at a time, never cancelled half-way: two quick pushes cannot publish twice.
+concurrency:
+  group: release
+  cancel-in-progress: false
+
 jobs:
   release:
     runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v4
+      - name: Version and whether it is released
+        id: version
+        run: |
+          v="$(python3 scripts/hm.py version)"
+          tag="v$v"
+          if [ "${GITHUB_REF_TYPE}" = "tag" ] && [ "${GITHUB_REF_NAME}" != "$tag" ]; then
+            echo "::error::Tag ${GITHUB_REF_NAME} but the TOC says $v"
+            exit 1
+          fi
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "new=false" >> "$GITHUB_OUTPUT"
+            echo "### $tag is already released: nothing to do" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "new=true" >> "$GITHUB_OUTPUT"
+          fi
       - uses: actions/setup-python@v5
+        if: steps.version.outputs.new == 'true'
         with:
           python-version: "3.12"
       - name: Install lupa
+        if: steps.version.outputs.new == 'true'
         run: pip install -r tests/requirements.txt
-      - name: Tag matches the TOC version
-        run: |
-          v="$(python scripts/hm.py version)"
-          [ "v$v" = "${GITHUB_REF_NAME}" ] || { echo "Tag ${GITHUB_REF_NAME} but the TOC says $v"; exit 1; }
       - name: Check, test and build
+        if: steps.version.outputs.new == 'true'
         run: |
           python scripts/hm.py check
           python scripts/hm.py test
           python scripts/hm.py build
-      - name: Publish
-        env:
-          GH_TOKEN: ${{ github.token }}
+      - name: Tag and publish
+        if: steps.version.outputs.new == 'true'
         run: |
-          v="$(python scripts/hm.py version)"
+          v="${{ steps.version.outputs.version }}"
+          tag="${{ steps.version.outputs.tag }}"
           python scripts/hm.py notes "$v" > notes.md
-          gh release create "${GITHUB_REF_NAME}" "dist/HuntMaster-$v.zip" --title "HuntMaster $v" --notes-file notes.md
+          # Creates the tag on this commit, unless it was pushed by hand.
+          gh release create "$tag" "dist/HuntMaster-$v.zip" --target "$GITHUB_SHA" \
+            --title "HuntMaster $v" --notes-file notes.md
+          echo "### Released [$tag](${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/releases/tag/$tag)" >> "$GITHUB_STEP_SUMMARY"
