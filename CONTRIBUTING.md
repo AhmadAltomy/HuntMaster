@@ -31,6 +31,8 @@ export HUNTMASTER_ADDONS="/path/to/World of Warcraft/_forever_/Interface/AddOns"
 
 ## Workflow
 
+To contribute, fork the repository, make your change on a branch of your fork and open a pull request against `main`. Only the maintainer pushes to `main`. A pull request needs the **test** check (CI) to pass and its review conversations resolved, and it is merged as one squashed commit. Workflows on pull requests from outside contributors run after the maintainer approves them.
+
 1. Make the change in `HuntMaster/`. Read [docs/architecture.md](docs/architecture.md) first to find the right file.
 2. Add or update a test in `tests/features.lua`. Put a new feature in its own numbered `do ... end` section.
 3. Describe the change under **[Unreleased]** in `CHANGELOG.md`, and in `HuntMaster/README.md` if players will notice it.
@@ -61,7 +63,7 @@ Releases are automatic. On every push to `main`, the **Release** workflow reads 
 
 So, to release: bump the version (`python3 scripts/hm.py bump patch|minor|major`), commit, and push to `main`.
 
-- The same zip is then uploaded to [CurseForge](https://www.curseforge.com/wow/addons) as a Release file for WoW Forever, with the CHANGELOG section as its changelog (`scripts/curseforge.py`, the `CF_API_KEY` repository secret). The game version is looked up from the TOC's Interface each time; if CurseForge does not list it yet, the upload fails and the GitHub release stays.
+- The same zip is then uploaded to [CurseForge](https://www.curseforge.com/wow/addons) as a Release file for WoW Forever, with the CHANGELOG section as its changelog (`scripts/curseforge.py`, the `CF_API_KEY` secret of the `release` environment, which only `main` and `v*` tags can use). The game version is looked up from the TOC's Interface each time; if CurseForge does not list it yet, the upload fails and the GitHub release stays.
 - If a step fails, nothing is tagged or released. Fix it and push again, or use **Actions → Release → Run workflow** to retry. Run workflow with **curseforge: check** only looks up the CurseForge game version; **curseforge: upload** uploads main's version again (with **since**, such as `3.3.2`, its changelog lists every version after that one).
 - Pushing a tag by hand (`git tag v4.3.1 && git push origin v4.3.1`) still works. The tag must match the TOC version.
 

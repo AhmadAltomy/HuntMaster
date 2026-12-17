@@ -42,6 +42,10 @@ jobs:
     runs-on: ubuntu-latest
     env:
       GH_TOKEN: ${{ github.token }}
+    outputs:
+      new: ${{ steps.version.outputs.new }}
+      version: ${{ steps.version.outputs.version }}
+      tag: ${{ steps.version.outputs.tag }}
     steps:
       - uses: actions/checkout@v4
       - name: Version and whether it is released
@@ -84,23 +88,30 @@ jobs:
           gh release create "$tag" "dist/HuntMaster-$v.zip" --target "$GITHUB_SHA" \
             --title "HuntMaster $v" --notes-file notes.md
           echo "### Released [$tag](${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/releases/tag/$tag)" >> "$GITHUB_STEP_SUMMARY"
+
+  # The CurseForge token lives in the "release" environment, which only main and v* tags
+  # may use. The zip is the one just published on the GitHub release.
+  curseforge:
+    needs: release
+    if: needs.release.outputs.new == 'true' || inputs.curseforge == 'upload' || inputs.curseforge == 'check'
+    runs-on: ubuntu-latest
+    environment: release
+    env:
+      GH_TOKEN: ${{ github.token }}
+      CF_API_KEY: ${{ secrets.CF_API_KEY }}
+    steps:
+      - uses: actions/checkout@v4
       - name: CurseForge game version
         if: inputs.curseforge == 'check'
-        env:
-          CF_API_KEY: ${{ secrets.CF_API_KEY }}
         run: python3 scripts/curseforge.py version | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Upload to CurseForge
-        if: steps.version.outputs.new == 'true' || inputs.curseforge == 'upload'
+        if: inputs.curseforge != 'check'
         env:
-          CF_API_KEY: ${{ secrets.CF_API_KEY }}
           SINCE: ${{ inputs.since }}
         run: |
-          v="${{ steps.version.outputs.version }}"
+          v="${{ needs.release.outputs.version }}"
           zip="dist/HuntMaster-$v.zip"
-          # A manual upload uses the zip already on the GitHub release.
-          if [ ! -f "$zip" ]; then
-            gh release download "${{ steps.version.outputs.tag }}" --pattern "HuntMaster-$v.zip" --dir dist
-          fi
+          gh release download "${{ needs.release.outputs.tag }}" --pattern "HuntMaster-$v.zip" --dir dist
           if [ -n "$SINCE" ]; then
             python3 scripts/curseforge.py upload "$zip" --since "$SINCE"
           else
