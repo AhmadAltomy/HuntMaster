@@ -123,7 +123,7 @@ function H.bestFarms(f)
             valueHour=v*pace,xpHour=xp and xp*pace or nil,top=H.topDrops(id,2)}
     end
     for id in pairs(H.shared and H.shared.mobs or EMPTY) do consider(id) end
-    for _,id in ipairs(H.dbMobs()) do consider(id) end
+    for _,id in ipairs(H.dbMobs()) do if H.dbFarmable(id) then consider(id) end end
     local byXP=f.sort=="xp"
     table.sort(rows,function(a,b)
         local x,y=byXP and (a.xpHour or -1) or a.valueHour,byXP and (b.xpHour or -1) or b.valueHour

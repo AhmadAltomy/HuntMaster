@@ -1,6 +1,6 @@
 ## Interface: 16001
 ## Title: |cffffcc66HuntMaster|r
-## Version: 4.0.0
+## Version: 4.0.1
 ## Notes: Farming goals, drop-rate ETA and live hunting statistics
 ## Author: AhmadAltomy
 ## X-Website: https://github.com/AhmadAltomy/HuntMaster

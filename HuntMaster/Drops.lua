@@ -47,9 +47,13 @@ local function compute(g)
     for id in pairs(H.dropIndex()[iid] or {}) do mobs[id]=true end
     if s then for id in pairs(s.ledger) do mobs[id]=true end end
     -- Database mobs: all of them for the Planner, else the likeliest few plus any you know.
-    for i,x in ipairs(H.dbDrops(iid)) do
+    local listed=0
+    for _,x in ipairs(H.dbDrops(iid)) do
         db[x.id]=x.chance
-        if g.all or i<=DB_LISTED then mobs[x.id]=true end
+        if (g.all or listed<DB_LISTED) and H.dbFarmable(x.id) then
+            mobs[x.id]=true
+            listed=listed+1
+        end
     end
     local info={sources={},nodes={},found=0,corpses=0,other=0,left=math.max(0,(g.goal or 0)-(g.n or 0))}
     local itemsFromKills,kills,attributed=0,0,0

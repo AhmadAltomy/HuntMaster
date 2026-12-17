@@ -10,6 +10,14 @@ The Lua simulations in `tests/` run the whole addon against stubbed game APIs, b
 
 ## Pending checks by version
 
+### 4.0.1
+
+/reload is enough.
+
+- Plan → Find item "Wool Cloth" → select a mob → **Map**: the world map opens on its zone with amber dots and no Lua error; hover a dot, click it for a waypoint
+- the list has no Stormwind or Ironforge guards and no Target Dummy (for a Horde character: no Orgrimmar or Undercity guards)
+- open the world map normally while a hunt with targets runs: no error, green dots on the targets' zone
+
 ### 4.0.0
 
 Needs a full client restart (new files and TOC). Turn on `/console scriptErrors 1`.

@@ -2066,7 +2066,8 @@ TooltipDataProcessor={AddTooltipPostCall=function(kind,fn) hooks[kind]=fn end}
 items[14256]={"Felcloth",500,0,20}
 -- A small LibForeverData: drops (chance in percent, nil when unknown), mobs, spawns in map percent.
 local fakeItems={
-    [2589]={name="Linen Cloth",sources={{kind="npc",id=3100,chance=20},{kind="npc",id=3102,chance=40},{kind="npc",id=3103},{kind="npc",id=3104,chance=50}}},
+    [2589]={name="Linen Cloth",sources={{kind="npc",id=3100,chance=20},{kind="npc",id=3102,chance=40},{kind="npc",id=3103},{kind="npc",id=3104,chance=50},
+        {kind="npc",id=3105,chance=90},{kind="npc",id=3106,chance=80},{kind="npc",id=3107,chance=30}}},
     [14256]={name="Felcloth",sources={{kind="npc",id=7106,chance=5},{kind="npc",id=7107,chance=10},{kind="object",id=5,chance=50}}},
     [5000]={name="Fine Gem",sources={{kind="npc",id=7106,chance=1}}},
     [9001]={name="Quest Head",questItem=true,sources={{kind="npc",id=7106,chance=100}}},
@@ -2075,6 +2076,11 @@ local fakeNpcs={
     [3100]={name="Defias Bandit",minLevel=9,maxLevel=10,rank=0,spawns={[1429]={20,20}}},
     [3102]={name="Kobold Tunneler",minLevel=9,maxLevel=10,rank=0,spawns={[1429]={40,40,41,41,42,40,80,80}}},
     [3104]={name="Dungeon Rat",minLevel=10,maxLevel=10,rank=0,spawns={[999]={50,50}}},
+    -- The test player is Horde: an Orgrimmar guard (template 85) is friendly, an Ironforge
+    -- mountaineer (57) is not, and a target dummy has no spawns.
+    [3105]={name="Orgrimmar Grunt",minLevel=10,maxLevel=10,rank=0,factionTemplate=85,spawns={[1429]={10,10}}},
+    [3106]={name="Target Dummy",minLevel=1,maxLevel=1,rank=0,factionTemplate=5,spawns={}},
+    [3107]={name="Mountaineer Kadrell",minLevel=10,maxLevel=10,rank=0,factionTemplate=57,spawns={[1429]={60,60}}},
     [7106]={name="Jadefire Rogue",minLevel=50,maxLevel=51,rank=0,spawns={[1448]={30,30,31,31,32,30,70,70}}},
     [7107]={name="Jadefire Felsworn",minLevel=50,maxLevel=51,rank=1,spawns={[1448]={60,60}}},
 }
@@ -2108,8 +2114,10 @@ d.settings.idleMinutes=0
 assert(#H.dbDrops(2589)==0 and not H.lfd(),"no library, no database")
 LibForeverData=lib
 local drops=H.dbDrops(2589)
-assert(#drops==3 and drops[1].id=="3104" and drops[1].chance==.5 and drops[2].id=="3102" and drops[3].id=="3100",
+assert(#drops==6 and drops[1].id=="3105" and drops[1].chance==.9 and drops[3].id=="3104" and drops[6].id=="3100",
     "NPC sources by chance, unknown chances skipped, IDs as strings")
+assert(not H.dbFarmable("3105") and not H.dbFarmable("3106") and H.dbFarmable("3107") and H.dbFarmable("3100"),
+    "guards of your faction and NPCs without spawns cannot be farmed")
 assert(#H.dbDrops(9001)==0,"quest items are skipped")
 d.settings.useDatabase=false
 assert(#H.dbDrops(14256)==0 and not H.dbMob("7106"),"the setting turns the database off")
@@ -2160,6 +2168,9 @@ assert(info.best.id=="7106" and info.best.src=="you" and not info.db and math.ab
 -- The best mob lives in the open world: the dungeon rat drops more Linen but is not chosen.
 local linen=item(2589,5)
 assert(H.dropInfo(linen).best.id=="3102" and H.dropInfo(linen).sources[1].id=="3104")
+local ids={}
+for _,x in ipairs(H.dropInfo({id=2589,item=true,goal=5,n=0,all=true}).sources) do ids[x.id]=true end
+assert(ids["3107"] and not ids["3105"] and not ids["3106"],"no friendly guards or target dummies as sources")
 H.action("stop")
 
 -- Mob tooltips for mobs no hunt knows.
@@ -2316,6 +2327,7 @@ farms=H.bestFarms({band="all"})
 names={}
 for _,x in ipairs(farms) do names[x.id]=true end
 assert(names["3102"] and not names["3104"],"all levels, still no dungeon mobs")
+assert(names["3107"] and not names["3105"] and not names["3106"],"no friendly guards or target dummies")
 H.farmsReset()
 farms=H.bestFarms({band="near",sort="xp"})
 assert(farms[1].id=="7106","only mobs you killed have XP per hour")
@@ -2363,6 +2375,11 @@ local drawn=#pins
 assert(drawn>0 and pins[1].tpl=="HuntMasterPinTemplate" and pins[1].x==.3)
 H.setPreview(nil)
 assert(#pins<drawn,"the preview is cleared")
+-- The map canvas sets OnEnter and OnLeave itself and asserts a new pin has none: the
+-- template has no scripts, the mixin has the methods.
+local pinXml=io.open("HuntMaster/Map.xml"):read("*a")
+assert(not pinXml:find("<Scripts") and not pinXml:find("<OnEnter") and not pinXml:find("<OnLeave"),"no scripts on the pin template")
+assert(HuntMasterPinMixin.OnMouseEnter and HuntMasterPinMixin.OnMouseLeave and HuntMasterPinMixin.OnClick)
 -- Pins: hover text, scale and clicks.
 local pin=make()
 for k,fn in pairs(HuntMasterPinMixin) do pin[k]=fn end

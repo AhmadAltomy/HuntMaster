@@ -4,6 +4,12 @@ All notable changes to HuntMaster. The format follows [Keep a Changelog](https:/
 
 ## [Unreleased]
 
+## [4.0.1] - 2026-12-17
+
+### Fixed
+- A Lua error when the planner's **Map** button, or any map change, drew HuntMaster's pins on the world map.
+- The planner no longer suggests guards of your own faction or NPCs that never spawn (such as Target Dummy) for drops.
+
 ## [4.0.0] - 2026-12-17
 
 ### Added

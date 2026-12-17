@@ -8,6 +8,34 @@ local AUTO_DELAY=15 -- seconds after login before database tooltips build the in
 local DUNGEON=4 -- Enum.UIMapType.Dungeon
 local EMPTY={}
 local function readable(v) return v~=nil and (not issecretvalue or not issecretvalue(v)) end
+-- Faction templates friendly to each side's players, from the client's FactionTemplate
+-- table (build 1.60.1.71427): guards and townsfolk you cannot farm. Any other template
+-- (monsters, neutral beasts) can be attacked.
+local FRIENDLY={
+    Alliance="1,3,4,10,11,12,23,35,42,53,55,56,57,64,76,79,80,84,86,88,96,113,115,122,123,124,149,150,151,208,"..
+        "209,210,231,250,290,371,495,534,614,694,734,735,774,777,874,875,894,1054,1055,1075,1076,1077,"..
+        "1078,1080,1096,1097,1216,1217,1315,1334,1454,1514,1534,1575,1576,1577,1594,1596,1599,1600,1611,"..
+        "1613,1616,1618,1621,1622,1642,1665,1676,1677,3149,3150,3151,3152,3387,3421,3439,3441,3442,3447,"..
+        "3456,3462,3464,3465,3474,3492,3495,3496,3498,3543,3548,3560,3562,3568,3572,3573,3576,3577,3583,"..
+        "3584,3588,3591,3594,3595,3598,3600,3612,3614,3617,3620,3623,3624,3627,3629,3633,3634,3637,3651,"..
+        "3656,3657,3658,3659,3660,3664,3666,3673,3676,3677,3681,3682",
+    Horde="2,5,6,29,33,35,42,68,71,83,85,86,98,104,105,106,113,116,118,125,126,232,250,290,412,495,614,714,"..
+        "734,735,775,777,876,877,995,1014,1034,1074,1080,1134,1154,1174,1214,1215,1314,1335,1454,1494,"..
+        "1495,1496,1515,1554,1595,1597,1598,1606,1607,1612,1613,1616,1619,1641,1665,1676,1677,3149,3150,"..
+        "3151,3152,3386,3388,3439,3441,3442,3447,3456,3462,3464,3465,3474,3496,3498,3543,3548,3560,3568,"..
+        "3572,3573,3577,3581,3583,3584,3595,3598,3599,3607,3608,3609,3611,3612,3614,3615,3616,3618,3620,"..
+        "3623,3625,3626,3628,3630,3633,3635,3636,3637,3651,3664,3667,3672,3677,3682",
+}
+local friendly
+local function isFriendly(ft)
+    if not ft then return false end
+    if not friendly then
+        friendly={}
+        local side=UnitFactionGroup and UnitFactionGroup("player")
+        for id in (FRIENDLY[side] or ""):gmatch("%d+") do friendly[tonumber(id)]=true end
+    end
+    return friendly[ft]==true
+end
 
 local function lib()
     local d=H.db
@@ -71,7 +99,7 @@ function H.dbMob(id)
     if c==nil then
         local ok,m=pcall(L.Get,"npc",n)
         if ok and type(m)=="table" then
-            c={name=m.name,min=m.minLevel,max=m.maxLevel,rank=m.rank or 0,spawns=m.spawns or {}}
+            c={name=m.name,min=m.minLevel,max=m.maxLevel,rank=m.rank or 0,spawns=m.spawns or {},friendly=isFriendly(m.factionTemplate)}
             c.map=mainMap(c.spawns)
             c.dungeon=c.map~=nil and mapType(c.map)==DUNGEON
             c.rare=c.rank==2 or c.rank==4
@@ -160,6 +188,12 @@ function H.dbReady() return index~=nil and lib()~=nil end
 function H.dbLoot(id)
     if not index or not lib() then return end
     return index.npcs[tostring(id)]
+end
+-- A mob the database alone may suggest: one you can attack that has spawns somewhere.
+-- Guards drop cloth in the database too, and summoned NPCs have no spawns.
+function H.dbFarmable(id)
+    local m=H.dbMob(id)
+    return m~=nil and not m.friendly and m.map~=nil
 end
 function H.dbMobs()
     if not index or not lib() then return EMPTY end
