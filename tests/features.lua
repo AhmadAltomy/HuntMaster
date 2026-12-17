@@ -155,7 +155,7 @@ local legacy={
 }
 boot({})
 boot(H.copy(legacy))
-assert(d.version==6 and d.state=="paused" and d.mobs[1].n==2 and d.mobs[2].id=="2831")
+assert(d.version==7 and d.state=="paused" and d.mobs[1].n==2 and d.mobs[2].id=="2831")
 assert(d.elapsed==305.8 and d.x==13.4 and d.y==14.9 and d.settings.lock==false and d.settings.sound==false and d.expanded)
 assert(d.lock==nil and d.mute==nil and d.noGold==nil and d.scale==nil and d.settings.showGold and d.settings.scale==100)
 local id=d.session.id
@@ -963,7 +963,7 @@ Hi=J.pages.History
 assert(d.layout.journal.w==900 and Hi.list.count==math.floor((700-122)/22))
 assert(J.pages.Current.list.count==math.floor((700-226)/20))
 S=HuntMasterSetup
-drag(S,500,514+6*22)
+drag(S,500,538+6*22)
 assert(S.mobs.count==6 and S.items.count==6)
 reload()
 J,S=HuntMasterJournal,HuntMasterSetup
@@ -1128,7 +1128,7 @@ assert(d.session.ledger["2715"].n==3,"corrections keep the ledger in step")
 H.action("stop")
 assert(d.history[1].allKills==4 and d.history[1].kills==3)
 boot({mode="Unlimited",mobs={},state="setup",presets={x={mode="Unlimited",mobs={},items={}}}})
-assert(d.mode=="Free" and d.presets.x.mode=="Free" and d.version==6,"Unlimited saves become Free")
+assert(d.mode=="Free" and d.presets.x.mode=="Free" and d.version==7,"Unlimited saves become Free")
 pass("Free mode: auto-add, names, critters, top mobs, remove and ignore, quick start keeps setup, continue farming, ledger")
 
 ---------------------------------------------------------------- 12. Loot per mob
@@ -1405,7 +1405,7 @@ bags={}
 fresh({mobs={},items={},rule="All",mode="Free"})
 d.settings.idleMinutes=0
 assert(registered and registered.added and registered.name=="HuntMaster","listed in Options → AddOns")
-assert(H.sharedCount()==0 and HuntMasterShared.version==1)
+assert(H.sharedCount()==0 and HuntMasterShared.version==2)
 H.learn("3100","Defias Bandit") H.learn("3101","Defias Wizard")
 -- Hunt 1: bandits drop one Linen Cloth on 4 of 10 corpses, wizards two on 3 of 5.
 H.action("start")
@@ -2055,4 +2055,455 @@ H.action("stop")
 GetMoney,BuyMerchantItem,BuybackItem,InCombatLockdown=nil,nil,nil,nil
 hooksecurefunc=function() end
 pass("3.4: spending by window, quest gold, net and its setting, Spent card, big drops in and after combat, junk, value goal, history")
+end
+
+-- The fake LibForeverData of section 23, used again in section 24.
+local atlas={}
+---------------------------------------------------------------- 23. Atlas: database, drop prior, database tooltips (4.0)
+do
+local hooks={}
+TooltipDataProcessor={AddTooltipPostCall=function(kind,fn) hooks[kind]=fn end}
+items[14256]={"Felcloth",500,0,20}
+-- A small LibForeverData: drops (chance in percent, nil when unknown), mobs, spawns in map percent.
+local fakeItems={
+    [2589]={name="Linen Cloth",sources={{kind="npc",id=3100,chance=20},{kind="npc",id=3102,chance=40},{kind="npc",id=3103},{kind="npc",id=3104,chance=50}}},
+    [14256]={name="Felcloth",sources={{kind="npc",id=7106,chance=5},{kind="npc",id=7107,chance=10},{kind="object",id=5,chance=50}}},
+    [5000]={name="Fine Gem",sources={{kind="npc",id=7106,chance=1}}},
+    [9001]={name="Quest Head",questItem=true,sources={{kind="npc",id=7106,chance=100}}},
+}
+local fakeNpcs={
+    [3100]={name="Defias Bandit",minLevel=9,maxLevel=10,rank=0,spawns={[1429]={20,20}}},
+    [3102]={name="Kobold Tunneler",minLevel=9,maxLevel=10,rank=0,spawns={[1429]={40,40,41,41,42,40,80,80}}},
+    [3104]={name="Dungeon Rat",minLevel=10,maxLevel=10,rank=0,spawns={[999]={50,50}}},
+    [7106]={name="Jadefire Rogue",minLevel=50,maxLevel=51,rank=0,spawns={[1448]={30,30,31,31,32,30,70,70}}},
+    [7107]={name="Jadefire Felsworn",minLevel=50,maxLevel=51,rank=1,spawns={[1448]={60,60}}},
+}
+local ids={}
+for i=1,2600 do ids[#ids+1]=i end
+for _,id in ipairs({5000,9001,14256}) do ids[#ids+1]=id end
+local gets=0
+local function copy(t) local o={} for k,v in pairs(t) do o[k]=type(v)=="table" and copy(v) or v end return o end
+local lib={api=1,version="test-db",
+    Get=function(kind,id)
+        gets=gets+1
+        if kind=="item" then
+            local it=fakeItems[id]
+            return it and {id=id,name=it.name,questItem=it.questItem or false,sources=copy(it.sources)}
+        elseif kind=="npc" then
+            local m=fakeNpcs[id]
+            return m and copy(m)
+        end
+    end,
+    Ids=function() return ids end,
+    Name=function(kind,id) local it=kind=="item" and fakeItems[id] return it and it.name end,
+}
+atlas.lib,atlas.npcs=lib,fakeNpcs
+C_Map={GetMapInfo=function(m) return ({[1429]={name="Elwynn Forest",mapType=3},[1448]={name="Felwood",mapType=3},[999]={name="The Deadmines",mapType=4}})[m] end}
+
+HuntMasterShared=nil
+bags={}
+LibForeverData=nil
+fresh({mobs={},items={},rule="All",mode="Free"})
+d.settings.idleMinutes=0
+assert(#H.dbDrops(2589)==0 and not H.lfd(),"no library, no database")
+LibForeverData=lib
+local drops=H.dbDrops(2589)
+assert(#drops==3 and drops[1].id=="3104" and drops[1].chance==.5 and drops[2].id=="3102" and drops[3].id=="3100",
+    "NPC sources by chance, unknown chances skipped, IDs as strings")
+assert(#H.dbDrops(9001)==0,"quest items are skipped")
+d.settings.useDatabase=false
+assert(#H.dbDrops(14256)==0 and not H.dbMob("7106"),"the setting turns the database off")
+d.settings.useDatabase=true
+local m=H.dbMob("7107")
+assert(m.name=="Jadefire Felsworn" and m.rank==1 and m.map==1448 and not m.dungeon and H.dbMob("3104").dungeon)
+
+-- The index builds in slices across frames, 15 seconds after login when database tooltips are on.
+assert(not H.dbReady() and select(3,H.dbProgress())==false)
+tick(5)
+assert(select(3,H.dbProgress())==false,"not before 15 seconds")
+for _=1,11 do tick(1) end
+local ready,share,started=H.dbProgress()
+assert(started and not ready and share>0 and share<1,"started and part done")
+local steps=0
+while not H.dbReady() do tick(.02) steps=steps+1 assert(steps<20) end
+assert(steps>=2,"spread over frames")
+local loot=H.dbLoot("7106")
+assert(loot[14256]==.05 and loot[5000]==.01 and loot[9001]==nil)
+assert(#H.dbSearch("felc")==1 and H.dbSearch("FELC")[1].id==14256 and #H.dbSearch("fe")==0 and #H.dbSearch("cloth")==2)
+
+-- Drop prior: an ETA from the first kill of a mob you never looted.
+d.items={item(14256,10)}
+H.action("start")
+local s=d.session
+killOf("7106")
+tick(60) tick(1)
+local info=H.dropInfo(d.items[1])
+local b=info.best
+assert(b.id=="7107" and b.src=="db" and info.db and info.eta and info.eta>0,"database rate gives an ETA before any loot")
+assert(info.killsLeft==200,"5% per kill for the mob being killed: 10 / 0.05")
+-- After one looted corpse without Felcloth: (0 + 5% × 9.67) / (1 + 9.67).
+lootSlots={{money=true,src={"Creature-0-1-2-3-7106-99",10}}}
+event("PARTY_KILL",units.player,"Creature-0-1-2-3-7106-99")
+event("LOOT_READY") chat("CHAT_MSG_MONEY","You loot 10 Copper") event("LOOT_CLOSED")
+tick(1)
+local rogue
+for _,x in ipairs(H.dropInfo(d.items[1]).sources) do if x.id=="7106" then rogue=x end end
+assert(math.abs(rogue.per-.05*(10*29/30)/(1+10*29/30))<1e-9,"the database weight fades with your corpses")
+tipLines,tipText=0,""
+H.dropTip(GameTooltip,d.items[1],true)
+assert(tipText:find("Based on=database 10%: no drops seen yet",1,true) and tipText:find("Jadefire Felsworn 10% db",1,true))
+-- Your own corpses take over: 30 saved corpses with Felcloth on half of them.
+HuntMasterShared.mobs["7106"]={n=30,looted=30,xp=0,coins=0,hunts=1,items={[14256]={q=15,d=15}},name="Jadefire Rogue"}
+H.byItem=nil H.dropReset()
+info=H.dropInfo(d.items[1])
+assert(info.best.id=="7106" and info.best.src=="you" and not info.db and math.abs(info.best.per-15/31)<1e-9,"30 own corpses outweigh the database")
+-- The best mob lives in the open world: the dungeon rat drops more Linen but is not chosen.
+local linen=item(2589,5)
+assert(H.dropInfo(linen).best.id=="3102" and H.dropInfo(linen).sources[1].id=="3104")
+H.action("stop")
+
+-- Mob tooltips for mobs no hunt knows.
+local function mobTip(npc)
+    tipLines,tipText=0,""
+    hooks[Enum.TooltipDataType.Unit](GameTooltip,{guid="Creature-0-1-2-3-"..npc.."-1"})
+    return tipText
+end
+local tip=mobTip("7107")
+assert(tip:find("HuntMaster=~50c/kill  •  not killed yet",1,true) and tip:find("Felcloth 10%",1,true) and tip:find("db",1,true),"database drops for an unknown mob")
+tip=mobTip("7106")
+assert(tip:find("HuntMaster=32 kills",1,true) and not tip:find("not killed yet",1,true),"known mobs keep their own lines")
+d.settings.tipDatabase=false
+assert(mobTip("7107")=="","the setting hides database tooltips")
+d.settings.tipDatabase=true
+reload()
+assert(mobTip("7107")=="","nothing until the index is ready")
+d.settings.useDatabase=false
+assert(#H.dropInfo(item(14256,3)).sources==1,"database off: only your own mobs")
+d.settings.useDatabase=true
+TooltipDataProcessor=nil
+pass("4.0: LibForeverData reader, sliced index, search, drop prior and its fade, open-world best mob, database tooltips")
+end
+
+---------------------------------------------------------------- 24. Atlas: spots, planner, waypoints, map pins, spot alert, Plan tab (4.0)
+do
+local lib,fakeNpcs=atlas.lib,atlas.npcs
+LibForeverData=lib
+local where={map=1448,x=30,y=30}
+local inside,secret=false,false
+local waypoint,tracked,opened
+local level=50
+function UnitLevel() return level end
+function IsInInstance() return inside end
+C_Map.GetBestMapForUnit=function() return secret and "SECRET" or where.map end
+C_Map.GetPlayerMapPosition=function() if where.x then return {x=where.x/100,y=where.y/100} end end
+C_Map.CanSetUserWaypointOnMap=function(m) return m~=999 end
+C_Map.SetUserWaypoint=function(p) waypoint=p end
+C_Map.GetWorldPosFromMapPos=function(map,v) return 1,{x=v.x*1000+(map==1429 and 5000 or 0),y=v.y*1000} end
+UiMapPoint={CreateFromCoordinates=function(m,x,y) return {m=m,x=x,y=y} end}
+C_SuperTrack={SetSuperTrackedUserWaypoint=function(v) tracked=v end}
+function CreateVector2D(x,y) return {x=x,y=y} end
+function OpenWorldMap(m) opened=m end
+-- World map double: the provider draws pins through AcquirePin.
+local pins,mapID,mapShown={},1448,true
+function CreateFromMixins(...)
+    local t={}
+    for _,mx in ipairs({...}) do for k,v in pairs(mx) do t[k]=v end end
+    return t
+end
+MapCanvasDataProviderMixin={GetMap=function(self) return self.owningMap end}
+WorldMapFrame={
+    AddDataProvider=function(self,p) p.owningMap=self self.provider=p end,
+    IsShown=function() return mapShown end,
+    GetMapID=function() return mapID end,
+    GetCanvasScale=function() return 1 end,
+    AcquirePin=function(_,tpl,data,x,y) pins[#pins+1]={tpl=tpl,data=data,x=x,y=y} end,
+    RemoveAllPinsByTemplate=function() pins={} end,
+}
+local n=0
+local function corpse(npc,drops)
+    n=n+1
+    local g="Creature-0-1-2-3-"..npc.."-"..(20000+n)
+    event("PARTY_KILL",units.player,g)
+    lootSlots={{money=true,src={g,500}}}
+    for id,qty in pairs(drops or {}) do lootSlots[#lootSlots+1]={link=link(id),src={g,qty}} end
+    event("LOOT_READY")
+    for id,qty in pairs(drops or {}) do loot(id,qty) end
+    chat("CHAT_MSG_MONEY","You loot 5 Silver")
+    event("LOOT_CLOSED")
+end
+HuntMasterShared=nil
+bags={}
+fresh({mobs={},items={},rule="All",mode="Free"})
+d.settings.idleMinutes=0
+H.learn("7106","Jadefire Rogue")
+assert(WorldMapFrame.provider,"the pin provider is added to the world map")
+local pace,assumed=H.usualPace()
+assert(pace==120 and assumed,"120 kills/h until a 10-minute hunt is saved")
+
+-- Positions: one per kill, none in an instance or when the game keeps them secret.
+H.action("start")
+local s=d.session
+for i=1,5 do where.x,where.y=30+i%2,30 H.hereReset() corpse("7106",i<=2 and {[14256]=1} or nil) tick(1) end
+where.x,where.y=70,70 H.hereReset() corpse("7106") corpse("7106")
+inside=true H.hereReset() corpse("7106")
+inside=false secret=true issecretvalue=function(v) return v=="SECRET" end H.hereReset() corpse("7106")
+secret=false issecretvalue=nil
+local total=0
+for _,c in pairs(s.cells) do total=total+c[1] end
+assert(total==7,"5 + 2 positions; the instance and the secret map are skipped")
+local spot=H.spotOf(s)
+assert(spot.map==1448 and spot.n==5 and spot.x>=30 and spot.x<=31 and spot.y==30 and spot.mob=="7106","the densest patch")
+tick(400)
+H.action("stop")
+local r=d.history[1]
+assert(r.spot and r.spot.n==5 and r.cells==nil,"history keeps the spot, not the positions")
+local spots=HuntMasterShared.spots
+assert(#spots==1 and spots[1].hunts==1 and spots[1].config and spots[1].kills==9 and spots[1].mobs["7106"]==9 and spots[1].char=="Brute-Realm")
+-- A hunt nearby joins the spot; one across the zone is a new spot.
+H.action("start")
+where.x,where.y=32,31 H.hereReset()
+for _=1,6 do corpse("7106",{[14256]=1}) end
+tick(700)
+H.action("stop")
+assert(#spots==1 and spots[1].hunts==2,"within 4% on the same map: one spot")
+H.action("start")
+where.x,where.y=80,80 H.hereReset()
+for _=1,20 do corpse("7106") end
+tick(700)
+H.action("stop")
+assert(#spots==2)
+local list=H.spots(1448)
+assert(#list==2 and H.spotRates(list[1])>=H.spotRates(list[2]) and H.spotName(list[1])=="Jadefire Rogue")
+assert(#H.spots(1429)==0)
+H.rebuildShared()
+assert(#HuntMasterShared.spots==2 and HuntMasterShared.spots[1].hunts+HuntMasterShared.spots[2].hunts==3,"spots rebuild from history")
+H.clearShared()
+assert(#HuntMasterShared.spots==0)
+H.rebuildShared()
+spots=HuntMasterShared.spots
+-- Usual pace: the median of hunts of 10 minutes or more (the first lasted under 10).
+pace,assumed=H.usualPace()
+assert(not assumed and math.abs(pace-(6*3600/700+20*3600/700)/2)<1e-6)
+
+-- Planner: database index, then Find item, value per kill and Best farms.
+LibForeverData=nil
+assert(#H.findItem(14256,10)==1,"without the database only your own mobs")
+LibForeverData=lib
+H.dbStart() local guard=0 while not H.dbReady() do tick(.02) guard=guard+1 assert(guard<50,"index never ready") end
+local rows=H.findItem(14256,10)
+assert(#rows==2)
+for _,x in ipairs(rows) do assert(x.level=="50-51" and x.zone=="Felwood" and x.kills==math.ceil(10/x.per-1e-9) and x.dist) end
+local own,dbRow
+for _,x in ipairs(rows) do if x.id=="7106" then own=x else dbRow=x end end
+assert(own.src=="you" and dbRow.src=="db" and dbRow.elite and dbRow.time==dbRow.kills*3600/pace)
+assert(rows[1].time<=rows[2].time,"fastest to the goal first")
+rows=H.findItem(2589,5)
+assert(rows[#rows].id=="3104" and rows[#rows].dungeon,"dungeon mobs last")
+local v,src=H.mobPerKill("7107")
+assert(src=="db" and v==50,"10% × 1 × 5s")
+v,src=H.mobPerKill("7106")
+assert(src=="you" and v>0)
+local farms=H.bestFarms({band="near"})
+local names={}
+for _,x in ipairs(farms) do names[x.id]=true end
+assert(names["7106"] and names["7107"] and not names["3102"],"near level 50: Jadefire only")
+assert(farms[1].valueHour>=farms[2].valueHour and farms[1].top[1])
+H.farmsReset()
+farms=H.bestFarms({band="near",solo=true})
+for _,x in ipairs(farms) do assert(x.id~="7107","solo skips elites") end
+H.farmsReset()
+farms=H.bestFarms({band="all"})
+names={}
+for _,x in ipairs(farms) do names[x.id]=true end
+assert(names["3102"] and not names["3104"],"all levels, still no dungeon mobs")
+H.farmsReset()
+farms=H.bestFarms({band="near",sort="xp"})
+assert(farms[1].id=="7106","only mobs you killed have XP per hour")
+
+-- Camps and waypoints.
+where.x,where.y=35,35 H.hereReset()
+local c=H.camp("7106")
+assert(c.map==1448 and c.n==3 and c.total==4 and math.abs(c.x-31)<.01,"the dense group of three, not the lone spawn")
+assert(H.goTo("7106") and waypoint.m==1448 and math.abs(waypoint.x-.31)<1e-6 and tracked==true and said("Waypoint: Jadefire Rogue, Felwood"))
+waypoint=nil
+assert(not H.goTo("3104") and waypoint==nil and said("cannot be set"),"no waypoint inside a dungeon map")
+LibForeverData=nil
+c=H.camp("7106")
+assert(c and c.spot,"without the database: your best spot for it")
+LibForeverData=lib
+
+-- Map pins: spots, the preview and the running hunt's targets, on their own map only.
+local P=H.mapPins(1448)
+local kinds={}
+for _,p in ipairs(P) do kinds[p.kind]=(kinds[p.kind] or 0)+1 end
+assert(kinds.spot==2 and not kinds.preview and not kinds.target)
+assert(#H.mapPins(1429)==0)
+H.setPreview("7106","Jadefire Rogue")
+kinds={}
+for _,p in ipairs(H.mapPins(1448)) do kinds[p.kind]=(kinds[p.kind] or 0)+1 end
+assert(kinds.preview==4 and kinds.spot==2)
+d.mobs={{id="7107",name="Jadefire Felsworn",goal=10,n=0}}
+d.mode="Individual"
+H.action("start")
+kinds={}
+for _,p in ipairs(H.mapPins(1448)) do kinds[p.kind]=(kinds[p.kind] or 0)+1 end
+assert(kinds.target==1,"the target's spawn while hunting")
+d.settings.mapTargets,d.settings.mapSpots,d.settings.mapPreview=false,false,false
+assert(#H.mapPins(1448)==0,"each pin kind has a setting")
+d.settings.mapTargets,d.settings.mapSpots,d.settings.mapPreview=true,true,true
+local many={}
+for i=1,800 do many[i]=i%100 end
+fakeNpcs[7199]={name="Swarm",minLevel=50,maxLevel=50,rank=0,spawns={[1448]=many}}
+H.setPreview("7199","Swarm")
+assert(#H.mapPins(1448)==300,"at most 300 pins")
+H.setPreview("7106","Jadefire Rogue")
+-- The provider draws them while the map is open, and redraws when they change.
+tick(1)
+local drawn=#pins
+assert(drawn>0 and pins[1].tpl=="HuntMasterPinTemplate" and pins[1].x==.3)
+H.setPreview(nil)
+assert(#pins<drawn,"the preview is cleared")
+-- Pins: hover text, scale and clicks.
+local pin=make()
+for k,fn in pairs(HuntMasterPinMixin) do pin[k]=fn end
+pin.Icon=make()
+pin.GetMap=function() return WorldMapFrame end
+local spotData
+for _,p in ipairs(H.mapPins(1448)) do if p.kind=="spot" then spotData=p break end end
+pin:OnAcquired(spotData,spotData.x/100,spotData.y/100)
+assert(pin.factor>=.8)
+tipLines,tipText=0,""
+H.pinTip(GameTooltip,spotData)
+assert(tipText:find("Jadefire Rogue",1,true) and tipText:find("Value=",1,true) and tipText:find("Hunts=",1,true) and tipText:find("Right-click: waypoint",1,true))
+pin:OnClick("LeftButton")
+assert(said("Stop the running hunt first"),"no preset while hunting")
+H.action("stop")
+pin:OnClick("LeftButton")
+assert(said("into New Hunt") and #d.mobs==1 and d.mobs[1].id=="7106","the spot's best hunt loads into New Hunt")
+waypoint=nil
+pin:OnClick("RightButton")
+assert(waypoint and waypoint.m==1448)
+pin:OnAcquired({kind="target",map=1448,x=60,y=60,id="7107",name="Jadefire Felsworn",size=.6},.6,.6)
+waypoint=nil
+pin:OnClick("LeftButton")
+assert(waypoint and waypoint.x==.6)
+H.showOnMap("7107","Jadefire Felsworn")
+assert(opened==1448 and H.preview.id=="7107")
+
+-- Spot alert: off by default; once when kills slow down, waiting for the end of combat.
+assert(d.settings.alertSpot==false)
+d.mobs,d.items,d.mode={},{},"Free"
+local function count(text) local k=0 for _,p in ipairs(printed) do if p:find(text,1,true) then k=k+1 end end return k end
+local function slowHunt()
+    H.action("start")
+    for _=1,60 do killOf("7106") tick(5) end
+    for _=1,16 do tick(60) end
+end
+slowHunt()
+assert(count("Kills slowed")==0,"off by default")
+H.action("stop")
+d.settings.alertSpot=true
+H.spotCheckReset()
+local combat=true
+function InCombatLockdown() return combat end
+slowHunt()
+assert(count("Kills slowed")==0,"waits for the fight to end")
+combat=false
+event("PLAYER_REGEN_ENABLED")
+assert(count("Kills slowed")==1 and said("Your spot Jadefire Rogue here made"),"names a better spot here")
+for _=1,5 do tick(60) end
+assert(count("Kills slowed")==1,"once per crossing")
+H.action("stop")
+InCombatLockdown=nil
+d.settings.alertSpot=false
+
+-- The Plan tab: Find item, picking, Hunt, Go and Map; Best farms; My spots.
+local J=HuntMasterJournal
+local pl=J.pages.Plan
+SlashCmdList.HUNTMASTER("plan")
+assert(pl.shown and J.tabs.Plan.selected and pl.status.text:find("database test-db",1,true))
+H.planSearch("cloth")
+assert(pl.pick.shown and #pl.pick.data==2,"two items match: pick one")
+click(pl.pick.rows[1])
+assert(not pl.pick.shown and pl.find.shown and pl.find.data[1])
+H.planSearch("felc")
+assert(pl.sub.text:find("Felcloth",1,true) and #pl.find.data==2)
+assert(not pl.hunt:IsEnabled() or pl.selected()==nil,"nothing selected yet")
+click(pl.find.rows[1])
+local chosen=pl.selected()
+assert(chosen and pl.find.rows[1].sel.shown)
+assert(tipOf(pl.find.rows[1]):find("Drop rate=",1,true))
+waypoint=nil
+click(pl.go) assert(waypoint and waypoint.m==1448)
+opened=nil
+click(pl.map) assert(opened==1448 and H.preview.id==chosen.id)
+d.mobs,d.items={},{}
+click(pl.hunt)
+assert(#d.items==1 and d.items[1].id==14256 and d.items[1].goal==20 and H.find(chosen.id) and H.find(chosen.id).goal==chosen.kills,"Hunt fills New Hunt")
+assert(HuntMasterSetup.shown)
+SlashCmdList.HUNTMASTER("plan item:2589")
+assert(pl.sub.text:find("Linen Cloth",1,true) and pl.sub.text:find("×5",1,true)==nil)
+click(pl.views.buttons[2])
+assert(pl.farms.shown and #pl.farms.data>0 and pl.bandSeg.shown and not pl.input.shown)
+click(pl.soloCheck)
+for _,x in ipairs(pl.farms.data) do assert(not x.elite) end
+click(pl.soloCheck)
+SlashCmdList.HUNTMASTER("spots")
+assert(pl.spots.shown and #pl.spots.data==3 and pl.hunt.text=="Load","the slow hunts at 35, 35 made a third spot")
+click(pl.spots.rows[1])
+d.mobs={}
+click(pl.hunt)
+assert(#d.mobs==1 and d.mobs[1].id=="7106","Load uses the spot's best hunt")
+assert(tipOf(pl.spots.rows[1]):find("Value=",1,true))
+LibForeverData=nil
+H.book("Plan")
+assert(pl.status.text:find("install LibForeverData",1,true))
+LibForeverData=lib
+
+-- New Hunt: one suggestion for the last item goal no target drops.
+local S=HuntMasterSetup
+d.mobs,d.items={},{item(14256,10)}
+H.refresh()
+assert(S.suggest.text:find("Felcloth: ",1,true) and S.sugAdd.shown and S.sug.id=="7106")
+click(S.sugAdd)
+assert(H.find("7106") and not S.sugAdd.shown,"added: no more suggestion")
+d.mobs={}
+H.refresh()
+click(S.sugPlan)
+assert(pl.shown and pl.sub.text:find("Felcloth",1,true))
+d.items={}
+H.refresh()
+assert(S.suggest.text:find("Journal → Plan",1,true))
+
+-- Settings: the Planner page.
+H.book("Settings")
+local St=J.pages.Settings
+click(St.catButtons.Planner)
+assert(St.sections.Planner.frame.shown and St.dbNote.text:find("test-db is in use",1,true))
+d.settings.useDatabase=false
+click(St.sections.Planner.defaults)
+assert(d.settings.useDatabase==true)
+LibForeverData=nil
+click(St.catButtons.Planner)
+assert(St.dbNote.text:find("not installed",1,true))
+LibForeverData=lib
+-- /hm help lists the new commands; the Plan key binding.
+SlashCmdList.HUNTMASTER("help")
+assert(said("plan [item], spots"))
+H.closeBook()
+HuntMaster_Binding("plan")
+assert(pl.shown)
+
+-- A 3.4 save and a version 1 account database upgrade.
+H.action("free")
+local old=H.copy(HuntMasterDB)
+old.session.cells,old.version=nil,6
+HuntMasterShared={version=1,mobs={},seeded={["Brute-Realm"]=true},nodes={},nodeNames={}}
+boot(old)
+assert(d.version==7 and d.session.cells and next(d.session.cells)==nil and HuntMasterShared.version==2 and HuntMasterShared.spots)
+H.action("stop")
+LibForeverData,C_Map,UiMapPoint,C_SuperTrack,CreateVector2D,OpenWorldMap=nil,nil,nil,nil,nil,nil
+CreateFromMixins,MapCanvasDataProviderMixin,WorldMapFrame,UnitLevel,IsInInstance=nil,nil,nil,nil,nil
+lootSlots={}
+pass("4.0: positions, spots and merging, usual pace, Find item, Best farms, camps and waypoints, map pins, spot alert, Plan tab, New Hunt suggestion, Planner settings, upgrade")
 end

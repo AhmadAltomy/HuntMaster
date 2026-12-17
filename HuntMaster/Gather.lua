@@ -50,6 +50,7 @@ function H.gathered(node)
         s.nodes[node.key]=x
     end
     x.n=x.n+1
+    H.notePosition(s)
     for _,g in ipairs(d.items) do
         if g.nodes and (g.nodes=="any" or g.nodes==node.kind) then
             local old=g.n

@@ -2,13 +2,19 @@ local _,H=...
 -- Drop-rate ETA: kills and time left for each item goal. Rates are per looted corpse:
 -- this hunt counts in full, saved hunts act as a prior worth up to PRIOR corpses, so a
 -- few lucky drops early on do not swing the estimate.
+-- LibForeverData's chance, when installed, is a weaker third layer worth up to DB_WEIGHT
+-- corpses that fades out as your own corpses reach PRIOR: it gives an estimate from the
+-- first kill, and your own data takes over.
 local PRIOR=30
+local DB_WEIGHT=10
+local DB_LISTED=8 -- database-only mobs listed per item
 local REFRESH=1
 
-local function blend(hunt,corpses,priorQty,priorCorpses)
+local function blend(hunt,corpses,priorQty,priorCorpses,dbChance)
     local w=math.min(PRIOR,priorCorpses)
-    if corpses+w<=0 then return end
-    return (hunt+(priorCorpses>0 and priorQty/priorCorpses or 0)*w)/(corpses+w)
+    local b=dbChance and DB_WEIGHT*math.max(0,1-(corpses+w)/PRIOR) or 0
+    if corpses+w+b<=0 then return end
+    return (hunt+(priorCorpses>0 and priorQty/priorCorpses or 0)*w+(dbChance or 0)*b)/(corpses+w+b)
 end
 local function huntQty(k,iid)
     local n=0
@@ -37,9 +43,14 @@ local function compute(g)
     if H.isTypeGoal(g) then return typed(g,s,secs) end
     local shared=H.shared and H.shared.mobs or {}
     local iid=g.id
-    local mobs={}
+    local mobs,db={},{}
     for id in pairs(H.dropIndex()[iid] or {}) do mobs[id]=true end
     if s then for id in pairs(s.ledger) do mobs[id]=true end end
+    -- Database mobs: all of them for the Planner, else the likeliest few plus any you know.
+    for i,x in ipairs(H.dbDrops(iid)) do
+        db[x.id]=x.chance
+        if g.all or i<=DB_LISTED then mobs[x.id]=true end
+    end
     local info={sources={},nodes={},found=0,corpses=0,other=0,left=math.max(0,(g.goal or 0)-(g.n or 0))}
     local itemsFromKills,kills,attributed=0,0,0
     for id in pairs(mobs) do
@@ -50,16 +61,19 @@ local function compute(g)
         if k then hq,hc,hd=huntQty(k,iid),k.looted or 0,(k.drops or {})[iid] or 0 end
         attributed=attributed+hq
         local pq,pd,pc=x and x.q or 0,x and x.d or 0,m and m.looted or 0
-        local per=blend(hq,hc,pq,pc)
+        local dc=db[id]
+        local per=blend(hq,hc,pq,pc,dc)
         if per and k and (k.n or 0)>0 then
             itemsFromKills=itemsFromKills+per*k.n
             kills=kills+k.n
         end
         if per and per>0 then
-            info.sources[#info.sources+1]={id=id,name=(k and k.name) or (m and m.name) or H.nameOf(id),
-                per=per,chance=blend(hd,hc,pd,pc) or 0,kills=k and k.n or 0,corpses=hc+pc}
+            local own=hc+pc
+            local name=(k and k.name and not k.name:find("^NPC #") and k.name) or (m and m.name) or H.dbName(id) or H.nameOf(id)
+            info.sources[#info.sources+1]={id=id,name=name,per=per,chance=blend(hd,hc,pd,pc,dc) or 0,kills=k and k.n or 0,
+                corpses=own,db=dc,src=(not dc and "you") or (own>=PRIOR and "you") or (own>0 and "mixed") or "db"}
             info.found=info.found+hd+pd
-            info.corpses=info.corpses+hc+pc
+            info.corpses=info.corpses+own
             if k and (k.n or 0)>0 then info.killing=true end
         end
     end
@@ -67,7 +81,13 @@ local function compute(g)
         if a.per~=b.per then return a.per>b.per end
         return a.id<b.id
     end)
-    info.best=info.sources[1]
+    -- The best mob to farm lives in the open world: dungeon mobs only when nothing else drops it.
+    for _,x in ipairs(info.sources) do
+        local m=x.src=="db" and H.dbMob(x.id)
+        if not (m and m.dungeon) then info.best=x break end
+    end
+    info.best=info.best or info.sources[1]
+    info.db=info.found==0 and info.best~=nil and info.best.src=="db"
     -- Herbs, veins, pools and skinned corpses: items per node, the same way.
     local sharedNodes=H.shared and H.shared.nodes or {}
     local keys={}
@@ -193,7 +213,7 @@ function H.dropTip(tip,g,goal)
         local list={}
         for i=1,math.min(3,#info.sources) do
             local x=info.sources[i]
-            list[#list+1]=x.name.." "..H.pct(x.chance)
+            list[#list+1]=x.name.." "..H.pct(x.chance)..(x.src=="db" and " db" or "")
         end
         row(tip,"Drops from",table.concat(list,"  •  "),.8,.8,.8)
         local b=info.best
@@ -201,8 +221,12 @@ function H.dropTip(tip,g,goal)
         if goal and live and not info.killing then
             tip:AddLine("None of these mobs has been killed this hunt.",.95,.6,.3,true)
         end
-        row(tip,"Based on",H.group(info.found).." drop"..(info.found==1 and "" or "s").." in "..H.group(info.corpses).." corpses"
-            ..(info.confidence~="good" and ("  ("..info.confidence..")") or ""),.56,.6,.66)
+        if info.db then
+            row(tip,"Based on","database "..H.pct(b.db)..": no drops seen yet",.56,.6,.66)
+        else
+            row(tip,"Based on",H.group(info.found).." drop"..(info.found==1 and "" or "s").." in "..H.group(info.corpses).." corpses"
+                ..(info.confidence~="good" and ("  ("..info.confidence..")") or ""),.56,.6,.66)
+        end
     end
     if #info.nodes>0 then
         local list={}

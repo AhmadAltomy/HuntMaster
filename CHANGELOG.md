@@ -4,6 +4,25 @@ All notable changes to HuntMaster. The format follows [Keep a Changelog](https:/
 
 ## [Unreleased]
 
+## [4.0.0] - 2026-12-17
+
+### Added
+- Journal → **Plan**: find every mob that drops an item, with level, zone, distance and the time your amount takes at your usual pace; **Best farms** near your level by value per hour; **My spots**.
+- **Hunt**, **Go** and **Map** buttons in the planner: add the hunt to New Hunt, set a waypoint to the closest spawns, or show them on the world map.
+- Spots: each saved hunt remembers where it happened; hunts at the same place share a spot with its best hunt as a preset, for all characters.
+- World map pins for your spots, your targets' spawns while hunting, and the planner's pick (Settings → Planner).
+- Optional LibForeverData (installed with Polestar): drop chances and spawns for mobs you have never killed. Nothing is copied or saved.
+- Drop-rate ETA from the first kill when the database knows the drop; your own loot takes over after 30 corpses.
+- Mob tooltips for mobs you have not killed yet, from the database (Settings → Tooltips).
+- New Hunt suggests the best mob for an item goal no target drops, with + mob, Go and Plan….
+- "Spot dried up" alert when your kills slow down a lot (Settings → Alerts, off by default).
+- `/hm plan [item]`, `/hm spots` and a Plan key binding.
+
+### Changed
+- The best mob for an item goal is one in the open world; dungeon mobs only when nothing else drops it.
+- New Hunt is a little taller to fit the suggestion line.
+- Restart the client after updating.
+
 ## [3.4.0] - 2026-12-11
 
 ### Added

@@ -2,7 +2,7 @@
 
 # HuntMaster
 
-**Farming goals, drop-rate ETAs and live hunting statistics for World of Warcraft: Forever.**
+**Farming goals, drop-rate ETAs, a farm planner and live hunting statistics for World of Warcraft: Forever.**
 
 [![CI](https://github.com/AhmadAltomy/HuntMaster/actions/workflows/ci.yml/badge.svg)](https://github.com/AhmadAltomy/HuntMaster/actions/workflows/ci.yml)
 [![Latest release](https://img.shields.io/github/v/release/AhmadAltomy/HuntMaster?label=release)](https://github.com/AhmadAltomy/HuntMaster/releases/latest)
@@ -13,16 +13,18 @@
 
 </div>
 
-HuntMaster turns farming into a goal with a finish line. Tell it what you are after, such as 200 Dustbelcher Brutes, 20 Copper Ore, or simply "everything I kill for the next hour", and it counts kills, loot, coins, XP and gathering as you play. It tells you how fast you are going, what it is worth, and **how long until you are done**.
+HuntMaster turns farming into a goal with a finish line. Tell it what you are after, such as 200 Dustbelcher Brutes, 20 Copper Ore, or simply "everything I kill for the next hour", and it counts kills, loot, coins, XP and gathering as you play. It tells you how fast you are going, what it is worth, and **how long until you are done**. Before you start, it tells you **where to farm**: which mob drops what you need, how long it will take at your own pace, and the way there.
 
 ## Features
 
+- **Farm planner.** Journal → Plan: find every mob that drops an item, ranked by the time your amount takes at your usual pace; the best farms near your level by value per hour; and your own best spots. One click adds the hunt, sets a waypoint or shows the spawns on the world map.
+- **Spots and map pins.** Every saved hunt remembers where it happened. Your spots, your targets' spawns and the planner's pick show on the world map.
 - **Free hunts.** Type `/hm go` and every mob you kill is counted, with no setup.
 - **Goals.** Kill goals per mob or combined, item goals (newly looted or in your bags), a timer, and finish rules (All, Any, Kills, Loot, Time).
-- **Drop-rate ETA.** For an item goal, HuntMaster learns how often each mob drops it and estimates the **kills and time left**, with a confidence mark.
+- **Drop-rate ETA.** For an item goal, HuntMaster learns how often each mob drops it and estimates the **kills and time left**, with a confidence mark. With LibForeverData installed, the estimate starts at your first kill.
 - **Live statistics.** Kills/h with the ETA, XP/h with time to level (rested-aware), and the value of your loot per hour after the 5% Auction House cut.
 - **Loot per mob.** Even with area loot, HuntMaster knows which corpse each item and coin came from: value per kill, drop rates and the best mob to farm.
-- **Mob tooltips.** Hover a mob you have farmed before, on any character, to see kills, value per kill and top drops.
+- **Mob tooltips.** Hover a mob you have farmed before, on any character, to see kills, value per kill and top drops; with LibForeverData, also mobs you have never killed.
 - **Gathering.** Herb, mining, skinning and fishing nodes per hour, value per node, node tooltips and gathering goals.
 - **Profit.** Repairs, vendor purchases and flights during a hunt, quest gold, and your **net** per hour. Set a value goal such as "earn 50g".
 - **Quiet alerts.** A "bags full in 12 min" forecast and low-durability warnings. Each alert fires once and waits until combat ends. A big-drop alert tells you when something valuable drops.
@@ -71,6 +73,7 @@ To find the folder, open Battle.net → WoW Forever → the gear icon → **Show
 | Count everything you kill | `/hm go` (or **Free Hunt** in the New Hunt window) |
 | Farm a specific mob | Target it, `/hm`, **Add Target**, set the goal, **Start Hunt** |
 | Farm an item | `/hm`, drag the item from your bags onto the item box, set the amount, **Start Hunt** |
+| Find where an item drops | `/hm plan Felcloth`, pick a mob, then **Hunt**, **Go** (waypoint) or **Map** |
 | See everything about the hunt | Click **+** on the tracker for Details, or the book icon for the Journal |
 | Stop and save | `/hm stop`. The hunt goes to Journal → History. |
 
@@ -82,6 +85,7 @@ To find the folder, open Battle.net → WoW Forever → the gear icon → **Show
 | --- | --- |
 | *(none)* / `hide` | Show or hide the tracker |
 | `go` | Start a Free hunt |
+| `plan [item]`, `spots` | Open the planner, on an item (name, link or ID), or on your spots |
 | `start`, `pause`, `resume`, `stop`, `reset` | Control the hunt |
 | `edit` | Edit the running hunt |
 | `journal`, `history`, `records`, `presets`, `settings` | Open a Journal page |
@@ -98,6 +102,7 @@ You can also set key bindings in Options → Keybindings → AddOns → HuntMast
 - **Client:** World of Warcraft: Forever 1.60.1 (Interface 16001). Forever uses the Mainline (retail) API, so Classic Era clients are not supported.
 - **Language:** kills, loot and XP are read from chat lines through the client's own strings, and are tested on English (enUS) clients.
 - **Prices:** from your own Auction House scans, or from NaowhForever or Auctionator when installed. No other addon is required.
+- **Drop and spawn data (optional):** [LibForeverData](https://github.com/fitzforge/polestar/tree/main/forever-db), installed with Polestar, adds mobs you have never killed to the planner, tooltips and ETAs. HuntMaster reads it in memory and does not copy it. Without it, everything works from your own hunts.
 - **Saved data:** hunts, presets and settings from every earlier version (1.1.0 onward) load and upgrade automatically.
 
 ## Contributing

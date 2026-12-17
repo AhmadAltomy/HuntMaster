@@ -51,7 +51,7 @@ HuntMaster uses [Semantic Versioning](https://semver.org/). The version lives in
 | --- | --- | --- |
 | **patch** `3.3.1 → 3.3.2` | Fixes and small changes to existing features; no new settings or saved data | a wrong count, a layout fix, tabs in an existing view, wording, TOC metadata |
 | **minor** `3.3.x → 3.4.0` | New features, new settings, new files, or new saved fields with a migration | gathering, alerts, a new Journal page |
-| **major** `3.x → 4.0.0` | Breaking changes: saved data that older versions cannot read, removed features, a new minimum client | rewriting the saved format, dropping a mode |
+| **major** `3.x → 4.0.0` | Breaking changes: saved data that older versions cannot read, removed features, a new minimum client; or a release that changes what HuntMaster is | rewriting the saved format, dropping a mode, the 4.0 farm planner |
 
 Changes outside `HuntMaster/` (tests, docs, scripts, CI) do not change the version.
 

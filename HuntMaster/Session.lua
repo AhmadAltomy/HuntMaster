@@ -12,7 +12,7 @@ function H.newSession()
     local zone=GetRealZoneText and GetRealZoneText()
     if zone=="" or (issecretvalue and issecretvalue(zone)) then zone=nil end
     d.session={id=d.serial,loot={},xp=0,coins=0,start=H.now(),offset=0,zone=zone,
-        ledger={},killXP=0,rested=0,skip={},nodes={},spent={},quest=0}
+        ledger={},killXP=0,rested=0,skip={},nodes={},spent={},quest=0,cells={}}
     if H.resetRates then H.resetRates() end
     d.deadline=d.minutes>0 and d.minutes*60 or nil
     H.finalXP=nil
@@ -53,7 +53,9 @@ function H.migrate(d)
     -- 3.4.0: spending, quest gold and the value goal. Older hunts read these as 0.
     if s and not s.spent then s.spent,s.quest={},s.quest or 0 end
     d.valueGoal=d.valueGoal or 0
-    d.version=6
+    -- 4.0.0: where the kills happen, for spots. Hunts saved before have no spot.
+    if s and not s.cells then s.cells={} end
+    d.version=7
 end
 H.DEFAULTS={opacity=94,scale=100,density="Comfortable",showRate=true,showXP=true,showGold=true,
     showItems=true,flash=true,announce=true,sound=true,lock=false,minimap=true,
@@ -68,7 +70,9 @@ H.DEFAULTS={opacity=94,scale=100,density="Comfortable",showRate=true,showXP=true
     -- 3.3.0
     gather=true,gatherLine="Auto",gatherSkin=true,gatherFish=true,nodeTips=true,
     -- 3.4.0
-    trackSpending=true,netValue=false,questGold=true,alertDrop=true,dropWarn=10,lootJunk=false}
+    trackSpending=true,netValue=false,questGold=true,alertDrop=true,dropWarn=10,lootJunk=false,
+    -- 4.0.0
+    useDatabase=true,tipDatabase=true,mapSpots=true,mapTargets=true,mapPreview=true,alertSpot=false}
 local keys={"mobs","items","mode","goal","rule","minutes","valueGoal"}
 function H.config()
     local out={}
@@ -177,12 +181,16 @@ function H.archive(skipEmpty)
     r.mode=H.mode()
     r.allKills=H.allKills(s)
     r.skip=nil
+    -- Only the hunt's spot is kept, not every position.
+    r.spot=H.spotOf and H.spotOf(s) or nil
+    r.cells=nil
     r.value=H.value(r,true)
     table.insert(d.history,1,r)
     while #d.history>(d.settings.historySize or 200) do table.remove(d.history) end
     d.saved=s.id
     H.rank(r)
     if H.absorb then H.absorb(r) H.dropReset() end
+    if H.farmsReset then H.farmsReset() end
 end
 -- Records come only from the value at finish. Partial (migrated) hunts never count.
 function H.rank(r)

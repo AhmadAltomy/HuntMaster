@@ -1071,6 +1071,7 @@ function H.applySettings()
     if icon then icon:SetShown(S.minimap and true or false) end
     H.cachedSession=nil
     if H.worthReset then H.worthReset() H.dropReset() end
+    if H.farmsReset then H.farmsReset() H.mapRefresh() end
     refresh()
 end
 function H.resetLayout()
@@ -1154,12 +1155,14 @@ BINDING_NAME_HUNTMASTER_TOGGLE="Show or hide the tracker"
 BINDING_NAME_HUNTMASTER_PAUSE="Pause or resume the hunt"
 BINDING_NAME_HUNTMASTER_JOURNAL="Open the journal"
 BINDING_NAME_HUNTMASTER_EDIT="Edit the current hunt"
+BINDING_NAME_HUNTMASTER_PLAN="Open the Planner"
 function HuntMaster_Binding(action)
     if not d then return end
     if action=="toggle" then toggle()
     elseif action=="pause" then pause()
     elseif action=="journal" then journal()
-    elseif action=="edit" then edit() end
+    elseif action=="edit" then edit()
+    elseif action=="plan" then H.book("Plan") end
 end
 
 function H.ui()
@@ -1169,6 +1172,7 @@ function H.ui()
     buildTracker()
     buildMinimap()
     H.buildBook()
+    H.mapInit()
     H.target()
     H.applySettings()
     if d.state=="paused" then d.hidden=nil refresh() say("Saved hunt paused. Use /hm resume.") end
@@ -1181,6 +1185,12 @@ SlashCmdList.HUNTMASTER=function(msg)
     elseif cmd=="journal" then journal()
     elseif cmd=="history" or cmd=="records" or cmd=="presets" or cmd=="settings" then H.book((cmd:gsub("^%l",string.upper)))
     elseif cmd=="config" or cmd=="options" then H.book("Settings")
+    elseif cmd=="plan" or cmd=="find" then
+        -- An item link, an item ID or part of a name.
+        local id=tonumber(arg:match("item:(%d+)") or arg:match("^(%d+)$"))
+        H.book("Plan",id)
+        if not id and arg~="" then H.planSearch(arg) end
+    elseif cmd=="spots" then H.planView("My spots") H.book("Plan")
     elseif cmd=="edit" then edit()
     elseif cmd=="go" or cmd=="free" then
         if d.state=="setup" then run("free") else say("A hunt is already running.") end
@@ -1201,5 +1211,5 @@ SlashCmdList.HUNTMASTER=function(msg)
         say(track.time:GetText().."   "..track.rate:GetText().."   "..track.xp:GetText().."   "..track.earn:GetText())
     elseif cmd=="start" or cmd=="pause" or cmd=="resume" then run(cmd)
     elseif cmd=="debug" then H.debug=not H.debug say(H.debug and "Kill diagnostics on" or "Kill diagnostics off")
-    else say("/hm  go (free hunt), edit, journal, history, records, presets, settings (or config), compact, gold, xp, scale [50-200], reset layout, add [goal], start, pause, resume, stop, reset, lock, hide, stats, debug") end
+    else say("/hm  go (free hunt), plan [item], spots, edit, journal, history, records, presets, settings (or config), compact, gold, xp, scale [50-200], reset layout, add [goal], start, pause, resume, stop, reset, lock, hide, stats, debug") end
 end

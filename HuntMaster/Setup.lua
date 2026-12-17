@@ -1,7 +1,7 @@
 local _,H=...
 local U=H.U
 -- Default size and bounds; extra height is shared by the mob and item lists.
-local W0,H0,MAXW,MAXH=440,514,680,840
+local W0,H0,MAXW,MAXH=440,538,680,840
 local LIST=3 -- default rows in each list
 local ROW=22
 local MODES={"Individual","Combined","Free"}
@@ -262,6 +262,21 @@ function H.buildSetup()
     end)
     f.itemHead=U.columns(f.items,{{122,58,"CENTER","Goal",true},{186,58,"CENTER","Count",true}})
 
+    -- One suggestion under the item goals: the best mob for the last item goal that no
+    -- target drops, with buttons to add it, go there or open the Planner.
+    f.suggest=U.text(f,"small","dim")
+    f.sugAdd=U.button(f,44,18,"+ mob",function()
+        local x=f.sug
+        if not x then return end
+        local err=H.add(x.id,x.name,x.kills)
+        if err then H.say(err) return end
+        H.refresh()
+    end)
+    f.sugGo=U.button(f,30,18,"Go",function() if f.sug then H.goTo(f.sug.id,f.sug.name) end end,
+        {"Go","Sets the waypoint arrow to where this mob lives."})
+    f.sugPlan=U.button(f,46,18,"Plan…",function() H.book("Plan",f.sug and f.sug.item or nil) end,
+        {"Plan","Every mob that drops this item, with drop rates and the time your goal takes."})
+
     -- Finish rule and timer
     local secFinish=section("Finish")
     f.rules=U.segment(f,62,20,RULES,function() return d.rule end,function(v)
@@ -321,7 +336,13 @@ function H.buildSetup()
         f.itemHelp:SetWidth(w-20)
         U.at(f.items,f,10,y+78)
         f.items:resize(w-20,itemRows)
-        y=y+78+itemRows*ROW+8
+        y=y+78+itemRows*ROW+4
+        U.at(f.suggest,f,10,y+3)
+        f.suggest:SetWidth(w-150)
+        U.right(f.sugPlan,f,10,y)
+        U.right(f.sugGo,f,58,y)
+        U.right(f.sugAdd,f,90,y)
+        y=y+28
         place(secFinish,y)
         U.at(f.rules,f,10,y+20)
         U.right(f.minLabel,f,10,y+24)
@@ -403,6 +424,7 @@ function H.buildSetup()
         f.mobs:set(d.mobs,renderMob,d.mode=="Free" and "Every mob you kill appears here. You can also add targets now."
             or "Target a hostile creature, then click Add Target.")
         f.items:set(d.items,renderItem,"Optional. Add items to collect, such as cloth, ore or herbs.")
+        H.drawSuggestion()
         f.sound:SetText(d.settings.sound and "Sound: on" or "Sound: off")
         if editing then
             f.ready:SetText(d.continued and U.paint("warn","Continue Farming: every kill counts, goals are not checked.")
@@ -419,6 +441,28 @@ function H.buildSetup()
         end
     end
     H.drawSetup=draw
+    function H.drawSuggestion()
+        local sug
+        for i=#d.items,1,-1 do
+            local g=d.items[i]
+            if not H.isTypeGoal(g) and g.n<g.goal then
+                local b=H.bestSource(g)
+                if b then sug={id=b.id,name=b.name,per=b.per,kills=b.kills,item=g.id,itemName=g.name} break end
+            end
+        end
+        f.sug=sug
+        for _,b in ipairs({f.sugAdd,f.sugGo}) do b:SetShown(sug~=nil) end
+        if not sug then
+            f.suggest:SetText(#d.items>0 and "" or "Plan finds where any item drops: Journal → Plan, or /hm plan.")
+            return
+        end
+        local a=H.mobAbout(sug.id)
+        local pace=H.usualPace()
+        local where=a.zone and (" ("..a.zone..(a.level and (" "..a.level) or "")..")") or ""
+        f.suggest:SetText(U.paint("text",(sug.itemName or "Item")..": ")..sug.name..where.."  "..H.perKillText(sug.per)
+            .."  •  ~"..H.shortTime(sug.kills*3600/pace))
+        f.sugAdd.tip={"Add "..sug.name,"Adds it as a target with a goal of "..H.group(sug.kills).." kills, enough for this goal at its drop rate."}
+    end
     function H.editHunt()
         if d.state=="setup" then f:Show() draw() return end
         f.editing=true

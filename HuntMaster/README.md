@@ -1,6 +1,6 @@
-# HuntMaster 3.4.0
+# HuntMaster 4.0.0
 
-For WoW Forever 1.60.1 (16001). Extract HuntMaster into _forever_/Interface/AddOns so HuntMaster.toc sits directly inside HuntMaster. Restart the client after installing or updating (a /reload is not enough when a release adds files). What changed in each version is in CHANGELOG.md on the project page: https://github.com/AhmadAltomy/HuntMaster. Saved hunts, presets and settings from 1.1.0 and 2.x load unchanged; Unlimited hunts and presets become Free.
+For WoW Forever 1.60.1 (16001). Extract HuntMaster into _forever_/Interface/AddOns so HuntMaster.toc sits directly inside HuntMaster. Restart the client after installing or updating (a /reload is not enough when a release adds files). What changed in each version is in CHANGELOG.md on the project page: https://github.com/AhmadAltomy/HuntMaster. Saved hunts, presets and settings from 1.1.0 onward load unchanged; Unlimited hunts and presets become Free. Optional: LibForeverData (installed with Polestar) for the drops and spawns of mobs you have not killed.
 
 ## Free hunt
 
@@ -75,11 +75,45 @@ HuntMaster learns how often each mob drops each item, and uses it to estimate wh
 
 Rates are per looted corpse. This hunt counts in full; earlier hunts count as up to 30 corpses, so a few lucky drops do not swing the estimate. The time uses the mobs you are actually killing, plus items of that kind from chests or nodes per active hour.
 
+With **LibForeverData** installed (it comes with Polestar), its drop chance gives an estimate from your first kill, before you have seen a drop. It counts as up to 10 corpses and fades out as your own looted corpses reach 30, so your own data takes over. The hover then says "Based on: database 5%: no drops seen yet", and mobs from the database are marked **db**. The best mob to farm is one in the open world; dungeon mobs are suggested only when nothing else drops the item.
+
 ## Mob database and mob tooltips
 
 Every saved hunt adds its kill ledger to a mob database shared by all your characters. On the first login with 3.1 each character adds its saved hunts once. The running hunt is counted on top until it is saved.
 
 Hover a mob to see what you know about it: kills, loot value per kill, XP per kill and its top drops with their drop chance. Item goals are listed first, in green, and a target shows its count. Hold Shift for every drop, corpses looted and coins. Settings → Tooltips: Off, Compact or Full, only while hunting, and how many drops to show.
+
+A mob you have never killed shows its drops from LibForeverData, when it is installed: `~1.2g/kill • not killed yet` and its most valuable drops marked **db**. Settings → Tooltips → Mobs you have not killed.
+
+## Plan: where to farm
+
+Journal → **Plan** (or /hm plan, or a key binding) answers "where do I get this?" and "what should I farm?" from your own hunts at your own prices and pace. With LibForeverData installed it also knows mobs you have never killed. Each number says where it came from: nothing for your own kills, **~** for your kills blended with the database, **db** for the database alone.
+
+- **Find item**: drag an item onto the box, shift-click one, or type part of its name or its ID, then **Find**. Set the amount you want. Every mob that drops it is listed with its level, zone and distance, drop chance, the kills and time your amount takes at your usual pace, and its loot value per hour. The fastest comes first; rares and dungeon mobs come last. `/hm plan Felcloth` opens it on an item.
+- **Best farms**: mobs from 3 levels below you to 2 above (or All levels), ranked by loot value per kill times your usual kills per hour. **Solo** leaves out elites and rares. **XP/h** sorts by XP, known only for mobs you have killed.
+- **My spots**: where your saved hunts happened, best value per hour first (see below).
+- Select a row, then:
+  - **Hunt** adds the mob as a target, with enough kills for your amount, and the item as a goal, in New Hunt (or the running hunt). In My spots it is **Load**: the spot's best hunt.
+  - **Go** sets the game's waypoint arrow to the closest dense group of its spawns, on your map first.
+  - **Map** opens the world map there with its spawns marked in amber.
+- **Your usual pace** is the median kills per hour of your last 20 hunts of 10 minutes or more. Until you have one, 120 kills/h is assumed, and the page says so.
+- **New Hunt** suggests the best mob for the last item goal that no target drops: `Felcloth: Jadefire Rogue (Felwood 50-51) 1 per 20 kills • ~1h 40m`, with **+ mob**, **Go** and **Plan…**.
+
+LibForeverData is optional: HuntMaster reads it in memory and never copies or saves its data. Without it, the Plan tab works from your own hunts. The first time you open Plan, it reads the database over a second or two (the status line shows the progress). Settings → Planner turns it off.
+
+## Spots and the world map
+
+Each kill and gather notes where you stood (not in dungeons). When a hunt is saved, its densest patch becomes a **spot**; hunts within a few yards of each other on the same map share one. A spot keeps hunts, time, value, XP and kills, its main mob and the hunt with the best value per hour as a preset. Spots are shared by all your characters. Hunts saved before 4.0 have no spot.
+
+The world map shows (Settings → Planner, each on or off):
+
+- **Your spots**: a coin, bigger for more value per hour. Hover it for its rates, hunts and last visit. Click it to load its best hunt into New Hunt; right-click for a waypoint.
+- **Target spawns while hunting**: green dots where your targets spawn, and the best mob for each item goal.
+- **Planner preview**: amber dots for the mob picked with **Map** in the Plan tab.
+
+Pins show on zone maps, at most 300 at a time.
+
+**Spot dried up** (Settings → Alerts, off by default): after 20 active minutes, once when your kills per hour over the last 15 minutes fall below 60% of the hunt's average, for example when other players arrive. It names a better spot of yours on this map, if any. Like the other alerts, it waits until combat ends and fires again only after the pace recovers to 80%.
 
 ## Gathering
 
@@ -137,6 +171,7 @@ When a goal completes the hunt, active time and kills freeze but loot and coins 
 Open it with the book icon, a right-click on the minimap icon or /hm journal. Drag its corner to resize it.
 
 - **Current hunt**: cards for value, coins, vendor value, auction value and XP with hourly rates. The **Items** view lists every item with quantity, counted price each, total and price source; the **Mobs** view lists every mob. Refresh prices works at the Auction House.
+- **Plan**: Find item, Best farms and My spots (see Plan above).
 - **History**: every saved hunt with date, name or zone, active time, all kills, XP per hour, result, value at finish and value now. Click a hunt to open it (Items and Mobs), Rename or Delete it.
 - **Records**: your personal bests.
 - **Presets**: save, Load, Rename, Copy or Delete setups.
@@ -145,8 +180,9 @@ Open it with the book icon, a right-click on the minimap icon or /hm journal. Dr
   - **Tracker**: the three stat lines, item goals, time left on item goals, row flashes, top mobs and top loot
   - **Hunting**: auto-pause (town, flight, dead, idle), save after a long auto-pause, auto-start, ignore critters, ignored mobs one by one
   - **Gathering**: count gathering, the tracker line, skinning, fishing, node tooltips
-  - **Alerts**: goal reached message, sound when a hunt ends, bag space and durability alerts, how alerts show
-  - **Tooltips**: mob tooltips
+  - **Planner**: use LibForeverData, and the world map pins (your spots, target spawns, Planner preview)
+  - **Alerts**: goal reached message, sound when a hunt ends, bag space and durability alerts, spot dried up, how alerts show
+  - **Tooltips**: mob tooltips, and database drops for mobs you have not killed
   - **Prices**: item value, oldest auction quote (1, 3 or 7 days), price sources on or off
   - **Data**: mob database (rebuild from history, clear), saved hunts kept, reset all settings
 
@@ -160,9 +196,9 @@ History keeps each hunt's items, prices, kill ledger and loot per mob as they we
 
 ## Key bindings and commands
 
-Options → Keybindings → AddOns → HuntMaster: show or hide the tracker, pause or resume, open the journal and edit the hunt.
+Options → Keybindings → AddOns → HuntMaster: show or hide the tracker, pause or resume, open the journal, edit the hunt and open the Planner.
 
-Use /hm or /huntmaster: go (Free hunt), edit, journal, history, records, presets, settings (or config), compact, gold, xp, scale [50-200], reset layout, add [goal], start, pause, resume, stop, reset, lock, hide, stats and debug.
+Use /hm or /huntmaster: go (Free hunt), plan [item name, link or ID], spots, edit, journal, history, records, presets, settings (or config), compact, gold, xp, scale [50-200], reset layout, add [goal], start, pause, resume, stop, reset, lock, hide, stats and debug.
 
 ## How detection works
 

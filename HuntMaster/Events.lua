@@ -147,6 +147,7 @@ f:SetScript("OnUpdate",function(_,dt)
     local d=H.db
     if not d then return end
     H.pollScan()
+    H.dbStep(dt)
     if H.dirty and GetTime()-H.dirty>=.5 then H.dirty=nil H.refresh() end
     tick=tick+dt
     -- Once a second, also while paused or finished: auto-pause and live numbers.
@@ -158,6 +159,8 @@ f:SetScript("OnUpdate",function(_,dt)
             H.timer()
         end
         H.checkAlerts()
+        H.spotCheck()
+        H.mapTick()
     end
     if d.state~="running" then
         if not H.tracking() and (next(touched) or next(dead) or next(xp)) then clear() end

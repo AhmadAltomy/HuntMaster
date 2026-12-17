@@ -3,4 +3,5 @@
     <Binding name="HUNTMASTER_PAUSE" category="ADDONS">HuntMaster_Binding("pause")</Binding>
     <Binding name="HUNTMASTER_JOURNAL" category="ADDONS">HuntMaster_Binding("journal")</Binding>
     <Binding name="HUNTMASTER_EDIT" category="ADDONS">HuntMaster_Binding("edit")</Binding>
+    <Binding name="HUNTMASTER_PLAN" category="ADDONS">HuntMaster_Binding("plan")</Binding>
 </Bindings>

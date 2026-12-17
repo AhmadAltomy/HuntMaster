@@ -10,6 +10,24 @@ The Lua simulations in `tests/` run the whole addon against stubbed game APIs, b
 
 ## Pending checks by version
 
+### 4.0.0
+
+Needs a full client restart (new files and TOC). Turn on `/console scriptErrors 1`.
+
+- Settings → Planner says LibForeverData is in use, with its version
+- Journal → Plan → Find item: type "Felcloth", then Find. Felwood mobs are listed with **db** tags, levels, zones and times. **Go** shows the waypoint arrow, and **Map** opens Felwood with amber spawn dots
+- Best farms lists mobs near your level, and Solo leaves out elites. No hitch or freeze while the database index builds (the status line shows its progress)
+- hover a mob you have never killed: database drops and "not killed yet"
+- start a hunt with an item goal on a mob you have never looted: the ETA appears after the first kill and the hover says "Based on: database …"
+- finish a hunt of 5 minutes or more: Plan → My spots lists it, and a coin pin appears on that zone's map. Hover it, left-click it in setup (loads into New Hunt), right-click it (waypoint)
+- while a hunt with targets runs, green spawn dots show on the zone map; with the world map open, adding a target redraws them
+- the pins keep their size when you zoom the world map, and do not show on continent maps
+- in a dungeon: no positions recorded, no pins, no Lua errors
+- New Hunt with an item goal and no target that drops it: the suggestion line, **+ mob**, **Go** and **Plan…**
+- `/hm plan` with a shift-clicked item link, `/hm spots`, and the Plan key binding
+- with Settings → Alerts → Spot dried up on: after 20 minutes, kill much slower for 15 minutes; one message, after combat
+- with the Polestar addons disabled: Plan shows the install hint and works from your own data; mob tooltips are unchanged
+
 ### 3.4.0
 
 Needs a full client restart (new file).

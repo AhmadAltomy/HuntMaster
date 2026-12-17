@@ -2,10 +2,10 @@ local _,H=...
 local U=H.U
 -- Default size and resize bounds.
 local W0,H0,MINW,MINH,MAXW,MAXH=700,460,640,400,1100,900
-local TABS={"Current","History","Records","Presets","Settings"}
+local TABS={"Current","Plan","History","Records","Presets","Settings"}
 -- Big drops: the raid-marker star (fonts may not have a star character).
 local STAR="|TInterface\\TargetingFrame\\UI-RaidTargetingIcon_1:0|t"
-local TAB_LABEL={Current="Current hunt",History="History",Records="Records",Presets="Presets",Settings="Settings"}
+local TAB_LABEL={Current="Current hunt",Plan="Plan",History="History",Records="Records",Presets="Presets",Settings="Settings"}
 local SOURCE={HuntMaster="AH scan",["Naowh*"]="Naowh*",Auctionator="Auctionator",Vendor="Vendor",
     Unpriced="No price",Loading="Loading"}
 local RECORDS={
@@ -58,7 +58,7 @@ function H.buildBook()
     local f=U.window("HuntMasterJournal",W0,H0,"HuntMaster Journal")
     f:SetPoint("CENTER")
     local tab,record,draw="Current"
-    local hp,hi,re,pr,st,drawMobs
+    local hp,hi,re,pr,st,drawMobs,drawPlan,layoutPlan
     local pages,tabs={},{}
     local function open(t,r)
         if t=="Goals" then
@@ -66,6 +66,11 @@ function H.buildBook()
             t="Current"
         end
         if t=="Loot" then t="Current" end
+        -- The Plan tab can open on an item: r is its ID there, not a saved hunt.
+        if t=="Plan" then
+            if r then H.planItem(r) end
+            r=nil
+        end
         if t~=tab or r~=record then
             for _,l in ipairs({hp.list,hi.list,pr.list}) do l:top() end
         end
@@ -422,6 +427,9 @@ function H.buildBook()
         else hp.status:SetText("Open the Auction House to refresh prices.") end
     end
 
+    ------------------------------------------------------------ Plan (Plan.lua)
+    drawPlan,layoutPlan=H.buildPlan(pages.Plan,open)
+
     ------------------------------------------------------------ History
     hi=pages.History
     -- {x, width, justify, heading, fromRight}; the hunt name or zone column stretches.
@@ -602,9 +610,10 @@ function H.buildBook()
     -- Categories on the left, one page each on the right. Every page has a Defaults
     -- button that restores only its own settings.
     st=pages.Settings
-    local CATS={"General","Tracker","Hunting","Gathering","Alerts","Tooltips","Prices","Data"}
+    local CATS={"General","Tracker","Hunting","Gathering","Planner","Alerts","Tooltips","Prices","Data"}
     local CAT_TIP={General="Look, scale, minimap button and windows.",Tracker="Lines and rows in the compact tracker.",
         Hunting="Auto-pause, auto-start, critters, ignored mobs and spending.",Gathering="Herbs, ore, skinning and fishing.",
+        Planner="The drop and spawn database, and world map pins.",
         Alerts="Messages, sounds, bags, durability and big drops.",
         Tooltips="What mob tooltips show.",Prices="How items are valued and which prices count.",
         Data="Mob database, history size and resetting settings."}
@@ -761,6 +770,16 @@ function H.buildBook()
     check(2,"nodeTips","Node tooltips","Hover an herb, vein or pool for how often you gathered it, what it yields and its value per node.")
     note(2,"Gathering is told apart by what you loot: herbs and ore from an object, leather from a corpse you already looted. Chests count as plain loot.",76)
 
+    page("Planner")
+    heading(1,"Database")
+    check(1,"useDatabase","Use LibForeverData","Drop chances, levels and spawn points for mobs you have not killed, from LibForeverData (installed with Polestar). Your own kills always count first.")
+    st.dbNote=note(1,"",90)
+    heading(2,"World map")
+    check(2,"mapSpots","Your spots","A coin at each of your farming spots, bigger for more value per hour. Click it to load its best hunt, right-click for a waypoint.")
+    check(2,"mapTargets","Target spawns while hunting","Green dots where the running hunt's targets spawn, and the best mob for each item goal.")
+    check(2,"mapPreview","Planner preview","Map in the Plan tab marks the picked mob's spawns in amber.")
+    note(2,"Pins show on zone maps. Spots come from hunts saved from 4.0 on, outside dungeons.",44)
+
     page("Alerts")
     heading(1,"Goals")
     check(1,"announce","Goal reached message","Prints a chat line when a mob or item goal is reached.")
@@ -771,6 +790,8 @@ function H.buildBook()
     heading(1,"Durability")
     check(1,"alertDurability","Durability alert","Once at the level below and once at 10%, for the most worn equipped item.")
     st.durWarn=slider(1,"Warn at","durWarn",15,60,5,pct)
+    heading(1,"Spots")
+    check(1,"alertSpot","Spot dried up","After 20 minutes, once when your kills per hour over the last 15 minutes fall below 60% of the hunt's average. Names a better spot of yours here, if any.")
     heading(2,"How alerts show")
     st.alertStyle=segment(2,"alertStyle",{"Chat","Sound","Screen"},
         {Chat={"Chat only","A HuntMaster line in chat."},Sound={"Chat and sound","A chat line and the raid warning sound."},
@@ -790,6 +811,7 @@ function H.buildBook()
          Full={"Full","Every known drop on its own line, with coins and how many corpses were looted. Hold Shift for this in Compact."}})
     check(1,"tipsHunting","Only while hunting","Adds the lines only while a hunt is running.")
     st.tipDrops=slider(1,"Drops in Compact","tipDrops",0,5,1,function(v) return v==0 and "none" or tostring(v) end)
+    check(1,"tipDatabase","Mobs you have not killed","Their drops from LibForeverData, marked db, with the loot value per kill at your prices.")
     note(2,"Hover a mob to see what your saved hunts on every character know about it: kills, loot value and XP per kill, and its top drops with their drop chance.\n\nItem goals are listed first, in green.",120)
 
     page("Prices")
@@ -844,6 +866,10 @@ function H.buildBook()
         st.ignored:set(list,function(r,x) r.name:SetText(x.name..U.paint("dim","  #"..x.id)) end,
             "None. Choose Always ignore when you remove a mob from a Free hunt.")
         local n,nodes=H.sharedCount()
+        local L=LibForeverData
+        st.dbNote:SetText(type(L)~="table" and "LibForeverData is not installed. It comes with Polestar. Without it, the Planner uses your own hunts only."
+            or not S.useDatabase and "LibForeverData is installed but not used."
+            or ("LibForeverData "..tostring(L.version or "").." is in use. Its data is read in memory and never saved."))
         st.mobCount:SetText(H.group(n).." mob"..(n==1 and "" or "s").." and "..H.group(nodes).." node type"..(nodes==1 and "" or "s")
             .." known from saved hunts on all your characters. Used for drop rates and tooltips.")
     end
@@ -873,6 +899,7 @@ function H.buildBook()
         re.note:SetWidth(iw)
         pr.help:SetWidth(iw-190)
         pr.list:resize(iw,math.floor((h-124-20)/26))
+        layoutPlan(w,h)
         -- Settings: two columns to the right of the category list.
         local px=146
         local cw=math.floor((iw-px-10)/2)
@@ -912,6 +939,7 @@ function H.buildBook()
         end
         f.count:SetText(#d.history.." saved hunt"..(#d.history==1 and "" or "s"))
         if tab=="Current" then drawHunt()
+        elseif tab=="Plan" then drawPlan()
         elseif tab=="History" then drawHistory()
         elseif tab=="Records" then drawRecords()
         elseif tab=="Settings" then drawSettings()

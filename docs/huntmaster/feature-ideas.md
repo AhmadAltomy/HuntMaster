@@ -29,8 +29,8 @@ The backlog of features that could be added to HuntMaster after 3.0.5. Backgroun
 
 | # | Feature | Effort | Status | Description |
 |---|---|---|---|---|
-| 7 | Bestiary tab | M | Idea (its data comes with #1 and #4) | Every mob ever killed: kills, gold per kill, XP per kill, drop table, zones. Search and sort. |
-| 8 | Best spots | M | Idea | Hunts ranked by zone and main mob: gold/h, XP/h, gold per kill, solo vs group. Clicking a spot loads its preset. |
+| 7 | Bestiary tab | M | Partial (4.0.0: Plan → Find item and Best farms) | Every mob ever killed: kills, gold per kill, XP per kill, drop table, zones. Search and sort. |
+| 8 | Best spots | M | Done (4.0.0: Plan → My spots, map pins) | Hunts ranked by zone and main mob: gold/h, XP/h, gold per kill, solo vs group. Clicking a spot loads its preset. |
 | 9 | Session timeline | M | Idea | 5-minute bars for kills, XP and gold in the Journal, showing when a spot dried up. |
 | 10 | **Gathering** | M | Done (3.3.0) | Herb, ore, skinning (and fishing) nodes counted per hour with value per node. Shown only after the first gather and can be turned off. Gathering targets in New Hunt. |
 | 11 | Reputation and currencies per hour | S | Idea | "Rep 1,240 (620/h) • honored in 2h 10m", tracked like XP. |
@@ -39,7 +39,7 @@ The backlog of features that could be added to HuntMaster after 3.0.5. Backgroun
 
 | # | Feature | Effort | Status | Description |
 |---|---|---|---|---|
-| 12 | Map heatmap | L | Idea | Kill and loot positions shade the world map by gold per hour. Uses `C_Map.GetPlayerMapPosition`. |
+| 12 | Map heatmap | L | Partial (4.0.0: spot pins sized by value/h, no heatmap) | Kill and loot positions shade the world map by gold per hour. Uses `C_Map.GetPlayerMapPosition`. |
 | 13 | Rare-drop tracker | M | Idea | Attempts for a chosen item, the luck curve ("71% likely by now") and the kill on which it dropped. |
 | 14 | Realized income | M | Idea | Vendor sales, Auction House sales and mail gold, compared with the estimate. |
 | 15 | Group hunts | L | Idea | Party members running HuntMaster share kill goals; leaderboard or race mode. Depends on Forever allowing addon messages. |
@@ -58,6 +58,14 @@ The backlog of features that could be added to HuntMaster after 3.0.5. Backgroun
 | Kills-to-level | S | Idea | "~140 kills to level" in the XP hover, from the average XP per kill. |
 | **Gold-target goal** | S | Done (3.4.0) | A goal of "earn 50g" alongside kill and item goals. |
 | Account-wide mob and node database | S | Done (3.1.0 mobs, 3.3.0 nodes) | Shared by all characters through a new `SavedVariables` entry. |
+
+## Done (4.0.0)
+
+- Journal → Plan: Find item (every mob that drops it, time at your usual pace), Best farms near your level, My spots
+- Optional LibForeverData: drop chances as a weak ETA prior, tooltips for mobs never killed, spawns for camps and pins
+- Positions per hunt, spots merged account-wide with their best preset; waypoints to spawn camps and spots
+- World map pins: your spots, target spawns while hunting, the planner preview
+- Spot dried-up alert (off by default); New Hunt suggestion for an item goal no target drops
 
 ## Done (3.4.0)
 

@@ -1,10 +1,11 @@
 ## Interface: 16001
 ## Title: |cffffcc66HuntMaster|r
-## Version: 3.4.0
+## Version: 4.0.0
 ## Notes: Farming goals, drop-rate ETA and live hunting statistics
 ## Author: AhmadAltomy
 ## X-Website: https://github.com/AhmadAltomy/HuntMaster
 ## X-License: MIT
+## OptionalDeps: LibForeverData
 ## SavedVariables: HuntMasterShared
 ## SavedVariablesPerCharacter: HuntMasterDB
 ## IconTexture: Interface\Icons\Ability_Hunter_SniperShot
@@ -17,12 +18,18 @@ Market.lua
 Gains.lua
 Ledger.lua
 Bestiary.lua
+Database.lua
 Drops.lua
 Alerts.lua
 Profit.lua
 Gather.lua
+Spots.lua
+Planner.lua
 UI.lua
+Map.lua
+Map.xml
 Setup.lua
+Plan.lua
 Journal.lua
 Interface.lua
 Events.lua

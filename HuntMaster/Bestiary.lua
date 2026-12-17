@@ -12,7 +12,9 @@ function H.initShared(t)
     t.seeded=t.seeded or {}
     t.nodes=t.nodes or {}
     t.nodeNames=t.nodeNames or {}
-    t.version=1
+    -- 4.0.0: farming spots, from the positions of each saved hunt's kills.
+    t.spots=t.spots or {}
+    t.version=2
     H.shared,H.byItem,H.byNode=t,nil,nil
     return t
 end
@@ -22,6 +24,7 @@ local function me()
     if not readable(n) or not readable(r) or not n then return end
     return tostring(n).."-"..tostring(r or "")
 end
+H.me=me
 local function slot(m,id)
     local x=m.items[id]
     if not x then x={q=0,d=0} m.items[id]=x end
@@ -76,6 +79,7 @@ function H.absorb(r)
         end
     end
     H.byItem,H.byNode=nil,nil
+    if H.absorbSpot then H.absorbSpot(r) end
 end
 -- Each character adds its own saved hunts once.
 function H.seedShared()
@@ -89,14 +93,14 @@ end
 function H.rebuildShared()
     local Sh=H.shared
     if not Sh then return end
-    Sh.mobs,Sh.seeded,Sh.nodes={},{},{}
+    Sh.mobs,Sh.seeded,Sh.nodes,Sh.spots={},{},{},{}
     H.byItem,H.byNode=nil,nil
     H.seedShared()
 end
 function H.clearShared()
     local Sh=H.shared
     if not Sh then return end
-    Sh.mobs,Sh.nodes={},{}
+    Sh.mobs,Sh.nodes,Sh.spots={},{},{}
     H.byItem,H.byNode=nil,nil
     local key=me()
     if key then Sh.seeded[key]=true end
@@ -197,7 +201,7 @@ function H.mobTip(tip,id,full)
     local info=H.mobInfo(id)
     local hunting=d.state~="setup"
     local goal=hunting and H.find(id)
-    if not info and not goal then return false end
+    if not info and not goal then return H.dbTip(tip,id,full) end
     local parts={}
     if info and info.n>0 then parts[#parts+1]=H.group(info.n).." kill"..(info.n==1 and "" or "s") end
     local per=H.corpseValue(info)
