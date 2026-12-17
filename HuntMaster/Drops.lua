@@ -235,6 +235,8 @@ function H.huntEta()
         for _,g in ipairs(d.items) do
             if g.n<g.goal then add(H.dropInfo(g).eta) end
         end
+        local t=H.valueTarget()
+        if t and t.n<t.goal then add(H.valueEta(t)) end
     end
     if #etas==0 then return end
     if d.rule=="Any" then return math.min(unpack(etas)) end

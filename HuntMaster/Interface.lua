@@ -80,7 +80,7 @@ local function byKills(list)
     return list
 end
 -- Most valuable session items that are not item goals.
-local function topLoot(limit)
+local function topLoot(limit,all)
     local s=d.session
     local out={}
     if not s or limit<=0 then return out end
@@ -88,9 +88,9 @@ local function topLoot(limit)
     local goal={}
     for _,g in ipairs(d.items) do goal[g.id]=true end
     for key,item in pairs(s.loot) do
-        if not goal[item.id] then
-            local q=v.lines[key]
-            out[#out+1]={loot=true,key=key,item=item,value=(q and q.net or 0)*item.n}
+        local q=v.lines[key]
+        if not goal[item.id] and (all or S.lootJunk or not (q and q.junk)) then
+            out[#out+1]={loot=true,key=key,item=item,value=(q and q.net or 0)*item.n,junk=q and q.junk}
         end
     end
     table.sort(out,function(a,b)
@@ -112,6 +112,8 @@ local function compactList()
         more=math.max(0,#mobs-S.topMobs)
     else for _,m in ipairs(d.mobs) do goals[#goals+1]=m end end
     if S.showItems then for _,g in ipairs(d.items) do goals[#goals+1]=g end end
+    local t=H.valueTarget()
+    if t then goals[#goals+1]=t end
     return {head=head,goals=goals,tail=topLoot(S.topLoot),more=more}
 end
 -- Details has two tabs. Mobs: every mob, then kills of mobs that are not goals.
@@ -129,15 +131,17 @@ local function mobList()
 end
 local function itemList()
     local list={}
+    local t=H.valueTarget()
+    if t then list[#list+1]=t end
     if S.showItems then for _,g in ipairs(d.items) do list[#list+1]=g end end
-    for _,x in ipairs(topLoot(math.huge)) do list[#list+1]=x end
+    for _,x in ipairs(topLoot(math.huge,true)) do list[#list+1]=x end
     return list
 end
 -- The tab picked for this hunt; until then Mobs, or Items for a hunt with item goals and no mobs.
 function H.detailTab()
     local id=d.session and d.session.id
     if d.tab and d.tab.hunt==id then return d.tab.name end
-    return (#d.mobs==0 and #d.items>0) and "Items" or "Mobs"
+    return (#d.mobs==0 and (#d.items>0 or (d.valueGoal or 0)>0)) and "Items" or "Mobs"
 end
 local function setTab(name)
     d.tab={name=name,hunt=d.session and d.session.id}
@@ -161,6 +165,8 @@ local function summary(s)
     end
     if #d.mobs>0 then return s.total.." kills" end
     if items then return items end
+    local t=H.valueTarget()
+    if t then return ("%dg of %dg  •  %d%%"):format(math.min(t.n,t.goal),t.goal,math.floor(100*math.min(t.n,t.goal)/t.goal)) end
     return d.deadline and "Timed hunt" or "HuntMaster"
 end
 local function overall(s)
@@ -207,7 +213,20 @@ function H.xpInfo()
     return rate,lasts+(need-gained)*3600/base,lasts
 end
 local function perHour(x,secs) return secs>0 and x*3600/secs or 0 end
+local function valueTip(t)
+    return function(tip)
+        local s=d.session
+        local net=S.netValue
+        tip:SetText("Value goal",1,.84,.3)
+        tip:AddDoubleLine(net and "Net value" or "Estimated value",H.coins(H.shownValue(s)).."  /  "..H.group(t.goal).."g",.8,.8,.8,1,.84,.3)
+        local eta=t.n<t.goal and H.valueEta(t)
+        if eta then tip:AddDoubleLine("Reached in",short(eta),.8,.8,.8,1,1,1) end
+        tip:AddLine(net and "Counts the estimate plus quest gold, minus spending (Settings → Hunting)."
+            or "Counts coins plus items at what they sell for, the same as \"est.\" below.",.56,.6,.66,true)
+    end
+end
 local function goalTip(m)
+    if m.worth then return valueTip(m) end
     return function(tip)
         tip:SetText(m.item and U.itemName(m.link,m.name) or m.name)
         local secs=d.elapsed
@@ -287,12 +306,14 @@ local function earnTip()
         tip:SetText("Estimated value",1,.84,.3)
         line(tip,"This hunt",H.coins(v.total),"gold")
         if secs>=60 then line(tip,"Per active hour",H.coins(perHour(v.total,secs)),"gold") end
+        if S.netValue then tip:AddLine("The line shows net: this estimate plus quest gold, minus spending.",.56,.6,.66,true) end
         if H.paceReady() then line(tip,"Last 15 minutes",H.short(H.valuePace() or 0).."/h","gold") end
         tip:AddLine(" ")
         line(tip,"Coins looted",H.coins(s.coins))
         line(tip,"Items",H.coins(v.total-s.coins))
         if v.auction>0 then line(tip,"   at auction price",H.coins(v.auction),"dim") end
         if v.vendor>0 then line(tip,"   at vendor price",H.coins(v.vendor),"dim") end
+        if v.junk>0 then line(tip,"   gray items (junk)",H.coins(v.junk),"dim") end
         -- Where it came from: mobs (coins and drops), gathering, and the rest.
         local mobs=0
         for _,k in pairs(s.ledger or {}) do mobs=mobs+H.mobValue(k,v) end
@@ -301,10 +322,45 @@ local function earnTip()
         line(tip,"From mobs",H.coins(mobs))
         if gathering>0 then line(tip,"From gathering",H.coins(gathering)) end
         line(tip,"Other (chests, quests)",H.coins(math.max(0,v.total-mobs-gathering)),"dim")
+        -- Spending and quest gold: what the hunt cost and what it really made.
+        local spent,quest=H.spentTotal(s),s.quest or 0
+        if spent>0 or quest>0 then
+            tip:AddLine(" ")
+            if quest>0 then line(tip,"Quest gold",H.coins(quest)) end
+            if spent>0 then
+                line(tip,"Spent",H.coins(spent),"bad")
+                for _,k in ipairs(H.SPENT) do
+                    local n=s.spent[k[1]] or 0
+                    if n>0 then line(tip,"   "..k[2]:lower(),H.coins(n),"dim") end
+                end
+            end
+            local net=H.net(s,v)
+            line(tip,"Net",(net<0 and "-" or "")..H.coins(math.abs(net)),net<0 and "bad" or "gold")
+            if secs>=60 then line(tip,"Net per active hour",(net<0 and "-" or "")..H.coins(math.abs(perHour(net,secs))),"gold") end
+        end
         if v.loading>0 then tip:AddLine("Some item prices are still loading.",1,.62,.26,true) end
         if s.partial then tip:AddLine("Partial: carried over from an older version.",1,.62,.26,true) end
         tip:AddLine("Items count at what they sell for. Journal → Current hunt lists every item.",.56,.6,.66,true)
     end
+end
+-- Details: spending and quest gold, only once there is some.
+local function spentLine()
+    local s=d.session
+    if not s then return end
+    local spent,quest=H.spentTotal(s),s.quest or 0
+    if spent<=0 and quest<=0 then return end
+    local v=H.value(s)
+    local parts={}
+    if spent>0 then parts[#parts+1]="spent "..H.short(spent) end
+    if quest>0 then parts[#parts+1]="quest "..H.short(quest) end
+    if S.netValue then parts[#parts+1]="est. "..H.short(v.total)
+    else
+        local net=H.net(s,v)
+        local secs=d.elapsed-(s.offset or 0)
+        parts[#parts+1]="net "..(net<0 and "-" or "")..H.short(math.abs(net))
+        if d.elapsed>=60 then parts[#parts+1]=(net<0 and "-" or "")..H.short(math.abs(perHour(net,secs))).."/h" end
+    end
+    return table.concat(parts,"  •  ")
 end
 local function gatherTip() if d.session then return H.gatherTip end end
 local TILES={"kills","gather","xp","earned"}
@@ -347,7 +403,7 @@ StaticPopupDialogs.HUNTMASTER_COUNT={
     EditBoxOnEscapePressed=function(self) self:GetParent():Hide() end,
 }
 local function askCount(m)
-    if d.state=="setup" or (m.item and m.bags) then return end
+    if d.state=="setup" or (m.item and m.bags) or m.worth then return end
     StaticPopup_Show("HUNTMASTER_COUNT","Set the count for "..(m.name or "this goal")..":",nil,m)
 end
 
@@ -514,6 +570,10 @@ local function buildTracker()
     track.supplyHit.sep:Hide()
     track.supplyHit.tip=function() return H.supplyTip end
     track.eta=U.text(full,"small","text","RIGHT",150)
+    track.spent=U.text(full,"small","dim")
+    track.spentHit=rowFrame(full)
+    track.spentHit.sep:Hide()
+    track.spentHit.tip=earnTip
     track.stats=makeLines(full,150)
     track.rate,track.xp=track.stats.kills.left,track.stats.xp.left
     track.earn,track.coins=track.stats.earned.left,track.stats.earned.right
@@ -537,12 +597,23 @@ end
 
 -- Item goals: the drop-rate ETA beside the count (compact) or kills and time left (Details).
 local function itemCount(r,x)
+    if x.worth then
+        local eta=x.n<x.goal and H.valueEta(x)
+        r.count:SetText((eta and U.paint("dim",short(eta).."   ") or "")..(x.n>=x.goal and U.paint("good",H.group(x.n).."g") or (H.group(x.n).."g"))
+            ..U.paint("dim"," / "..H.group(x.goal).."g"))
+        return
+    end
     local eta=S.itemEta and H.dropEta(x)
     local done=x.n>=x.goal
     r.count:SetText((eta and U.paint("dim",eta.."   ") or "")..(done and U.paint("good",H.group(x.n)) or H.group(x.n))..U.paint("dim"," / "..H.group(x.goal)))
 end
 local function goalInfo(x)
     local n=math.min(x.goal,x.n)
+    if x.worth then
+        local eta=n<x.goal and H.valueEta(x)
+        return ("%sg / %sg  •  %d%%  •  %s"):format(H.group(n),H.group(x.goal),math.floor(100*n/x.goal),
+            n>=x.goal and "reached" or eta and ("in "..short(eta)) or ((x.goal-n).."g left"))
+    end
     local tail=x.n>n and ("+"..(x.n-n).." extra") or (x.item and S.itemEta and H.dropLeft(x)) or ((x.goal-n).." left")
     return ("%s / %s  •  %d%%  •  %s"):format(H.group(n),H.group(x.goal),math.floor(100*n/x.goal),tail)
 end
@@ -578,8 +649,10 @@ function H.timer()
     local whole=function(n) return H.group(math.floor(n+.5)) end
     local killRate=early and "-" or whole(perHour(kills,d.elapsed))
     local xpPer=early and "-" or H.group(math.floor(xpRate))
-    local hourly=(early and "-" or H.short(perHour(value.total,secs))).."/h"
-    local est=(value.loading>0 and "pricing…  " or "")..(session.partial and "Partial  " or "")..H.short(value.total).." est."
+    local shown=H.shownValue(session,value)
+    local hourly=(early and "-" or ((shown<0 and "-" or "")..H.short(math.abs(perHour(shown,secs))))).."/h"
+    local est=(value.loading>0 and "pricing…  " or "")..(session.partial and "Partial  " or "")
+        ..(shown<0 and "-" or "")..H.short(math.abs(shown))..(S.netValue and " net" or " est.")
     local mini=track.mini
     mini.head:SetText(stateText())
     mini.clock:SetText(clock(d.elapsed))
@@ -615,6 +688,14 @@ function H.timer()
         ..(xpNow and ("  •  now "..H.group(math.floor(xpNow)).."/h") or "")..(levelIn and ("  •  level in "..short(levelIn)) or ""))
     track.earn:SetText(est.."  •  "..hourly..(valueNow and ("  •  now "..H.short(valueNow).."/h") or ""))
     track.coins:SetText(session.coins>0 and ("incl. coins "..H.short(session.coins)) or "")
+    local spent=spentLine()
+    track.spent:SetText(spent or "")
+    if (spent~=nil)~=(track.spentOn or false) and track.full:IsShown() then H.dirty=H.dirty or GetTime() end
+    -- Prices and spending move the value: a value goal can complete without new loot.
+    if d.state=="running" and (d.valueGoal or 0)>0 then
+        H.evaluate()
+        if d.state~="running" then H.dirty=H.dirty or GetTime() end
+    end
     -- Gathering: nodes per hour and what kinds, once the first node is gathered.
     local gst=H.gatherStats(session,value)
     local nodeRate=early and "-" or num(perHour(gst.nodes,secs))
@@ -724,7 +805,7 @@ local function drawMini(c,s,W,maxRows)
                     r.name:SetText(U.itemName(x.item.link))
                     r.count:SetText(U.paint("dim","x"..H.group(x.item.n).."  ")..U.paint("gold",H.short(x.value)))
                 else
-                    r.name:SetText(x.item and U.itemName(x.link,x.name) or x.name)
+                    r.name:SetText(x.worth and "Value goal" or x.item and U.itemName(x.link,x.name) or x.name)
                     if goal and x.item then
                         itemCount(r,x)
                         U.fill(r.bar,x.n/x.goal)
@@ -851,7 +932,9 @@ local function drawFull(list,s,done,W,maxRows)
                     r.name:SetText(U.paint("dim",x.k.name))
                     r.info:SetText(countInfo(x.k).."  •  not a goal")
                 else
-                    if x.item then
+                    if x.worth then
+                        r.name:SetText("Value goal"..U.paint("dim",S.netValue and "  net" or "  est."))
+                    elseif x.item then
                         r.name:SetText(U.itemName(x.link,x.name)..U.paint("dim",x.nodes and "  gathered" or x.bags and "  in bags" or "  looted"))
                     else r.name:SetText(x.name) end
                     if counted(x) then
@@ -892,6 +975,19 @@ local function drawFull(list,s,done,W,maxRows)
             x.left:ClearAllPoints() x.left:SetPoint("TOPLEFT",full,"TOPLEFT",10,-y)
             x.right:ClearAllPoints() x.right:SetPoint("TOPRIGHT",full,"TOPRIGHT",-10,-y)
         end
+    end
+    local sp=spentLine()
+    track.spentOn=sp~=nil
+    track.spent:SetShown(track.spentOn)
+    track.spentHit:SetShown(track.spentOn)
+    if sp then
+        y=y+15
+        track.spent:SetText(sp)
+        U.at(track.spent,full,10,y)
+        track.spent:SetWidth(W-20)
+        track.spentHit:ClearAllPoints()
+        track.spentHit:SetPoint("TOPLEFT",full,"TOPLEFT",6,-y+2)
+        track.spentHit:SetSize(W-12,15)
     end
     local line=H.supplyLine()
     track.supplyOn=line~=nil
@@ -1007,6 +1103,10 @@ local function summaryTip(tip)
         if levelIn then tip:AddDoubleLine("Next level",short(levelIn),.8,.8,.8,1,1,1) end
         tip:AddDoubleLine("Estimated",H.short(v.total).."  ("..H.short(perHour(v.total,secs)).."/h)",.8,.8,.8,1,.84,.3)
         tip:AddDoubleLine("Coins",H.short(d.session.coins).."  ("..H.short(perHour(d.session.coins,secs)).."/h)",.8,.8,.8,1,.84,.3)
+        if H.spentTotal(d.session)>0 then
+            local net=H.net(d.session,v)
+            tip:AddDoubleLine("Net",(net<0 and "-" or "")..H.short(math.abs(net)).."  (spent "..H.short(H.spentTotal(d.session))..")",.8,.8,.8,1,.84,.3)
+        end
     else tip:AddLine("No hunt running.",.8,.8,.8) end
     tip:AddLine(" ")
     tip:AddLine("Left-click: tracker or setup.  Right-click: journal.",.56,.6,.66)

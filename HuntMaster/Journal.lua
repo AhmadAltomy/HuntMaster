@@ -3,6 +3,8 @@ local U=H.U
 -- Default size and resize bounds.
 local W0,H0,MINW,MINH,MAXW,MAXH=700,460,640,400,1100,900
 local TABS={"Current","History","Records","Presets","Settings"}
+-- Big drops: the raid-marker star (fonts may not have a star character).
+local STAR="|TInterface\\TargetingFrame\\UI-RaidTargetingIcon_1:0|t"
 local TAB_LABEL={Current="Current hunt",History="History",Records="Records",Presets="Presets",Settings="Settings"}
 local SOURCE={HuntMaster="AH scan",["Naowh*"]="Naowh*",Auctionator="Auctionator",Vendor="Vendor",
     Unpriced="No price",Loading="Loading"}
@@ -105,7 +107,7 @@ function H.buildBook()
         end)
     end,{"Rename","Give this hunt a name. Leave it empty to show the zone again."}),hp,184,64)
     hp.cards={}
-    for i=1,5 do
+    for i=1,6 do
         local c=CreateFrame("Frame",nil,hp,"BackdropTemplate")
         c:SetHeight(52)
         U.skin(c,"raised","line")
@@ -203,6 +205,17 @@ function H.buildBook()
                 tip:AddDoubleLine("At finish",H.coins(was.price*item.n),.8,.8,.8,1,1,1)
                 tip:AddDoubleLine("Price then",(SOURCE[was.source] or was.source)..(was.price>0 and (", "..H.short(was.price).." each") or ""),.8,.8,.8,1,1,1)
             end
+        end
+    end
+    -- Five cards, or six when the hunt has spending or quest gold.
+    function hp.placeCards()
+        local n=hp.cardCount or 5
+        local iw=hp.width or (W0-20)
+        local cw=math.floor((iw-(n-1)*7)/n)
+        for i,c in ipairs(hp.cards) do
+            c:SetWidth(cw)
+            U.at(c,hp,10+(i-1)*(cw+7),104)
+            for _,t in ipairs({c.label,c.value,c.sub}) do t:SetWidth(cw-14) end
         end
     end
     local function card(i,label,value,sub,tip)
@@ -308,7 +321,10 @@ function H.buildBook()
     local function drawHunt()
         local s=record or d.session
         for _,w in ipairs({hp.title,hp.sub,hp.scan,hp.status}) do w:SetShown(s~=nil) end
-        for _,c in ipairs(hp.cards) do c:SetShown(s~=nil) end
+        local spent,quest=s and H.spentTotal(s) or 0,s and s.quest or 0
+        local six=spent>0 or quest>0
+        if (six and 6 or 5)~=hp.cardCount then hp.cardCount=six and 6 or 5 hp.placeCards() end
+        for i,c in ipairs(hp.cards) do c:SetShown(s~=nil and (i<6 or six)) end
         hp.back:SetShown(record~=nil)
         hp.delete:SetShown(record~=nil)
         hp.rename:SetShown(record~=nil)
@@ -352,8 +368,9 @@ function H.buildBook()
                 {"Estimated value","Coins looted plus items at what they sell for (auction or vendor price).",H.coins(v.total)})
         end
         card(2,"Coins looted",H.short(s.coins),H.short(rate(s.coins,t)).." / hour",{"Coins looted","Your own coins and party share.",H.coins(s.coins)})
-        card(3,"Vendor value",H.short(v.vendor),v.missing>0 and U.paint("bad",v.missing.." unpriced") or "items without AH quote",
-            {"Vendor value","Items counted at the vendor price: no auction quote in the last 7 days, or the vendor pays more.",H.coins(v.vendor)})
+        card(3,"Vendor value",H.short(v.vendor),v.missing>0 and U.paint("bad",v.missing.." unpriced") or v.junk>0 and ("junk "..H.short(v.junk)) or "no AH quote",
+            {"Vendor value","Items counted at the vendor price: no auction quote in the last 7 days, or the vendor pays more.",H.coins(v.vendor)
+                ..(v.junk>0 and ("  •  gray items (junk) "..H.coins(v.junk)) or "")})
         local cached,old=0,0
         for _,q in pairs(v.lines) do
             if q.old then old=old+1 elseif q.cached then cached=cached+1 end
@@ -361,6 +378,18 @@ function H.buildBook()
         card(4,"Auction value",H.short(v.auction),old>0 and U.paint("bad",old.." older") or cached>0 and U.paint("warn",cached.." cached") or "fresh quotes",
             {"Auction value","Items counted at an auction quote from the last 7 days, after the 5% cut. Quotes 1 to 24 hours old are marked cached, older ones older.",H.coins(v.auction)})
         card(5,"Experience",H.group(s.xp),H.group(math.floor(rate(s.xp,t))).." / hour",{"Experience","XP gained while hunting, level-ups included."})
+        if six then
+            local net=H.net(s,was or v)
+            local parts={}
+            for _,k in ipairs(H.SPENT) do
+                local n=s.spent and s.spent[k[1]] or 0
+                if n>0 then parts[#parts+1]=k[2]..": "..H.coins(n) end
+            end
+            if quest>0 then parts[#parts+1]="Quest gold: "..H.coins(quest) end
+            card(6,"Spent",H.short(spent),"net "..(net<0 and "-" or "")..H.short(math.abs(rate(net,t))).." / hour",
+                {"Spent and net","Repairs, vendor purchases and flights paid during the hunt. Net is the estimate plus quest gold, minus spending: "
+                    ..(net<0 and "-" or "")..H.coins(math.abs(net)),table.concat(parts,"  •  ")})
+        end
         header(was and {"Item","Qty","At finish","Now","Price source"} or {"Item","Qty","Each","Total","Price source"})
         local keys={}
         for k in pairs(s.loot) do keys[#keys+1]=k end
@@ -428,6 +457,16 @@ function H.buildBook()
             tip:AddDoubleLine("Coins",H.coins(x.coins),.8,.8,.8,1,1,1)
             tip:AddDoubleLine("XP",H.group(x.xp).."  ("..H.group(math.floor(rate(x.xp,t))).."/h)",.8,.8,.8,1,1,1)
             if x.allKills and x.allKills~=x.kills then tip:AddDoubleLine("All kills",H.group(x.allKills),.8,.8,.8,1,1,1) end
+            local spent=H.spentTotal(x)
+            if (x.quest or 0)>0 then tip:AddDoubleLine("Quest gold",H.coins(x.quest),.8,.8,.8,1,1,1) end
+            if spent>0 then tip:AddDoubleLine("Spent",H.coins(spent),.8,.8,.8,.95,.4,.35) end
+            if spent>0 or (x.quest or 0)>0 then
+                local net=H.net(x,x.value)
+                tip:AddDoubleLine("Net at finish",(net<0 and "-" or "")..H.coins(math.abs(net)),.8,.8,.8,1,.84,.3)
+            end
+            for _,b in ipairs(x.big or {}) do
+                tip:AddDoubleLine(STAR.." "..U.itemName(b.link)..(b.n>1 and (" x"..b.n) or ""),H.short(b.each*b.n),.8,.8,.8,1,.84,.3)
+            end
             local extra=tags(x)
             if #extra>0 then tip:AddLine(table.concat(extra,", "),.56,.6,.66) end
             tip:AddLine("Click to view items and prices.",.56,.6,.66)
@@ -443,7 +482,7 @@ function H.buildBook()
             local c=r.cells
             c[1]:SetText(U.paint("dim","#")..x.id)
             c[2]:SetText(day(x.finish))
-            c[3]:SetText(x.name and U.paint("text",x.name) or x.zone or "")
+            c[3]:SetText((x.big and #x.big>0 and (STAR.." ") or "")..(x.name and U.paint("text",x.name) or x.zone or ""))
             c[4]:SetText(H.duration(x.seconds))
             c[5]:SetText(H.group(x.allKills or x.kills))
             c[6]:SetText(x.xp>0 and H.group(math.floor(rate(x.xp,t))) or U.paint("dim","-"))
@@ -565,8 +604,8 @@ function H.buildBook()
     st=pages.Settings
     local CATS={"General","Tracker","Hunting","Gathering","Alerts","Tooltips","Prices","Data"}
     local CAT_TIP={General="Look, scale, minimap button and windows.",Tracker="Lines and rows in the compact tracker.",
-        Hunting="Auto-pause, auto-start, critters and ignored mobs.",Gathering="Herbs, ore, skinning and fishing.",
-        Alerts="Messages, sounds, bags and durability.",
+        Hunting="Auto-pause, auto-start, critters, ignored mobs and spending.",Gathering="Herbs, ore, skinning and fishing.",
+        Alerts="Messages, sounds, bags, durability and big drops.",
         Tooltips="What mob tooltips show.",Prices="How items are valued and which prices count.",
         Data="Mob database, history size and resetting settings."}
     st.cat="General"
@@ -674,6 +713,7 @@ function H.buildBook()
     heading(2,"Top lists")
     st.topMobs=slider(2,"Top mobs in a Free hunt","topMobs",0,10,1)
     st.topLoot=slider(2,"Most valuable loot","topLoot",0,10,1,function(v) return v==0 and "off" or tostring(v) end)
+    check(2,"lootJunk","Gray items in top loot","Off: vendor trash stays out of the most valuable loot. Details → Items still lists it.")
 
     page("Hunting")
     heading(1,"Auto-pause")
@@ -703,6 +743,10 @@ function H.buildBook()
         end,{"Stop ignoring","Counts this mob again in Free hunts."})
         r.del:SetPoint("RIGHT",r,"RIGHT",-4,0)
     end),104,"list")
+    heading(2,"Profit")
+    check(2,"trackSpending","Count spending","Repairs, vendor purchases and flights paid during a hunt, also while it is paused in town. Shown as spent and net.")
+    check(2,"questGold","Count quest gold","Gold from quest rewards during a hunt, as its own line. It is part of net, not of the estimate.")
+    check(2,"netValue","Show net value","The value line, its per-hour rate and the value goal count net: the estimate plus quest gold, minus spending.")
 
     page("Gathering")
     heading(1,"Gathering")
@@ -734,6 +778,9 @@ function H.buildBook()
     check(2,"alertsHunting","Only during hunts","Bag and durability alerts only while a hunt is running or paused.")
     check(2,"supplyMarker","Warning in the tracker","A small Bags or durability marker beside the clock, only while bags are low, filling within 30 minutes, or gear needs repair. Hover it for details.")
     note(2,"Each alert shows once when its level is crossed and again only after you free space or repair. In combat it waits until the fight ends.",60)
+    heading(2,"Big drops")
+    check(2,"alertDrop","Big drop alert","Once for each looted item worth at least the amount below each. The hunt is starred in History.")
+    st.dropWarn=slider(2,"Item worth at least","dropWarn",1,250,1,function(v) return v.."g" end)
 
     page("Tooltips")
     heading(1,"Mob tooltips")
@@ -808,12 +855,8 @@ function H.buildBook()
         hp.title:SetWidth(iw-270)
         hp.sub:SetWidth(iw)
         hp.empty:SetWidth(iw)
-        local cw=math.floor((iw-4*7)/5)
-        for i,c in ipairs(hp.cards) do
-            c:SetWidth(cw)
-            U.at(c,hp,10+(i-1)*(cw+7),104)
-            for _,t in ipairs({c.label,c.value,c.sub}) do t:SetWidth(cw-14) end
-        end
+        hp.width=iw
+        hp.placeCards()
         hp.list:resize(iw,math.floor((h-182-44)/20))
         hp.mobs:resize(iw,math.floor((h-182-44)/20))
         hp.nodes:resize(iw,math.floor((h-182-44)/20))

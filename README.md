@@ -24,7 +24,8 @@ HuntMaster turns farming into a goal with a finish line. Tell it what you are af
 - **Loot per mob.** Even with area loot, HuntMaster knows which corpse each item and coin came from: value per kill, drop rates and the best mob to farm.
 - **Mob tooltips.** Hover a mob you have farmed before, on any character, to see kills, value per kill and top drops.
 - **Gathering.** Herb, mining, skinning and fishing nodes per hour, value per node, node tooltips and gathering goals.
-- **Quiet alerts.** A "bags full in 12 min" forecast and low-durability warnings. Each alert fires once and waits until combat ends.
+- **Profit.** Repairs, vendor purchases and flights during a hunt, quest gold, and your **net** per hour. Set a value goal such as "earn 50g".
+- **Quiet alerts.** A "bags full in 12 min" forecast and low-durability warnings. Each alert fires once and waits until combat ends. A big-drop alert tells you when something valuable drops.
 - **Auto-pause** in town, on flights, while dead or idle, so your rates stay honest.
 - **Journal.** The current hunt by item, mob or node, a full history with records, presets, and a settings panel with categories.
 

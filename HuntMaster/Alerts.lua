@@ -175,6 +175,16 @@ function H.flushAlerts()
             if active() then show(msg) end
         end
     end
+    -- Big drops: every one shows, in the order they dropped.
+    local drops=queued.drop
+    queued.drop=nil
+    for _,msg in ipairs(drops or {}) do show(msg) end
+end
+-- Event alerts (big drops) queue like the others and show once combat ends.
+function H.queueAlert(kind,msg)
+    queued[kind]=queued[kind] or {}
+    table.insert(queued[kind],msg)
+    if not fighting() then H.flushAlerts() end
 end
 function H.alertEvent(event)
     if event=="PLAYER_REGEN_ENABLED" then H.flushAlerts() return end

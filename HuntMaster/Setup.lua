@@ -1,7 +1,7 @@
 local _,H=...
 local U=H.U
 -- Default size and bounds; extra height is shared by the mob and item lists.
-local W0,H0,MAXW,MAXH=440,488,680,840
+local W0,H0,MAXW,MAXH=440,514,680,840
 local LIST=3 -- default rows in each list
 local ROW=22
 local MODES={"Individual","Combined","Free"}
@@ -273,6 +273,13 @@ function H.buildSetup()
     f.minutes=field(f,46,20,function(v) if d.state=="setup" then d.minutes=v else H.setTimer(v) end end)
     f.minLabel=U.text(f,"small","dim")
     f.minLabel:SetText("min")
+    -- Value goal: whole gold of value (est., or net when spending is subtracted).
+    f.valueLabel=U.text(f,"small","dim")
+    f.valueLabel:SetText("Value goal")
+    f.value=field(f,56,20,function(v)
+        d.valueGoal=math.max(0,math.floor(tonumber(v) or 0))
+    end)
+    f.valueHelp=U.text(f,"small","dim")
     f.ruleHelp=U.text(f,"small","dim")
 
     -- Footer
@@ -320,7 +327,11 @@ function H.buildSetup()
         U.right(f.minLabel,f,10,y+24)
         U.right(f.minutes,f,36,y+20)
         U.right(f.timerLabel,f,86,y+24)
-        U.at(f.ruleHelp,f,10,y+45)
+        U.at(f.valueLabel,f,10,y+48)
+        U.at(f.value,f,76,y+44)
+        U.at(f.valueHelp,f,138,y+48)
+        f.valueHelp:SetWidth(w-148)
+        U.at(f.ruleHelp,f,10,y+71)
         f.ruleHelp:SetWidth(w-20)
         f.ready:SetWidth(w-20)
     end
@@ -382,6 +393,8 @@ function H.buildSetup()
         f.totalLabel:SetShown(d.mode=="Combined")
         U.number(f.goal,d.goal)
         U.number(f.minutes,d.minutes)
+        U.number(f.value,d.valueGoal or 0)
+        f.valueHelp:SetText((d.valueGoal or 0)>0 and ("g  •  finish at "..d.valueGoal.."g "..(d.settings.netValue and "net" or "est.")) or "g  •  0 = none")
         f.modeHelp:SetText(MODE_HELP[d.mode] or "")
         f.ruleHelp:SetText((RULE_HELP[d.rule] or "")..U.paint("dim",d.minutes>0 and ("  Timer: "..d.minutes.." active min.") or "  0 min = no timer."))
         f.mobHead[1]:SetShown(d.mode=="Individual")

@@ -16,6 +16,7 @@ The TOC loads files in this order, and each file may use what the files before i
 | `Bestiary.lua` | ~250 | Account-wide mob and node knowledge (`HuntMasterShared`), mob tooltips |
 | `Drops.lua` | ~240 | Drop-rate ETA engine for item goals (`H.dropInfo`, `H.dropTip`, `H.huntEta`) |
 | `Alerts.lua` | ~230 | Bag space forecast, durability, quiet alerts, auto-start and auto-finish |
+| `Profit.lua` | ~140 | Spending and quest gold from money changes by window (merchant, flight master, quest reward), net value (`H.net`, `H.shownValue`), big-drop alerts, the value goal (`H.valueTarget`) |
 | `Gather.lua` | ~270 | Gathering nodes (herb, ore, skinning, fishing), type goals, node tooltips |
 | `UI.lua` | ~450 | Widget kit `H.U`: windows, buttons, segments, lists, sliders, checks, tooltips, colors, resizing |
 | `Setup.lua` | ~420 | New Hunt / Edit Hunt window and the gathering picker |
@@ -30,7 +31,8 @@ When you add a file, add it to `HuntMaster.toc` in the right place. `scripts/hm.
 
 - **`HuntMasterDB`** (per character), referred to as `d` (`H.db`), with settings `S` (`d.settings`):
   - Hunt setup: `state`, `mode` (Individual, Combined, Free), `rule` (All, Any, Kills, Loot, Time), `minutes`, `mobs` (`{id,name,goal,n}`), `items` (`{id,item=true,goal,n,bags}` or type goals such as `"any:herb"`)
-  - `session`: the running hunt: `loot`, `coins`, `xp`, `ledger` (per npcID), `nodes` (per node key), `zone`, `start`, `offset`
+  - `session`: the running hunt: `loot`, `coins`, `xp`, `ledger` (per npcID), `nodes` (per node key), `spent` (`repair`, `vendor`, `travel`), `quest`, `big` (big drops), `zone`, `start`, `offset`
+  - `valueGoal`: the value goal in whole gold (0 = none)
   - `history`, `records`, `presets`, `quotes`, `names`, `critters`, `ignore`, `layout`, `serial`, `version`
 - **`HuntMasterShared`** (account): `{version=1, mobs, seeded, nodes, nodeNames}`. It is filled only when a hunt is saved (`H.absorb`), so the running hunt is added on top (`H.liveSession`) and nothing is counted twice.
 

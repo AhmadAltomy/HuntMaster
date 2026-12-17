@@ -84,9 +84,10 @@ f:SetScript("OnEvent",function(self,event,a,b,...)
         HuntMasterDB=H.db
         HuntMasterShared=H.initShared(HuntMasterShared)
         H.seedShared()
+        H.moneyBaseline()
         H.resetRates()
         H.ui()
-        for _,events in ipairs({H.gainEvents,H.marketEvents,H.interactionEvents,AUTO}) do
+        for _,events in ipairs({H.gainEvents,H.marketEvents,H.interactionEvents,H.profitEvents,AUTO}) do
             for e in pairs(events) do pcall(self.RegisterEvent,self,e) end
         end
         for _,e in ipairs({"PLAYER_TARGET_CHANGED","PARTY_KILL","UNIT_HEALTH","UNIT_THREAT_LIST_UPDATE","CHAT_MSG_COMBAT_XP_GAIN",
@@ -97,6 +98,7 @@ f:SetScript("OnEvent",function(self,event,a,b,...)
         return
     end
     if H.interactionEvents[event] then H.interaction(event,a) end
+    if H.profitEvents[event] and H.profitEvent(event) then return end
     if H.alertEvents[event] then
         H.alertEvent(event)
         if event=="UPDATE_INVENTORY_DURABILITY" or event=="PLAYER_REGEN_ENABLED" then return end

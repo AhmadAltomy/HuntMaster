@@ -390,5 +390,6 @@ end
 -- Prices read 0 until the client has an item's details: refresh when they arrive.
 function H.itemInfo()
     H.cachedSession=nil
+    H.dropRetry()
     H.dirty=H.dirty or GetTime()
 end

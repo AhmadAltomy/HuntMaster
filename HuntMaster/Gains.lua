@@ -140,6 +140,7 @@ function H.gain(event,a,line)
         item.n=item.n+n
         s.loot[key]=item
         H.attributeItem(key,n)
+        H.checkDrop(key,n)
         H.note("loot",n,key)
         H.activity()
         for _,g in ipairs(d.items) do

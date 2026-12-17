@@ -1,4 +1,4 @@
-# HuntMaster 3.3.2
+# HuntMaster 3.4.0
 
 For WoW Forever 1.60.1 (16001). Extract HuntMaster into _forever_/Interface/AddOns so HuntMaster.toc sits directly inside HuntMaster. Restart the client after installing or updating (a /reload is not enough when a release adds files). What changed in each version is in CHANGELOG.md on the project page: https://github.com/AhmadAltomy/HuntMaster. Saved hunts, presets and settings from 1.1.0 and 2.x load unchanged; Unlimited hunts and presets become Free.
 
@@ -17,6 +17,7 @@ Click the minimap icon or use /hm to open **New Hunt**:
 - **Targets**: target a hostile creature and click Add Target. Each entry uses its NPC ID. Choose Individual (a goal per mob), Combined (one shared total) or Free (count every kill, no kill goal).
 - **Item goals**: drag a bag item onto the box, or click the box and shift-click an item. Set the quantity and pick **Loot** (newly collected) or **Bags** (your bag count, starting items included).
 - **Finish**: All, Any, Kills, Loot or Time, with a timer in active minutes (0 = off).
+- **Value goal**: earn a set amount of gold, such as 50g, counted as the estimated value (coins plus items). It is a goal like an item goal: a row with a bar and an ETA, and it finishes the hunt under All, Any and Loot (0 = none).
 
 Presets and Journal buttons sit in the title bar. Drag the bottom-right corner to make the window larger.
 
@@ -28,7 +29,7 @@ The compact tracker shows:
 
 - the state (Hunting, Paused, Paused: in town, Complete) and, under it, the progress (with the ETA in goal hunts) and the active time, or the time left when the hunt has a timer
 - **rows**: goal mobs and item goals. In a Free hunt, the **top mobs** by kills (3 by default) with "+N more mobs"
-- the **most valuable loot** of the hunt (3 by default; item goals are not repeated)
+- the **most valuable loot** of the hunt (3 by default; item goals are not repeated, gray items are left out unless Settings → Tracker includes them)
 - three lines, as in 2.2:
   - **kills/h**, with the ETA (goal hunts) or the time left (timed hunts) on the right
   - **XP/h**, with the time to your next level on the right (hidden at the level cap)
@@ -37,7 +38,7 @@ The compact tracker shows:
 Hover a line for what is behind it:
 - **Kills**: total, the last 15 minutes, goal and ETA, most killed mob, active time
 - **XP**: total, the last 15 minutes, time to the next level, and XP from kills, quests and other, and the rested bonus
-- **Value**: total, the last 15 minutes, coins, and items at auction and at vendor prices
+- **Value**: total, the last 15 minutes, coins, and items at auction and at vendor prices, gray items (junk), and spending, quest gold and net once there are any
 
 Rates show "-" during the first active minute, when one kill or coin would read as a huge rate. Settings → Tracker lines turns each line on or off.
 
@@ -49,6 +50,7 @@ Pause, **Edit**, **+** (Details) and the journal book sit on the first line. Hov
   - **Mobs**: every mob with its kills, rate per hour and share of all kills, with a share bar (goal mobs show their goal bar instead), corrections (- and +), and other kills marked "not a goal"
   - **Items**: item goals, then everything else you looted, most valuable first, with quantity, value and value each
 - the active time with the ETA or time left, then kills, XP and value lines with totals, rates per hour, the last 15 minutes and the time to level; the coins part of the value is on the right
+- once you spend money or earn quest gold during the hunt, one more line: `spent 3.1g  •  quest 2g  •  net 42.1g  •  28g/h`
 - Reset and Stop
 
 "Now" rates (the last 15 minutes) appear once the hunt has 15 active minutes, when they can differ from the average. The hunt's zone is where most of its kills happen, so a hunt started in town is named after where you farmed.
@@ -100,6 +102,17 @@ Herbs, mining veins, skinning and fishing count as **nodes**, with what each yie
 - **Tracker**: nothing extra while all is well. When free bag slots are at the warning level (5), the bags will be full within 30 minutes at your recent pace, or your gear needs repair, a small marker appears beside the clock: `Bags 4` or `28%`, orange, red when critical. Hover it for free slots, when the bags will be full and the lowest durability. Details shows the same as one line.
 - **Alerts**: a chat line and a sound once when free slots reach 5, once when the bags are full, once at 30% durability and once at 10%. An alert shows again only after you free 3 slots or repair 10% above its level. In combat it waits until the fight ends. Only normal bags count, not profession or reagent bags.
 - Settings → Alerts: each alert on or off, the levels, chat only, chat and sound, or a message in the middle of the screen, only during hunts (on by default), and the tracker marker.
+
+## Spending and net profit
+
+- **Spending**: repairs, vendor purchases and flights paid during a hunt, also while it is paused in town. Guild-paid repairs cost you nothing and are not counted. Trades, mail and the Auction House are not spending.
+- **Quest gold**: gold from quest rewards during a hunt, as its own amount. It is part of net, not of the estimate.
+- **Net** = the estimate + quest gold − spending. It shows in the Details line above, the value hover, the Journal's **Spent** card and History hovers.
+- Settings → Hunting → Profit: turn spending or quest gold off, or **Show net value** so the value line, its per-hour rate and the value goal count net.
+
+## Big drops
+
+A chat line and a sound when you loot an item worth at least 10g each (Settings → Alerts → Big drops sets the amount). In combat it waits until the fight ends. Hunts with a big drop get a star in History, and their hover lists the drops.
 
 ## Auto-start and auto-finish
 

@@ -12,7 +12,7 @@ function H.newSession()
     local zone=GetRealZoneText and GetRealZoneText()
     if zone=="" or (issecretvalue and issecretvalue(zone)) then zone=nil end
     d.session={id=d.serial,loot={},xp=0,coins=0,start=H.now(),offset=0,zone=zone,
-        ledger={},killXP=0,rested=0,skip={},nodes={}}
+        ledger={},killXP=0,rested=0,skip={},nodes={},spent={},quest=0}
     if H.resetRates then H.resetRates() end
     d.deadline=d.minutes>0 and d.minutes*60 or nil
     H.finalXP=nil
@@ -50,6 +50,9 @@ function H.migrate(d)
         end
     end
     if s and not s.nodes then s.nodes={} end
+    -- 3.4.0: spending, quest gold and the value goal. Older hunts read these as 0.
+    if s and not s.spent then s.spent,s.quest={},s.quest or 0 end
+    d.valueGoal=d.valueGoal or 0
     d.version=6
 end
 H.DEFAULTS={opacity=94,scale=100,density="Comfortable",showRate=true,showXP=true,showGold=true,
@@ -63,8 +66,10 @@ H.DEFAULTS={opacity=94,scale=100,density="Comfortable",showRate=true,showXP=true
     alertBags=true,bagWarn=5,alertDurability=true,durWarn=30,alertStyle="Sound",alertsHunting=true,supplyMarker=true,
     autoStart="Off",autoStartAs="Free",autoDungeons=false,autoFinish=0,
     -- 3.3.0
-    gather=true,gatherLine="Auto",gatherSkin=true,gatherFish=true,nodeTips=true}
-local keys={"mobs","items","mode","goal","rule","minutes"}
+    gather=true,gatherLine="Auto",gatherSkin=true,gatherFish=true,nodeTips=true,
+    -- 3.4.0
+    trackSpending=true,netValue=false,questGold=true,alertDrop=true,dropWarn=10,lootJunk=false}
+local keys={"mobs","items","mode","goal","rule","minutes","valueGoal"}
 function H.config()
     local out={}
     for _,k in ipairs(keys) do out[k]=H.copy(H.db[k]) end
@@ -76,14 +81,16 @@ end
 function H.loadPreset(t)
     if H.db.state~="setup" then return end
     for _,k in ipairs(keys) do H.db[k]=H.copy(t[k]) end
+    H.db.valueGoal=H.db.valueGoal or 0
 end
 function H.validate()
     local d=H.db
     local kills=#d.mobs>0 and d.mode~="Free"
     if d.rule=="Kills" and not kills then return "Set a fixed kill goal." end
-    if d.rule=="Loot" and #d.items==0 then return "Add an item goal." end
+    local value=(d.valueGoal or 0)>0
+    if d.rule=="Loot" and #d.items==0 and not value then return "Add an item goal." end
     if d.rule=="Time" and d.minutes==0 then return "Enter a time limit in minutes." end
-    if #d.mobs+#d.items==0 and d.minutes==0 and d.mode~="Free" then return "Add a target, item or timer, or choose Free." end
+    if #d.mobs+#d.items==0 and d.minutes==0 and d.mode~="Free" and not value then return "Add a target, item or timer, or choose Free." end
     for _,g in ipairs(d.items) do if g.goal<1 then return "Enter positive item goals." end end
 end
 function H.bags()
@@ -110,6 +117,8 @@ function H.remaining()
         else for _,m in ipairs(d.mobs) do if m.n<m.goal then left=left+1 end end end
     end
     for _,g in ipairs(d.items) do if g.n<g.goal then left=left+1 end end
+    local t=H.valueTarget and H.valueTarget()
+    if t and t.n<t.goal then left=left+1 end
     return left
 end
 function H.evaluate(correction)
@@ -126,6 +135,8 @@ function H.evaluate(correction)
     end
     if d.rule~="Kills" then
         for _,g in ipairs(d.items) do check(g.n,g.goal) end
+        local t=H.valueTarget and H.valueTarget()
+        if t then check(t.n,t.goal) end
     end
     local met=goals>0 and d.rule~="Time" and (hits==goals or (d.rule=="Any" and hits>0))
     local timeUp=d.deadline and d.elapsed>=d.deadline

@@ -10,6 +10,20 @@ The Lua simulations in `tests/` run the whole addon against stubbed game APIs, b
 
 ## Pending checks by version
 
+### 3.4.0
+
+Needs a full client restart (new file).
+
+- during a hunt, repair at a vendor, buy something and take a flight: the Details spent line appears, and the value hover lists repairs, vendor purchases and flights with the right amounts
+- repair while the hunt is paused in town: it still counts
+- a guild-paid repair, a trade and sending mail: nothing is counted
+- turn in a quest with a gold reward: Quest gold shows, and "incl. coins" does not change
+- Journal → Current hunt: the sixth card, Spent, fits at the smallest window width
+- loot an item worth over the Big drops amount (lower the slider to test), once out of combat and once in combat: one alert each, the second after the fight; a star on the hunt in History
+- gray items are missing from the compact top loot but listed in Details → Items; the junk total is in the value hover
+- New Hunt: set a value goal of a few gold, start, and watch the goal row, its ETA, the goal-reached message and Complete
+- Settings → Hunting → Show net value: the value line reads "net"
+
 ### 3.3.2
 
 - the AddOns list shows HuntMaster 3.3.2 with the new notes; nothing else changed

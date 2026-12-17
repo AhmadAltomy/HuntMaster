@@ -82,7 +82,7 @@ end
 function H.value(s,force)
     local now=H.now()
     if not force and H.cachedSession==s and H.expires>now then return H.cachedValue end
-    local v={total=s.coins,auction=0,vendor=0,missing=0,loading=0,lines={}}
+    local v={total=s.coins,auction=0,vendor=0,missing=0,loading=0,junk=0,lines={}}
     local expires=now+30
     for key,item in pairs(s.loot) do
         local q=quote(item)
@@ -95,6 +95,9 @@ function H.value(s,force)
         v[bucket]=v[bucket]+amount
         v.total=v.total+amount
         if amount==0 then v.missing=v.missing+item.n end
+        -- Gray (Poor quality) items: vendor trash, totalled and kept out of the top loot.
+        q.junk=select(3,C_Item.GetItemInfo(item.link))==0 or nil
+        if q.junk then v.junk=v.junk+amount end
         v.lines[key]=q
     end
     H.cachedSession,H.cachedValue,H.expires=s,v,expires
@@ -113,6 +116,12 @@ function H.itemWorth(id)
     return v
 end
 function H.worthReset() worthCache={} end
+-- One looted item at what it counts for, or nil while its details are loading.
+function H.itemNet(item)
+    local q=quote(item)
+    if q.source=="Loading" then return end
+    return (worth(q))
+end
 function H.money(v)
     v=math.floor(v+.5)
     return ("%dg %02ds %02dc"):format(math.floor(v/10000),math.floor(v/100)%100,v%100)

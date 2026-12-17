@@ -4,6 +4,22 @@ All notable changes to HuntMaster. The format follows [Keep a Changelog](https:/
 
 ## [Unreleased]
 
+## [3.4.0] - 2026-12-11
+
+### Added
+- Spending during a hunt: repairs, vendor purchases and flights, also while paused in town.
+- Quest gold as its own amount, and **net** value (estimate plus quest gold, minus spending).
+- Details shows a spent and net line once you spend; the value hover, a Journal **Spent** card and History hovers break it down.
+- Settings → Hunting → Profit: count spending, count quest gold, and **Show net value** for the value line.
+- **Value goal** in New Hunt ("earn 50g"): a goal row with a bar, an ETA and a goal-reached message.
+- **Big-drop alert** for an item worth at least a set amount (10g by default), queued until combat ends; starred hunts in History.
+- A junk total (gray items) in the value hover and the Journal's Vendor card.
+
+### Changed
+- Gray items stay out of the compact top loot (Settings → Tracker brings them back); Details → Items still lists them.
+- New Hunt is a little taller to fit the value goal.
+- Restart the client after updating.
+
 ## [3.3.2] - 2026-12-09
 
 ### Changed

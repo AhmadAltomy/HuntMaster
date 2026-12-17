@@ -32,13 +32,16 @@ LOOT_MONEY_SPLIT="Your share of the loot is %s."
 YOU_LOOT_MONEY_GUILD="You loot %s (%s deposited to guild bank)"
 GOLD_AMOUNT,SILVER_AMOUNT,COPPER_AMOUNT="%d Gold","%d Silver","%d Copper"
 
--- Items: name, vendor price, bind type, stack size.
+-- Items: name, vendor price, bind type, stack size, quality (default 1; 0 is gray).
 local items={
     [4306]={"Silk Cloth",150,0,200},
     [2589]={"Linen Cloth",13,0,200},
     [9999]={"Soulbound Ring",500,1,1},
     [7777]={"Unsellable Trinket",0,0,1},
     [1234]={"Sword",1000,2,1},
+    [3300]={"Broken Fang",25,0,20,0},
+    [5000]={"Fine Gem",150000,0,20},
+    [5001]={"Rare Pelt",200000,0,20},
 }
 local bags={}
 C_Item={
@@ -46,7 +49,7 @@ C_Item={
         local id=tonumber(x) or tonumber(tostring(x):match("item:(%d+)"))
         local i=items[id]
         if not i then return end
-        return i[1],nil,1,10,1,"","",i[4],"",0,i[2],0,0,i[3]
+        return i[1],nil,i[5] or 1,10,1,"","",i[4],"",0,i[2],0,0,i[3]
     end,
     GetItemCount=function(id) return bags[id] or 0 end,
     GetItemMaxStackSizeByID=function(id) return items[id] and items[id][4] end,
@@ -960,7 +963,7 @@ Hi=J.pages.History
 assert(d.layout.journal.w==900 and Hi.list.count==math.floor((700-122)/22))
 assert(J.pages.Current.list.count==math.floor((700-226)/20))
 S=HuntMasterSetup
-drag(S,500,488+6*22)
+drag(S,500,514+6*22)
 assert(S.mobs.count==6 and S.items.count==6)
 reload()
 J,S=HuntMasterJournal,HuntMasterSetup
@@ -1856,4 +1859,200 @@ assert(H.detailTab()=="Mobs","each hunt starts on its default tab")
 H.action("stop")
 d.expanded=nil
 pass("3.3.1: Details tabs, default per hunt, counts, empty tab")
+end
+
+---------------------------------------------------------------- 22. Profit: spending, quest gold, net, big drops, junk, value goal (3.4)
+do
+local money=500000
+function GetMoney() return money end
+local hooked={}
+function hooksecurefunc(name,fn) if type(name)=="string" then hooked[name]=fn end end
+function BuyMerchantItem() end
+function BuybackItem() end
+local combat=false
+function InCombatLockdown() return combat end
+local function pay(n) money=money-n event("PLAYER_MONEY") end
+local function earn(n) money=money+n event("PLAYER_MONEY") end
+local function count(text) local n=0 for _,p in ipairs(printed) do if p:find(text,1,true) then n=n+1 end end return n end
+HuntMasterShared=nil
+bags={}
+fresh({mobs={},items={},rule="All",mode="Free"})
+d.settings.idleMinutes=0
+for i=#printed,1,-1 do printed[i]=nil end
+assert(hooked.BuyMerchantItem and hooked.BuybackItem,"purchases are hooked")
+local T=HuntMasterTracker
+-- Nothing is booked outside a hunt.
+event("MERCHANT_SHOW") pay(1000) event("MERCHANT_CLOSED")
+wait(4)
+H.action("start") d.expanded=true H.refresh()
+local s=d.session
+assert(s.quest==0 and next(s.spent)==nil and not T.spent.shown,"no spent line before spending")
+tick(600)
+-- At a merchant: hooked purchases are vendor spending, any other drop is a repair; sales are not counted.
+event("MERCHANT_SHOW")
+hooked.BuyMerchantItem(1,5) pay(2500)
+pay(30000)
+hooked.BuybackItem(1) pay(400)
+earn(800)
+event("MERCHANT_CLOSED")
+assert(s.spent.vendor==2900 and s.spent.repair==30000)
+wait(4) pay(100)
+event("MAIL_SHOW") pay(3000) event("MAIL_CLOSED") wait(4)
+event("TRADE_SHOW") pay(3000) event("TRADE_CLOSED") wait(4)
+assert(H.spentTotal(s)==32900,"mail, trade and drops away from a merchant are not spending")
+-- A flight is paid as the map closes.
+event("TAXIMAP_OPENED") event("TAXIMAP_CLOSED") pay(1500)
+assert(s.spent.travel==1500)
+-- Paused in town: repairs still count.
+wait(4)
+H.action("pause")
+event("MERCHANT_SHOW") pay(5000) event("MERCHANT_CLOSED")
+assert(s.spent.repair==35000)
+H.action("resume")
+-- Quest gold only at the quest reward window; loot coins only from chat.
+wait(4)
+event("QUEST_COMPLETE") earn(20000) event("QUEST_FINISHED")
+assert(s.quest==20000)
+wait(4)
+chat("CHAT_MSG_MONEY","You loot 1 Gold") earn(10000)
+assert(s.coins==10000 and s.quest==20000,"loot coins are not quest gold")
+-- Net: 1g coins + 2g quest - 3.94g spent.
+assert(H.spentTotal(s)==39400 and H.net(s)==-9400)
+H.refresh() tick(1)
+assert(T.spent.shown and T.spent.text:find("spent 3.9g",1,true) and T.spent.text:find("quest 2g",1,true) and T.spent.text:find("net -94s",1,true))
+local tip=tipOf(T.spentHit)
+assert(tip:find("Quest gold=",1,true) and tip:find("Spent=",1,true) and tip:find("repairs=",1,true) and tip:find("flights=",1,true) and tip:find("Net=",1,true))
+assert(T.stats.earned.left.text:find("1g est.",1,true))
+d.settings.netValue=true tick(1)
+assert(T.stats.earned.left.text:find("-94s net",1,true) and T.spent.text:find("est. 1g",1,true),"net replaces est. when chosen")
+d.settings.netValue=false
+-- Turned off: nothing more is booked.
+d.settings.trackSpending,d.settings.questGold=false,false
+event("MERCHANT_SHOW") pay(1000) event("MERCHANT_CLOSED") wait(4)
+event("QUEST_COMPLETE") earn(1000) event("QUEST_FINISHED") wait(4)
+assert(H.spentTotal(s)==39400 and s.quest==20000)
+d.settings.trackSpending,d.settings.questGold=true,true
+-- Journal: the Spent card appears with spending.
+H.book("Current")
+local CJ=HuntMasterJournal.pages.Current
+assert(CJ.cards[6].shown and CJ.cards[6].label.text=="Spent" and CJ.cards[6].value.text=="3.9g")
+HuntMasterJournal:Hide()
+
+-- Big drops: once per item worth at least the setting each, after combat.
+loot(5000,1)
+assert(count("Big drop:")==1 and s.big[1].each==150000 and s.big[1].n==1)
+loot(4306,1)
+assert(count("Big drop:")==1,"cheap loot is not a big drop")
+combat=true
+loot(5000,2)
+assert(count("Big drop:")==1 and #s.big==2)
+combat=false
+event("PLAYER_REGEN_ENABLED")
+assert(count("Big drop:")==2 and said("x2, ~30g"))
+-- A price still loading is checked when the item's details arrive.
+local pelt=items[5001]
+local l=link(5001)
+items[5001]=nil
+chat("CHAT_MSG_LOOT","You receive loot: "..l..".")
+assert(count("Big drop:")==2)
+items[5001]=pelt
+event("GET_ITEM_INFO_RECEIVED")
+assert(count("Big drop:")==3 and s.big[3].each==200000)
+d.settings.alertDrop=false
+loot(5000,1)
+assert(#s.big==3,"the alert can be turned off")
+d.settings.alertDrop=true
+
+-- Junk: gray items stay out of the compact top loot, but Details lists them.
+loot(3300,4)
+local v=H.value(s,true)
+assert(v.junk==100 and v.lines["3300:0"].junk)
+local function listed(rows,id)
+    for _,r in ipairs(rows) do if r.shown and r.loot and r.loot.item.id==id then return true end end
+end
+d.settings.topLoot=10 d.expanded=nil H.refresh()
+assert(listed(T.mini.rows,5000) and not listed(T.mini.rows,3300))
+d.settings.lootJunk=true H.refresh()
+assert(listed(T.mini.rows,3300))
+d.settings.lootJunk=false
+d.expanded=true d.tab={name="Items",hunt=s.id} H.refresh()
+assert(listed(T.rows,3300),"Details lists gray items")
+assert(tipOf(T.mini.lines[3].hit):find("gray items (junk)=",1,true))
+H.action("stop")
+local r=d.history[1]
+assert(r.spent.repair==35000 and r.quest==20000 and #r.big==3,"history keeps spending, quest gold and big drops")
+H.book("History")
+local Hi=HuntMasterJournal.pages.History
+assert(Hi.list.rows[1].cells[3].text:find("UI-RaidTargetingIcon_1",1,true))
+tip=tipOf(Hi.list.rows[1])
+assert(tip:find("Net at finish=",1,true) and tip:find("Fine Gem",1,true))
+HuntMasterJournal:Hide()
+
+-- Value goal: validation, the goal row, ETA, completion and its message.
+fresh({mobs={},items={},rule="All",mode="Individual"})
+d.settings.idleMinutes=0
+assert(H.validate()=="Add a target, item or timer, or choose Free.")
+local Su=HuntMasterSetup
+Su:Show() H.drawSetup()
+Su.value.scripts.OnTextChanged(setmetatable({GetNumber=function() return 2 end},{__index=Su.value}),true)
+assert(d.valueGoal==2 and H.validate()==nil)
+assert(Su.valueHelp.text:find("finish at 2g est.",1,true))
+d.rule="Loot" assert(H.validate()==nil,"a value goal is enough for the Loot rule")
+d.presets.value=H.config()
+Su:Hide()
+H.action("start") d.expanded=nil H.refresh()
+T=HuntMasterTracker
+assert(T.mini.rows[1].shown and T.mini.rows[1].mob.worth and T.mini.rows[1].name.text=="Value goal")
+assert(T.mini.rows[1].count.text:find("0g",1,true) and H.remaining()==1)
+assert(tipOf(T.mini.rows[1]):find("Value goal",1,true))
+chat("CHAT_MSG_MONEY","You loot 1 Gold")
+tick(60)
+assert(H.valueTarget().n==1 and H.huntEta()==60)
+assert(T.mini.sub.text=="1g of 2g  •  50%")
+d.expanded=true H.refresh()
+assert(H.detailTab()=="Items" and T.rows[1].mob.worth and T.rows[1].name.text:find("Value goal",1,true)
+    and T.rows[1].info.text=="1g / 2g  •  50%  •  in 1m")
+d.expanded=nil H.refresh()
+chat("CHAT_MSG_MONEY","You loot 1 Gold")
+assert(d.state=="complete" and said("Value goal reached (2g)"))
+H.action("stop")
+assert(d.history[1].config.valueGoal==2)
+-- Kill rule: the value goal is only tracked.
+d.mobs,d.rule={mob(5)},"Kills"
+H.action("start")
+chat("CHAT_MSG_MONEY","You loot 3 Gold")
+assert(d.state=="running")
+H.action("stop")
+-- Net value: spending holds the goal back.
+d.mobs,d.rule,d.valueGoal={},"All",1
+d.settings.netValue=true
+H.action("start")
+event("MERCHANT_SHOW") pay(5000) event("MERCHANT_CLOSED") wait(4)
+chat("CHAT_MSG_MONEY","You loot 1 Gold")
+assert(d.state=="running" and H.valueTarget().n==0)
+chat("CHAT_MSG_MONEY","You loot 50 Silver")
+assert(d.state=="complete")
+H.action("stop")
+d.settings.netValue=false
+-- A quick Free hunt clears the value goal and gives the setup back; presets keep it.
+H.action("free")
+assert(d.valueGoal==0)
+H.action("stop")
+assert(d.valueGoal==1)
+H.loadPreset(d.presets.value)
+assert(d.valueGoal==2)
+d.presets.old={mobs={},items={},mode="Free",goal=100,rule="All",minutes=0}
+H.loadPreset(d.presets.old)
+assert(d.valueGoal==0,"presets from before 3.4 have no value goal")
+
+-- A 3.3 save: the running hunt gets spending fields.
+H.action("free")
+local old=H.copy(HuntMasterDB)
+old.session.spent,old.session.quest,old.valueGoal=nil,nil,nil
+boot(old)
+assert(d.session.spent and d.session.quest==0 and d.valueGoal==0)
+H.action("stop")
+GetMoney,BuyMerchantItem,BuybackItem,InCombatLockdown=nil,nil,nil,nil
+hooksecurefunc=function() end
+pass("3.4: spending by window, quest gold, net and its setting, Spent card, big drops in and after combat, junk, value goal, history")
 end

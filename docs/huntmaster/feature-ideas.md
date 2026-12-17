@@ -19,10 +19,10 @@ The backlog of features that could be added to HuntMaster after 3.0.5. Backgroun
 | # | Feature | Effort | Status | Description |
 |---|---|---|---|---|
 | 1 | **Drop-rate ETA for item goals** | M | Done (3.1.0) | Estimates kills or nodes left and time left for each item goal from the observed drop rate. Shows which mobs drop the item and how often, with a confidence level. In New Hunt, suggests the best mob for an item. |
-| 2 | Spending and net profit | M | Idea | Tracks repairs and vendor purchases during a hunt. Details and the Journal show "spent • net/h". A setting subtracts spending from the per-hour value. |
-| 3 | Quest income line | S | Idea | Quest gold and reward items as their own line in Details, the Journal and History, so questing and grinding are told apart. |
+| 2 | **Spending and net profit** | M | Done (3.4.0) | Tracks repairs and vendor purchases during a hunt. Details and the Journal show "spent • net/h". A setting subtracts spending from the per-hour value. |
+| 3 | **Quest income line** | S | Done (3.4.0, gold only) | Quest gold and reward items as their own line in Details, the Journal and History, so questing and grinding are told apart. |
 | 4 | **Mob tooltips** | S | Done (3.1.0) | The mob's tooltip shows kills, gold per kill, XP per kill and top drops with rates, from all saved hunts. Also highlights an item goal that this mob drops. |
-| 5 | Big-drop alert | S | Idea | A sound and a chat line when one item is worth more than a set amount. A ★ marks such hunts in History. |
+| 5 | **Big-drop alert** | S | Done (3.4.0) | A sound and a chat line when one item is worth more than a set amount. A ★ marks such hunts in History. |
 | 6 | **Bag and durability alerts with forecast** | S | Done (3.2.0) | Free slots and "bags full in ~25 min"; low-durability warning. One alert per threshold crossing, never during combat. |
 
 ## Tier 2: insights
@@ -53,11 +53,19 @@ The backlog of features that could be added to HuntMaster after 3.0.5. Backgroun
 | Idea | Effort | Status | Description |
 |---|---|---|---|
 | **Settings overhaul** | M | Done (3.1.0) | A settings window with categories: General, Tracker, Hunting, Alerts, Gathering, Tooltips, Prices, Data. Listed in Options → AddOns. Reset per page. |
-| Loot quality filter and junk total | S | Idea | Hide gray items from the top loot. Show a junk (vendor trash) total in the Journal. |
+| **Loot quality filter and junk total** | S | Done (3.4.0) | Hide gray items from the top loot. Show a junk (vendor trash) total in the Journal. |
 | Price-source controls | S | Done (3.1.0) | Turn HuntMaster scans, NaowhForever and Auctionator on or off; choose the maximum quote age (1, 3 or 7 days). |
 | Kills-to-level | S | Idea | "~140 kills to level" in the XP hover, from the average XP per kill. |
-| Gold-target goal | S | Idea | A goal of "earn 50g" alongside kill and item goals. |
+| **Gold-target goal** | S | Done (3.4.0) | A goal of "earn 50g" alongside kill and item goals. |
 | Account-wide mob and node database | S | Done (3.1.0 mobs, 3.3.0 nodes) | Shared by all characters through a new `SavedVariables` entry. |
+
+## Done (3.4.0)
+
+- Spending from money changes: repairs, vendor purchases and flights, also while paused in town; quest gold
+- Net value: Details line only after spending, value hover, Journal Spent card, History hover; "Show net value" setting
+- Big-drop alert with a set worth, queued in combat; starred hunts in History
+- Gray items out of the compact top loot, junk total in the hover and the Vendor card
+- Value goal ("earn 50g") in New Hunt, with a goal row, ETA and goal-reached message
 
 ## Done (3.3.0)
 
