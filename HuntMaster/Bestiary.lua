@@ -16,7 +16,9 @@ function H.initShared(t)
     t.spots=t.spots or {}
     -- 4.1.0: dungeons from the runs of saved hunts, by name.
     t.dungeons=t.dungeons or {}
-    t.version=3
+    -- 4.2.0: chases, by item ID. Written as you play, not from saved hunts.
+    t.chases=t.chases or {}
+    t.version=4
     H.shared,H.byItem,H.byNode=t,nil,nil
     return t
 end
@@ -251,7 +253,8 @@ local function onUnit(tooltip,data)
     local id=H.id(g)
     if not id then return end
     local shift=IsShiftKeyDown and IsShiftKeyDown()
-    if H.mobTip(tooltip,id,S.mobTips=="Full" or (readable(shift) and shift)) then tooltip:Show() end
+    local shown=H.mobTip(tooltip,id,S.mobTips=="Full" or (readable(shift) and shift))
+    if H.chaseMobTip(tooltip,id) or shown then tooltip:Show() end
 end
 H.onUnitTip=onUnit
 if TooltipDataProcessor and TooltipDataProcessor.AddTooltipPostCall and Enum and Enum.TooltipDataType then

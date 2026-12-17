@@ -10,6 +10,19 @@ The Lua simulations in `tests/` run the whole addon against stubbed game APIs, b
 
 ## Pending checks by version
 
+### 4.2.0
+
+Needs a full client restart (new files). Turn on `/console scriptErrors 1`.
+
+- `/hm chase` with a link to a rare drop of mobs near you. Loot some of their corpses with no hunt running: tries go up in Journal → Goals and in the item's tooltip, and the mob's tooltip names the chase
+- start a hunt and loot a source: the chase line appears for 10 minutes; hover it
+- log in on another character and loot a source: the same chase counts, and its row shows 2 characters
+- chase a common drop to test a find: after combat, a sound, a message on screen with the try, the row moves to found, and the hunt gets a ★ in History
+- buy the chased item from a vendor or take it from the mail: no find
+- set a savings goal: the bar matches your gold, the hours appear once you have a saved hunt of 10 minutes or more, and the earned hover shows it. Earn past it: one message
+- the seven Journal tabs fit at the smallest window size, and Plan → My spots shows a sensible "Last"
+- in a dungeon, note whether corpses in the loot window are readable: if not, tries there are not counted
+
 ### 4.1.0
 
 Needs a full client restart (new file). Turn on `/console scriptErrors 1`, and note with `/hm debug` which kills show as "secret".

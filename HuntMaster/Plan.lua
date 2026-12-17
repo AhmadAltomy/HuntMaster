@@ -246,6 +246,15 @@ function H.buildPlan(pl,open)
     pl.map=act(10,56,"Map",map,{"Map","Opens the world map where it lives, with its spawns marked."})
     pl.go=act(70,56,"Go",go,{"Go","Sets the waypoint arrow to where it lives, near you first."})
     pl.hunt=act(130,70,"Hunt",hunt,{"Hunt","Adds it to New Hunt (or the running hunt) with a kill goal for your amount."},"primary")
+    -- Chase: the item shown in Find item, tried for with or without a hunt (Journal → Goals).
+    pl.chase=U.button(pl,64,22,"Chase",function()
+        if not pl.item then return end
+        local c,err=H.chaseAdd(pl.item.link or pl.item.id)
+        if not c then H.say(err) return end
+        H.say("Chasing "..(c.link or c.name)..". Journal → Goals shows your tries and luck.")
+        open("Chases")
+    end,{"Chase","Counts every try at this item across hunts and characters: your chance by now, and a celebration when it drops."})
+    pl.chase:SetPoint("BOTTOMRIGHT",pl,"BOTTOMRIGHT",-206,12)
 
     ------------------------------------------------------------ Drawing
     local function status()
@@ -396,7 +405,7 @@ function H.buildPlan(pl,open)
             r.xp:SetText(x.xp>0 and H.num(x.xp) or "—")
             r.kills:SetText(H.num(x.k))
             local last=(e or spot).last
-            r.last:SetText(last and H.ago(last) or "")
+            r.last:SetText(last and H.ago(H.now()-last) or "")
             r.enter=function(self)
                 if e then dungeonTip(self,x)
                 else U.tooltip(self,function(tip) H.pinTip(tip,{kind="spot",spot=spot}) end) end
@@ -429,6 +438,9 @@ function H.buildPlan(pl,open)
         U.enable(pl.hunt,x~=nil)
         U.enable(pl.go,x~=nil and not dungeon)
         U.enable(pl.map,x~=nil and (not dungeon or x.uiMap~=nil))
+        pl.chase:SetShown(find and pl.item~=nil and not pl.picks)
+        local chased=pl.item and H.chase(pl.item.id)
+        U.enable(pl.chase,pl.item~=nil and not (chased and not chased.done))
         local load=spots or (farms and dungeon)
         pl.hunt:SetText(load and "Load" or "Hunt")
         pl.hunt.tip=load and {"Load","Loads the best hunt here into New Hunt."}
@@ -461,7 +473,7 @@ function H.buildPlan(pl,open)
         pl.soloCheck:SetWidth(60)
         U.right(pl.sortSeg,pl,10,66)
         pl.sub:SetWidth(iw)
-        pl.status:SetWidth(iw-230)
+        pl.status:SetWidth(iw-290)
         local rows=math.floor((h-LIST_Y-44)/ROW)
         for _,l in ipairs({pl.find,pl.pick,pl.farms,pl.spots}) do l:resize(iw,rows) end
     end

@@ -1,4 +1,4 @@
-# HuntMaster 4.1.0
+# HuntMaster 4.2.0
 
 For WoW Forever 1.60.1 (16001). Extract HuntMaster into _forever_/Interface/AddOns so HuntMaster.toc sits directly inside HuntMaster. Restart the client after installing or updating (a /reload is not enough when a release adds files). What changed in each version is in CHANGELOG.md on the project page: https://github.com/AhmadAltomy/HuntMaster. Saved hunts, presets and settings from 1.1.0 onward load unchanged; Unlimited hunts and presets become Free. Optional: LibForeverData (installed with Polestar) for the drops and spawns of mobs you have not killed.
 
@@ -114,6 +114,29 @@ A hunt keeps counting inside dungeons and raids. Each visit to a copy of an inst
 - **Plan** lists your dungeons: Find item has one row per dungeon with drops per run and runs for your amount, Best farms ranks your dungeons by value per hour with resets, and My spots lists them with runs, value per run and value per hour. **Load** loads your best hunt there; **Go** is off, as dungeon entrances are not known; **Map** opens the dungeon's map.
 - Settings → Hunting → **Track dungeon runs** turns it off. Saved hunts from before 4.1 have no runs.
 
+## Chase a rare drop
+
+A **chase** counts every try at one rare item across hunts and characters, and tells you how lucky you are.
+
+- **Start one:** Journal → **Goals**, then shift-click or drag the item into the box and click **Chase**. Or type `/hm chase` with the item's link or ID, or open the item in Plan → Find item and click **Chase**.
+- **A try** is a corpse you loot of a mob that drops the item, or a herb, vein, skinned corpse or catch that has yielded it. Tries count with or without a hunt, on every character. Corpses you don't loot are not tries.
+- **Sources** come from your own loot and, with LibForeverData, from the database. A chase on an item nothing is known to drop counts once you have looted it from somewhere.
+- **Luck:** each try adds its source's drop chance. **By now** is how likely you were to have the item after your tries. **To 50%** is how many more tries at the best source make it even odds, and about how long that takes at your usual kills per hour.
+- **The drop:** a sound, a message on screen, and the try it took: "Chase over: Hand of Edward on try 213 (you had a 71% chance by now)". The hunt gets a ★ in History. A purchase, mail or trade never counts.
+- **Tracker:** during a hunt, for 10 minutes after a try: `Chase: Hand of Edward • 213 tries • 71%`. Hover it for the best source, the tries for 50% and 90%, and tries by character. Settings → Tracker → Chase line.
+- **Tooltips:** an item you chase shows its tries in its tooltip, and the mobs that drop it name the chase (Settings → Tooltips).
+- **Goals tab:** every chase with tries, chance by now, best source, chance per try, tries to 50% and how many characters tried. Found ones stay, dimmed, with the try and how lucky it was. **Again** chases one more copy; **Remove** asks twice.
+- When the game hides a loot line or a corpse's identity (in some dungeons), the loot window fills in for the line, but a hidden corpse is not a try.
+
+## Savings goal
+
+Journal → **Goals** → **Savings goal**: name it, type the gold and click **Set**, for example "Epic mount" and 1000.
+
+- **Progress** is the gold on this character.
+- **Hours to go** come from your net per hour over your last 10 saved hunts of 10 minutes or more: the estimate plus quest gold, minus spending.
+- The earned line's hover in the tracker shows `Epic mount: 640g / 1000g • ~6h of hunting`.
+- **Alert:** a message once when you reach it, and again only after your gold falls below 95% of it (Settings → Alerts).
+
 ## Spots and the world map
 
 Each kill and gather notes where you stood (not in dungeons). When a hunt is saved, its densest patch becomes a **spot**; hunts within a few yards of each other on the same map share one. A spot keeps hunts, time, value, XP and kills, its main mob and the hunt with the best value per hour as a preset. Spots are shared by all your characters. Hunts saved before 4.0 have no spot.
@@ -185,17 +208,18 @@ Open it with the book icon, a right-click on the minimap icon or /hm journal. Dr
 
 - **Current hunt**: cards for value, coins, vendor value, auction value and XP with hourly rates. The **Items** view lists every item with quantity, counted price each, total and price source; the **Mobs** view lists every mob; **Gathering** and **Runs** show when the hunt has them. Refresh prices works at the Auction House.
 - **Plan**: Find item, Best farms and My spots (see Plan above).
+- **Goals**: the savings goal and your chases (see above). Also /hm goals.
 - **History**: every saved hunt with date, name or zone, active time, all kills, XP per hour, result, value at finish and value now. Click a hunt to open it (Items and Mobs), Rename or Delete it.
 - **Records**: your personal bests.
 - **Presets**: save, Load, Rename, Copy or Delete setups.
 - **Settings** (also /hm settings, /hm config, or Esc → Options → AddOns → HuntMaster): pick a category on the left. Each page has a **Defaults** button for its own settings.
   - **General**: opacity, scale, row spacing, minimap button, lock, window sizes
-  - **Tracker**: the three stat lines, item goals, time left on item goals, row flashes, top mobs and top loot, the run line
-  - **Hunting**: auto-pause (town, flight, dead, idle), save after a long auto-pause, auto-start, dungeon runs, ignore critters, ignored mobs one by one
+  - **Tracker**: the three stat lines, item goals, time left on item goals, row flashes, top mobs and top loot, the run line, the chase line
+  - **Hunting**: auto-pause (town, flight, dead, idle), save after a long auto-pause, auto-start, dungeon runs, ignore critters, ignored mobs one by one, chase tries
   - **Gathering**: count gathering, the tracker line, skinning, fishing, node tooltips
   - **Planner**: use LibForeverData, and the world map pins (your spots, target spawns, Planner preview)
-  - **Alerts**: goal reached message, sound when a hunt ends, bag space and durability alerts, spot dried up, how alerts show
-  - **Tooltips**: mob tooltips, and database drops for mobs you have not killed
+  - **Alerts**: goal reached message, sound when a hunt ends, bag space and durability alerts, chase drops, savings goal reached, spot dried up, how alerts show
+  - **Tooltips**: mob tooltips, chases in item and mob tooltips, and database drops for mobs you have not killed
   - **Prices**: item value, oldest auction quote (1, 3 or 7 days), price sources on or off
   - **Data**: mob database (rebuild from history, clear), saved hunts kept, reset all settings
 
@@ -211,7 +235,7 @@ History keeps each hunt's items, prices, kill ledger and loot per mob as they we
 
 Options → Keybindings → AddOns → HuntMaster: show or hide the tracker, pause or resume, open the journal, edit the hunt and open the Planner.
 
-Use /hm or /huntmaster: go (Free hunt), plan [item name, link or ID], spots, edit, journal, history, records, presets, settings (or config), compact, gold, xp, scale [50-200], reset layout, add [goal], start, pause, resume, stop, reset, lock, hide, stats and debug.
+Use /hm or /huntmaster: go (Free hunt), plan [item name, link or ID], spots, chase [item link or ID], goals, edit, journal, history, records, presets, settings (or config), compact, gold, xp, scale [50-200], reset layout, add [goal], start, pause, resume, stop, reset, lock, hide, stats and debug.
 
 ## How detection works
 

@@ -40,8 +40,8 @@ The backlog of features that could be added to HuntMaster after 3.0.5. Backgroun
 | # | Feature | Effort | Status | Description |
 |---|---|---|---|---|
 | 12 | Map heatmap | L | Partial (4.0.0: spot pins sized by value/h, no heatmap) | Kill and loot positions shade the world map by gold per hour. Uses `C_Map.GetPlayerMapPosition`. |
-| 13 | Rare-drop tracker | M | Idea | Attempts for a chosen item, the luck curve ("71% likely by now") and the kill on which it dropped. |
-| 14 | Realized income | M | Idea | Vendor sales, Auction House sales and mail gold, compared with the estimate. |
+| 13 | Rare-drop tracker | M | Done (4.2.0: chases) | Attempts for a chosen item, the luck curve ("71% likely by now") and the kill on which it dropped. |
+| 14 | Realized income | M | Covered by NaowhForever_Market (its Ledger, Sales and Resale) | Vendor sales, Auction House sales and mail gold, compared with the estimate. |
 | 15 | Group hunts | L | Idea | Party members running HuntMaster share kill goals; leaderboard or race mode. Depends on Forever allowing addon messages. |
 | 16 | Respawn timers | L | Idea | Countdowns for mobs killed nearby, for camping spawns. |
 | 17 | Characters page | S | Idea | Gold/h and XP/h compared across characters. Needs the account-wide database. |
@@ -58,6 +58,12 @@ The backlog of features that could be added to HuntMaster after 3.0.5. Backgroun
 | Kills-to-level | S | Idea | "~140 kills to level" in the XP hover, from the average XP per kill. |
 | **Gold-target goal** | S | Done (3.4.0) | A goal of "earn 50g" alongside kill and item goals. |
 | Account-wide mob and node database | S | Done (3.1.0 mobs, 3.3.0 nodes) | Shared by all characters through a new `SavedVariables` entry. |
+
+## Done (4.2.0)
+
+- Chases: tries across hunts and characters, with or without a hunt; chance by now, tries for 50% and 90%, best source; a celebration with the try on the drop
+- Savings goal on this character, with hours of hunting at your net per hour over the last 10 hunts
+- Journal → Goals; the chase line; item and mob tooltip lines; Chase in Plan → Find item
 
 ## Done (4.1.0)
 

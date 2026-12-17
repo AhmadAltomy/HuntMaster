@@ -4,6 +4,23 @@ All notable changes to HuntMaster. The format follows [Keep a Changelog](https:/
 
 ## [Unreleased]
 
+## [4.2.0] - 2026-12-17
+
+### Added
+- Chase a rare drop: every try across hunts and characters, your chance by now, the tries for even odds, and a celebration with the try it took when it drops.
+- Tries count with or without a hunt: each corpse you loot of a mob that drops it, and each node or catch that yields it.
+- Journal → Goals: your chases and a savings goal with the hours of hunting left at your own net per hour.
+- A chase line in the tracker for 10 minutes after a try, item and mob tooltip lines for chases, and a Chase button in Plan → Find item.
+- `/hm chase [item]` and `/hm goals`.
+- Settings: Count chase tries (Hunting), Chase line (Tracker), Chase drop and Savings goal reached (Alerts), Chases in tooltips (Tooltips).
+
+### Fixed
+- Plan → My spots and the map pin hover showed the last hunt as thousands of days ago.
+
+### Changed
+- The Journal tabs are narrower to fit the Goals tab.
+- Restart the client after updating.
+
 ## [4.1.0] - 2026-12-17
 
 ### Added

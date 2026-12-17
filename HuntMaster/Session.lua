@@ -57,7 +57,8 @@ function H.migrate(d)
     if s and not s.cells then s.cells={} end
     -- 4.1.0: dungeon runs inside a hunt, and kills the game hid.
     if s and not s.runs then s.runs,s.hidden={},s.hidden or 0 end
-    d.version=8
+    -- 4.2.0: the savings goal (d.savings) starts unset; chases live in HuntMasterShared.
+    d.version=9
 end
 H.DEFAULTS={opacity=94,scale=100,density="Comfortable",showRate=true,showXP=true,showGold=true,
     showItems=true,flash=true,announce=true,sound=true,lock=false,minimap=true,
@@ -76,7 +77,9 @@ H.DEFAULTS={opacity=94,scale=100,density="Comfortable",showRate=true,showXP=true
     -- 4.0.0
     useDatabase=true,tipDatabase=true,mapSpots=true,mapTargets=true,mapPreview=true,alertSpot=false,
     -- 4.1.0
-    runs=true,runLine="Auto"}
+    runs=true,runLine="Auto",
+    -- 4.2.0
+    chase=true,chaseLine="Auto",chaseTips=true,alertChase=true,alertSavings=true}
 local keys={"mobs","items","mode","goal","rule","minutes","valueGoal"}
 function H.config()
     local out={}

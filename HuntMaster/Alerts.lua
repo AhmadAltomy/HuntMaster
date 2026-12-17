@@ -175,11 +175,21 @@ function H.flushAlerts()
             if active() then show(msg) end
         end
     end
-    -- Big drops and spot alerts: every one shows, in the order they came.
-    for _,kind in ipairs({"drop","spot"}) do
+    -- Big drops, spot and savings alerts: every one shows, in the order they came.
+    for _,kind in ipairs({"drop","spot","savings"}) do
         local list=queued[kind]
         queued[kind]=nil
         for _,msg in ipairs(list or {}) do show(msg) end
+    end
+    -- A chase drop is rare: always a sound and a message on screen.
+    local list=queued.chase
+    queued.chase=nil
+    for _,msg in ipairs(list or {}) do
+        H.say(msg)
+        if PlaySound then pcall(PlaySound,SOUNDKIT and (SOUNDKIT.UI_EPICLOOT_TOAST or SOUNDKIT.READY_CHECK) or 8960) end
+        if RaidNotice_AddMessage and RaidWarningFrame then
+            pcall(RaidNotice_AddMessage,RaidWarningFrame,"HuntMaster: "..msg,{r=.4,g=.85,b=.45})
+        end
     end
 end
 -- Event alerts (big drops) queue like the others and show once combat ends.

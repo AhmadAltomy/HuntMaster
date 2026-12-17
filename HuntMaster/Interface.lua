@@ -341,6 +341,12 @@ local function earnTip()
         end
         if v.loading>0 then tip:AddLine("Some item prices are still loading.",1,.62,.26,true) end
         if s.partial then tip:AddLine("Partial: carried over from an older version.",1,.62,.26,true) end
+        local sv=H.savings()
+        if sv then
+            tip:AddLine(" ")
+            line(tip,sv.name,H.short(sv.have).." / "..H.short(sv.goal)
+                ..(sv.left<=0 and "  •  reached" or sv.hours and ("  •  ~"..H.shortTime(sv.hours*3600).." of hunting") or ""),"gold")
+        end
         tip:AddLine("Items count at what they sell for. Journal → Current hunt lists every item.",.56,.6,.66,true)
     end
 end
@@ -365,8 +371,9 @@ local function spentLine()
 end
 local function gatherTip() if d.session then return H.gatherTip end end
 local function runTip() if H.currentRun(d.session) then return H.runTip end end
-local TILES={"kills","gather","run","xp","earned"}
-local TIPS={kills=killsTip,gather=gatherTip,run=runTip,xp=xpTip,earned=earnTip}
+local function chaseTip() if H.lastTry then return H.chaseTip end end
+local TILES={"kills","gather","run","chase","xp","earned"}
+local TIPS={kills=killsTip,gather=gatherTip,run=runTip,chase=chaseTip,xp=xpTip,earned=earnTip}
 local function lootTip(x)
     return function(tip)
         if x.item.link then tip:SetHyperlink(x.item.link) tip:AddLine(" ") else tip:SetText(tostring(x.item.id)) end
@@ -714,6 +721,13 @@ function H.timer()
     track.stats.run.left:SetText(runLeft)
     track.stats.run.right:SetText(runRight)
     if H.runShown(session)~=(track.runOn or false) then H.dirty=H.dirty or GetTime() end
+    -- Chase: shown for 10 minutes after a try at a chased item's source.
+    local chaseLeft,chaseRight=H.chaseText()
+    mini.stats.chase.left:SetText(chaseLeft)
+    mini.stats.chase.right:SetText(chaseRight)
+    track.stats.chase.left:SetText(chaseLeft)
+    track.stats.chase.right:SetText(chaseRight)
+    if H.chaseShown(session)~=(track.chaseOn or false) then H.dirty=H.dirty or GetTime() end
     for _,r in ipairs(mini.rows) do
         if r:IsShown() and r.mob and r.mob.item then itemCount(r,r.mob) end
     end
@@ -843,8 +857,10 @@ local function drawMini(c,s,W,maxRows)
     track.xpOn=not H.maxLevel()
     track.gatherOn=H.gatherShown(d.session)
     track.runOn=H.runShown(d.session)
+    track.chaseOn=H.chaseShown(d.session)
     local st=mini.stats
-    local order={{st.kills,S.showRate},{st.gather,track.gatherOn},{st.run,track.runOn},{st.xp,S.showXP and track.xpOn},{st.earned,S.showGold}}
+    local order={{st.kills,S.showRate},{st.gather,track.gatherOn},{st.run,track.runOn},{st.chase,track.chaseOn},
+        {st.xp,S.showXP and track.xpOn},{st.earned,S.showGold}}
     for _,e in ipairs(order) do
         local x,on=e[1],e[2] and true or false
         showLine(x,on)
@@ -972,17 +988,18 @@ local function drawFull(list,s,done,W,maxRows)
     track.xpOn=not H.maxLevel()
     track.gatherOn=H.gatherShown(d.session)
     track.runOn=H.runShown(d.session)
+    track.chaseOn=H.chaseShown(d.session)
     y=y+4
     U.at(track.time,full,10,y)
     track.time:SetWidth(W-170)
     U.right(track.eta,full,10,y)
     for _,k in ipairs(TILES) do
         local x=track.stats[k]
-        local on=(k~="xp" or track.xpOn) and (k~="gather" or track.gatherOn) and (k~="run" or track.runOn)
+        local on=(k~="xp" or track.xpOn) and (k~="gather" or track.gatherOn) and (k~="run" or track.runOn) and (k~="chase" or track.chaseOn)
         showLine(x,on)
         if on then
             y=y+15
-            placeLine(x,full,y,W,k=="earned" and 110 or k=="gather" and 130 or k=="run" and 70 or 0)
+            placeLine(x,full,y,W,k=="earned" and 110 or k=="gather" and 130 or k=="run" and 70 or k=="chase" and 110 or 0)
             x.left:ClearAllPoints() x.left:SetPoint("TOPLEFT",full,"TOPLEFT",10,-y)
             x.right:ClearAllPoints() x.right:SetPoint("TOPRIGHT",full,"TOPRIGHT",-10,-y)
         end
@@ -1202,6 +1219,14 @@ SlashCmdList.HUNTMASTER=function(msg)
         H.book("Plan",id)
         if not id and arg~="" then H.planSearch(arg) end
     elseif cmd=="spots" then H.planView("My spots") H.book("Plan")
+    elseif cmd=="goals" or cmd=="chases" then H.book("Chases")
+    elseif cmd=="chase" then
+        if arg=="" then H.book("Chases") return end
+        -- The link as written: the command line is lowercased.
+        local c,err=H.chaseAdd(msg:match("|c%x+|Hitem:.-|h|r") or arg)
+        if not c then say(err) return end
+        say("Chasing "..(c.link or c.name).."."..(H.chaseLuck(c).best and "" or " No known source yet: tries count once you loot one."))
+        H.book("Chases")
     elseif cmd=="edit" then edit()
     elseif cmd=="go" or cmd=="free" then
         if d.state=="setup" then run("free") else say("A hunt is already running.") end
@@ -1222,5 +1247,5 @@ SlashCmdList.HUNTMASTER=function(msg)
         say(track.time:GetText().."   "..track.rate:GetText().."   "..track.xp:GetText().."   "..track.earn:GetText())
     elseif cmd=="start" or cmd=="pause" or cmd=="resume" then run(cmd)
     elseif cmd=="debug" then H.debug=not H.debug say(H.debug and "Kill diagnostics on" or "Kill diagnostics off")
-    else say("/hm  go (free hunt), plan [item], spots, edit, journal, history, records, presets, settings (or config), compact, gold, xp, scale [50-200], reset layout, add [goal], start, pause, resume, stop, reset, lock, hide, stats, debug") end
+    else say("/hm  go (free hunt), plan [item], spots, chase [item], goals, edit, journal, history, records, presets, settings (or config), compact, gold, xp, scale [50-200], reset layout, add [goal], start, pause, resume, stop, reset, lock, hide, stats, debug") end
 end

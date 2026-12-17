@@ -2,10 +2,10 @@ local _,H=...
 local U=H.U
 -- Default size and resize bounds.
 local W0,H0,MINW,MINH,MAXW,MAXH=700,460,640,400,1100,900
-local TABS={"Current","Plan","History","Records","Presets","Settings"}
+local TABS={"Current","Plan","Chases","History","Records","Presets","Settings"}
 -- Big drops: the raid-marker star (fonts may not have a star character).
 local STAR="|TInterface\\TargetingFrame\\UI-RaidTargetingIcon_1:0|t"
-local TAB_LABEL={Current="Current hunt",Plan="Plan",History="History",Records="Records",Presets="Presets",Settings="Settings"}
+local TAB_LABEL={Current="Current hunt",Plan="Plan",Chases="Goals",History="History",Records="Records",Presets="Presets",Settings="Settings"}
 local SOURCE={HuntMaster="AH scan",["Naowh*"]="Naowh*",Auctionator="Auctionator",Vendor="Vendor",
     Unpriced="No price",Loading="Loading"}
 local RECORDS={
@@ -58,7 +58,7 @@ function H.buildBook()
     local f=U.window("HuntMasterJournal",W0,H0,"HuntMaster Journal")
     f:SetPoint("CENTER")
     local tab,record,draw="Current"
-    local hp,hi,re,pr,st,drawMobs,drawPlan,layoutPlan
+    local hp,hi,re,pr,st,drawMobs,drawPlan,layoutPlan,drawGoals,layoutGoals
     local pages,tabs={},{}
     local function open(t,r)
         if t=="Goals" then
@@ -82,7 +82,7 @@ function H.buildBook()
     H.book=open
     H.closeBook=function() f:Hide() end
     for i,t in ipairs(TABS) do
-        tabs[t]=U.at(U.button(f,100,22,TAB_LABEL[t],function() open(t) end),f,10+(i-1)*104,34)
+        tabs[t]=U.at(U.button(f,84,22,TAB_LABEL[t],function() open(t) end),f,10+(i-1)*88,34)
         local p=CreateFrame("Frame",nil,f)
         p:SetPoint("TOPLEFT",f,"TOPLEFT",0,0)
         p:SetPoint("BOTTOMRIGHT",f,"BOTTOMRIGHT",0,0)
@@ -492,6 +492,8 @@ function H.buildBook()
 
     ------------------------------------------------------------ Plan (Plan.lua)
     drawPlan,layoutPlan=H.buildPlan(pages.Plan,open)
+    ------------------------------------------------------------ Goals: savings and chases (Goals.lua)
+    drawGoals,layoutGoals=H.buildGoals(pages.Chases,open)
 
     ------------------------------------------------------------ History
     hi=pages.History
@@ -538,6 +540,9 @@ function H.buildBook()
             for _,b in ipairs(x.big or {}) do
                 tip:AddDoubleLine(STAR.." "..U.itemName(b.link)..(b.n>1 and (" x"..b.n) or ""),H.short(b.each*b.n),.8,.8,.8,1,.84,.3)
             end
+            for _,c in ipairs(x.chased or {}) do
+                tip:AddDoubleLine(STAR.." Chase: "..U.itemName(c.link),"try "..H.group(math.max(1,c.try or 0)),.4,.85,.45,1,1,1)
+            end
             local extra=tags(x)
             if #extra>0 then tip:AddLine(table.concat(extra,", "),.56,.6,.66) end
             tip:AddLine("Click to view items and prices.",.56,.6,.66)
@@ -553,7 +558,7 @@ function H.buildBook()
             local c=r.cells
             c[1]:SetText(U.paint("dim","#")..x.id)
             c[2]:SetText(day(x.finish))
-            c[3]:SetText((x.big and #x.big>0 and (STAR.." ") or "")..(x.name and U.paint("text",x.name) or H.runsLabel(x) or x.zone or ""))
+            c[3]:SetText((((x.big and #x.big>0) or x.chased) and (STAR.." ") or "")..(x.name and U.paint("text",x.name) or H.runsLabel(x) or x.zone or ""))
             c[4]:SetText(H.duration(x.seconds))
             c[5]:SetText(H.group(x.allKills or x.kills))
             c[6]:SetText(x.xp>0 and H.group(math.floor(rate(x.xp,t))) or U.paint("dim","-"))
@@ -790,6 +795,10 @@ function H.buildBook()
     st.runLine=segment(2,"runLine",{"Auto","Off"},
         {Auto={"Auto","Inside a dungeon or raid during a hunt: the run, its bosses and its time. Hover it for the run's value."},
          Off={"Off","Never shown. Runs are still counted."}})
+    label(2,"Chase line")
+    st.chaseLine=segment(2,"chaseLine",{"Auto","Off"},
+        {Auto={"Auto","During a hunt, for 10 minutes after a try at a chased item: its tries and your chance by now. Hover it for the rest."},
+         Off={"Off","Never shown. Tries are still counted."}})
 
     page("Hunting")
     heading(1,"Auto-pause")
@@ -825,6 +834,8 @@ function H.buildBook()
     check(2,"trackSpending","Count spending","Repairs, vendor purchases and flights paid during a hunt, also while it is paused in town. Shown as spent and net.")
     check(2,"questGold","Count quest gold","Gold from quest rewards during a hunt, as its own line. It is part of net, not of the estimate.")
     check(2,"netValue","Show net value","The value line, its per-hour rate and the value goal count net: the estimate plus quest gold, minus spending.")
+    heading(2,"Chases")
+    check(2,"chase","Count chase tries","Every corpse you loot of a mob that drops a chased item, and every node or catch that yields it, with or without a hunt, on every character. Journal → Goals.")
 
     page("Gathering")
     heading(1,"Gathering")
@@ -859,8 +870,9 @@ function H.buildBook()
     heading(1,"Durability")
     check(1,"alertDurability","Durability alert","Once at the level below and once at 10%, for the most worn equipped item.")
     st.durWarn=slider(1,"Warn at","durWarn",15,60,5,pct)
-    heading(1,"Spots")
-    check(1,"alertSpot","Spot dried up","After 20 minutes, once when your kills per hour over the last 15 minutes fall below 60% of the hunt's average. Names a better spot of yours here, if any.")
+    heading(1,"Chases and savings")
+    check(1,"alertChase","Chase drop","When a chased item drops: a sound, a message on screen and the try it took. The hunt is starred in History.")
+    check(1,"alertSavings","Savings goal reached","Once when your gold reaches the savings goal, and again only after it falls below 95% of it.")
     heading(2,"How alerts show")
     st.alertStyle=segment(2,"alertStyle",{"Chat","Sound","Screen"},
         {Chat={"Chat only","A HuntMaster line in chat."},Sound={"Chat and sound","A chat line and the raid warning sound."},
@@ -871,6 +883,8 @@ function H.buildBook()
     heading(2,"Big drops")
     check(2,"alertDrop","Big drop alert","Once for each looted item worth at least the amount below each. The hunt is starred in History.")
     st.dropWarn=slider(2,"Item worth at least","dropWarn",1,250,1,function(v) return v.."g" end)
+    heading(2,"Spots")
+    check(2,"alertSpot","Spot dried up","After 20 minutes, once when your kills per hour over the last 15 minutes fall below 60% of the hunt's average. Names a better spot of yours here, if any.")
 
     page("Tooltips")
     heading(1,"Mob tooltips")
@@ -880,6 +894,7 @@ function H.buildBook()
          Full={"Full","Every known drop on its own line, with coins and how many corpses were looted. Hold Shift for this in Compact."}})
     check(1,"tipsHunting","Only while hunting","Adds the lines only while a hunt is running.")
     st.tipDrops=slider(1,"Drops in Compact","tipDrops",0,5,1,function(v) return v==0 and "none" or tostring(v) end)
+    check(1,"chaseTips","Chases in tooltips","Item tooltips show a chased item's tries and your chance by now; mob tooltips name the chases the mob drops.")
     check(1,"tipDatabase","Mobs you have not killed","Their drops from LibForeverData, marked db, with the loot value per kill at your prices.")
     note(2,"Hover a mob to see what your saved hunts on every character know about it: kills, loot value and XP per kill, and its top drops with their drop chance.\n\nItem goals are listed first, in green.",120)
 
@@ -970,6 +985,7 @@ function H.buildBook()
         pr.help:SetWidth(iw-190)
         pr.list:resize(iw,math.floor((h-124-20)/26))
         layoutPlan(w,h)
+        layoutGoals(w,h)
         -- Settings: two columns to the right of the category list.
         local px=146
         local cw=math.floor((iw-px-10)/2)
@@ -1010,6 +1026,7 @@ function H.buildBook()
         f.count:SetText(#d.history.." saved hunt"..(#d.history==1 and "" or "s"))
         if tab=="Current" then drawHunt()
         elseif tab=="Plan" then drawPlan()
+        elseif tab=="Chases" then drawGoals()
         elseif tab=="History" then drawHistory()
         elseif tab=="Records" then drawRecords()
         elseif tab=="Settings" then drawSettings()

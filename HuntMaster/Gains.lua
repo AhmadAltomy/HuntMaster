@@ -62,10 +62,10 @@ local function money(text)
 end
 local function pickup(text)
     patterns()
-    for _,p in ipairs(LOOT) do
+    for i,p in ipairs(LOOT) do
         local what,count=text:match(p)
         local link=what and what:match("|Hitem:.-|h.-|h")
-        if link then return link,tonumber(count) or 1 end
+        if link then return link,tonumber(count) or 1,i>2 end
     end
 end
 
@@ -103,6 +103,8 @@ local function duplicate(line)
     lines[line]=GetTime()
     for k,t in pairs(lines) do if GetTime()-t>30 then lines[k]=nil end end
 end
+-- When a readable line last confirmed each item, so the loot window never counts it twice.
+local seenKeys={}
 function H.gain(event,a,line)
     local d=H.db
     local active=d.state=="running"
@@ -122,14 +124,17 @@ function H.gain(event,a,line)
         if active and #d.items>0 then H.bags() H.evaluate() H.refresh() end
         return
     end
-    if not (active or d.state=="complete") or not d.session or not a then return end
+    if not a then return end
+    -- Chases count loot with or without a hunt; everything else needs one.
+    local hunting=(active or d.state=="complete") and d.session~=nil
     -- A line the game keeps secret (in boss fights) still says something was looted:
     -- the money change or the loot window fills in (Profit.lua, Ledger.lua).
     if not visible(a) then
-        if event=="CHAT_MSG_MONEY" then H.coinsHidden()
-        elseif event=="CHAT_MSG_LOOT" then H.lootHidden=GetTime() end
+        if event=="CHAT_MSG_LOOT" then H.lootHidden=GetTime()
+        elseif event=="CHAT_MSG_MONEY" and hunting then H.coinsHidden() end
         return
     end
+    if event=="CHAT_MSG_MONEY" and not hunting then return end
     if duplicate(line) then return end
     if event=="CHAT_MSG_MONEY" then
         local amount=money(a)
@@ -138,9 +143,12 @@ function H.gain(event,a,line)
         H.gotCoins(amount)
     else
         if H.busy() then return end
-        local link,n=pickup(a)
+        local link,n,pushed=pickup(a)
         if not link then return end
-        H.pickedUp(link,n)
+        local key=H.variant(link)
+        if key then seenKeys[key]=GetTime() end
+        H.chaseLoot(link,n,pushed)
+        if hunting then H.pickedUp(link,n) end
     end
 end
 -- Your own coins from a loot line, or from a money change when the line was secret.
@@ -157,7 +165,6 @@ function H.gotCoins(amount)
     H.refresh()
 end
 -- An item you looted, from its chat line or, when the line was secret, the loot window.
-local seenKeys={}
 function H.pickedUp(link,n,fromWindow)
     local d=H.db
     local s=d.session

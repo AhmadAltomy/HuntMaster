@@ -281,6 +281,12 @@ function H.lootReady()
         nodes[guid]=H.gatherNode(guid,g,fishing,opened[guid]~=nil)
         if nodes[guid] then any=true end
     end
+    -- Chases count every corpse, node and catch you loot, with or without a hunt.
+    H.lootAt=now
+    for guid in pairs(byGuid) do
+        local node=nodes[guid]
+        H.chaseTry(guid,not node and H.id(guid) or nil,node and node.key or nil)
+    end
     if any and d.state=="setup" and H.autoStart then H.autoStart("Gather") end
     local s=d.session
     if not s or not (d.state=="running" or d.state=="complete" or (d.state=="paused" and d.auto=="idle")) then return end
@@ -316,7 +322,7 @@ function H.lootReady()
         end
     end
 end
-function H.lootClosed() expires=GetTime()+3 end
+function H.lootClosed() expires=GetTime()+3 H.lootAt=GetTime() end
 function H.lootSlotCleared(slot)
     local x=readable(slot) and window[slot]
     if not x then return end
@@ -333,11 +339,12 @@ function H.lootFallback()
     local keep={}
     for _,x in ipairs(waiting) do
         if now-x.t<1 then keep[#keep+1]=x
-        elseif d.state=="running" or d.state=="complete" then
+        else
             local seen=H.lootSeen(x.key)
             local hidden=H.lootHidden
             if not (seen and seen>=x.t-HIDDEN) and hidden and hidden>=x.t-HIDDEN and not H.busy() then
-                H.pickedUp(x.link,x.n,true)
+                H.chaseLoot(x.link,x.n)
+                if d.state=="running" or d.state=="complete" then H.pickedUp(x.link,x.n,true) end
             end
         end
     end

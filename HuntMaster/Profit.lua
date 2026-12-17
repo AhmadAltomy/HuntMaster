@@ -91,7 +91,7 @@ function H.coinsSeen()
 end
 -- Returns true for events only this file handles.
 function H.profitEvent(event)
-    if event=="PLAYER_MONEY" then money() return true end
+    if event=="PLAYER_MONEY" then money() H.checkSavings() return true end
     if event=="PLAYER_ENTERING_WORLD" then baseline() return end
     if OPENS[event] then
         place,placeEnds=OPENS[event],nil
@@ -159,4 +159,58 @@ function H.valueEta(t)
     if t.n>=t.goal then return 0 end
     if secs<60 or have<=0 then return end
     return (t.goal*10000-have)*secs/have
+end
+
+---------------------------------------------------------------- Savings goal
+-- "Epic mount: 1000g": the gold on this character against a target, and the hunting hours
+-- it still takes at your net per hour over your last saved hunts of 10 minutes or more.
+local RECENT,LONG,REARM=10,600,.95
+function H.setSavings(name,gold)
+    local d=H.db
+    gold=math.floor(tonumber(gold) or 0)
+    if gold<=0 then d.savings=nil return end
+    name=type(name)=="string" and name:gsub("^%s+",""):gsub("%s+$","") or ""
+    d.savings={name=name~="" and name or "Savings",goal=gold*10000,set=H.now()}
+    local x=H.savings()
+    -- Already there: no alert for a goal you set below your gold.
+    d.savings.reached=x.have>=x.goal or nil
+end
+-- Net per hour over the last hunts (nil without one), and how many hunts that is.
+function H.savingsRate()
+    local net,secs,n=0,0,0
+    for _,r in ipairs(H.db.history) do
+        local t=(r.seconds or 0)-(r.offset or 0)
+        if t>=LONG and r.value then
+            net,secs,n=net+H.net(r,r.value),secs+t,n+1
+            if n>=RECENT then break end
+        end
+    end
+    if n==0 then return nil,0 end
+    return net*3600/secs,n
+end
+function H.savings()
+    local sv=H.db.savings
+    if not sv then return end
+    local m=type(GetMoney)=="function" and GetMoney()
+    local have=readable(m) and type(m)=="number" and m or 0
+    local x={name=sv.name,goal=sv.goal,have=have,left=math.max(0,sv.goal-have)}
+    x.rate,x.hunts=H.savingsRate()
+    if x.left>0 and x.rate and x.rate>0 then x.hours=x.left/x.rate end
+    return x
+end
+-- Once when your gold reaches the goal; again only after it falls below 95% of it.
+function H.checkSavings()
+    local d=H.db
+    local x=d and H.savings()
+    if not x then return end
+    local sv=d.savings
+    if x.have>=x.goal then
+        if not sv.reached then
+            sv.reached=true
+            if d.settings.alertSavings then
+                H.queueAlert("savings",("Savings goal reached: %s (%s)."):format(sv.name,H.short(sv.goal)))
+            end
+        end
+    elseif x.have<x.goal*REARM then sv.reached=nil end
+    if H.redraw then H.redraw() end
 end

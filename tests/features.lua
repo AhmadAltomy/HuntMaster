@@ -100,6 +100,7 @@ function methods:SetShown(v) self.shown=v end
 function methods:IsShown() return self.shown end
 function methods:SetEnabled(v) self.disabled=not v end
 function methods:IsEnabled() return not self.disabled end
+function methods:GetNumber() return tonumber(self.text) end
 -- Unknown CamelCase methods are no-ops; unset lowercase fields stay nil as in the client.
 setmetatable(methods,{__index=function(_,k) if type(k)=="string" and k:match("^%u") then return function() end end end})
 Minimap,UIParent=make(),make()
@@ -157,7 +158,7 @@ local legacy={
 }
 boot({})
 boot(H.copy(legacy))
-assert(d.version==8 and d.state=="paused" and d.mobs[1].n==2 and d.mobs[2].id=="2831")
+assert(d.version==9 and d.state=="paused" and d.mobs[1].n==2 and d.mobs[2].id=="2831")
 assert(d.elapsed==305.8 and d.x==13.4 and d.y==14.9 and d.settings.lock==false and d.settings.sound==false and d.expanded)
 assert(d.lock==nil and d.mute==nil and d.noGold==nil and d.scale==nil and d.settings.showGold and d.settings.scale==100)
 local id=d.session.id
@@ -1130,7 +1131,7 @@ assert(d.session.ledger["2715"].n==3,"corrections keep the ledger in step")
 H.action("stop")
 assert(d.history[1].allKills==4 and d.history[1].kills==3)
 boot({mode="Unlimited",mobs={},state="setup",presets={x={mode="Unlimited",mobs={},items={}}}})
-assert(d.mode=="Free" and d.presets.x.mode=="Free" and d.version==8,"Unlimited saves become Free")
+assert(d.mode=="Free" and d.presets.x.mode=="Free" and d.version==9,"Unlimited saves become Free")
 pass("Free mode: auto-add, names, critters, top mobs, remove and ignore, quick start keeps setup, continue farming, ledger")
 
 ---------------------------------------------------------------- 12. Loot per mob
@@ -1407,7 +1408,7 @@ bags={}
 fresh({mobs={},items={},rule="All",mode="Free"})
 d.settings.idleMinutes=0
 assert(registered and registered.added and registered.name=="HuntMaster","listed in Options → AddOns")
-assert(H.sharedCount()==0 and HuntMasterShared.version==3)
+assert(H.sharedCount()==0 and HuntMasterShared.version==4)
 H.learn("3100","Defias Bandit") H.learn("3101","Defias Wizard")
 -- Hunt 1: bandits drop one Linen Cloth on 4 of 10 corpses, wizards two on 3 of 5.
 H.action("start")
@@ -2480,6 +2481,7 @@ d.mobs={}
 click(pl.hunt)
 assert(#d.mobs==1 and d.mobs[1].id=="7106","Load uses the spot's best hunt")
 assert(tipOf(pl.spots.rows[1]):find("Value=",1,true))
+assert(pl.spots.rows[1].last.text:find("ago",1,true) and not pl.spots.rows[1].last.text:find("d ago",1,true),"last hunted: elapsed time, not a timestamp")
 LibForeverData=nil
 H.book("Plan")
 assert(pl.status.text:find("install LibForeverData",1,true))
@@ -2525,7 +2527,7 @@ local old=H.copy(HuntMasterDB)
 old.session.cells,old.version=nil,6
 HuntMasterShared={version=1,mobs={},seeded={["Brute-Realm"]=true},nodes={},nodeNames={}}
 boot(old)
-assert(d.version==8 and d.session.cells and next(d.session.cells)==nil and HuntMasterShared.version==3 and HuntMasterShared.spots)
+assert(d.version==9 and d.session.cells and next(d.session.cells)==nil and HuntMasterShared.version==4 and HuntMasterShared.spots)
 H.action("stop")
 LibForeverData,C_Map,UiMapPoint,C_SuperTrack,CreateVector2D,OpenWorldMap=nil,nil,nil,nil,nil,nil
 CreateFromMixins,MapCanvasDataProviderMixin,WorldMapFrame,UnitLevel,IsInInstance=nil,nil,nil,nil,nil
@@ -2789,9 +2791,297 @@ H.action("free")
 local old=H.copy(HuntMasterDB)
 old.session.runs,old.session.hidden,old.version=nil,nil,7
 boot(old)
-assert(d.version==8 and d.session.runs and #d.session.runs==0 and d.session.hidden==0)
+assert(d.version==9 and d.session.runs and #d.session.runs==0 and d.session.hidden==0)
 H.action("stop")
 GetInstanceInfo,IsInInstance,C_Map,GetMoney,GetLootSlotInfo,OpenWorldMap,LibForeverData=nil,nil,nil,nil,nil,nil,nil
 lootSlots={}
 pass("4.1: runs open, continue and split, hidden kills, bosses, coins and loot the game hides, run line, Runs view, values with resets, dungeons, ETAs in runs, Plan, settings, upgrade")
+end
+
+---------------------------------------------------------------- 26. Chase and the savings goal (4.2)
+do
+LibForeverData=atlas.lib
+items[9200]={"Hand of Edward",50000,0,1}
+atlas.items[9200]={name="Hand of Edward",sources={{kind="npc",id=3100,chance=2}}}
+local money=100000
+function GetMoney() return money end
+local function pay(n) money=money+n event("PLAYER_MONEY") end
+function GetLootSlotInfo(i) return nil,nil,lootSlots[i].qty or 1 end
+local fighting=false
+function InCombatLockdown() return fighting end
+local function hide(v) return type(v)=="string" and v:find("^SECRET")~=nil end
+local n=0
+local function corpse(npc) n=n+1 return ("Creature-0-1-2-3-%s-%d"):format(npc,40000+n) end
+-- One loot window: coins and the given items from a corpse, then the chat lines for them.
+local function lootCorpse(g,drops)
+    lootSlots={{money=true,src={g,20}}}
+    for id,q in pairs(drops or {}) do lootSlots[#lootSlots+1]={link=link(id),src={g,q},qty=q} end
+    event("LOOT_READY")
+    for id,q in pairs(drops or {}) do loot(id,q) end
+    event("LOOT_CLOSED")
+end
+local function count(text)
+    local k=0
+    for _,p in ipairs(printed) do if p:find(text,1,true) then k=k+1 end end
+    return k
+end
+HuntMasterShared=nil
+bags={}
+fresh({mobs={},items={},rule="All",mode="Free"})
+d.settings.idleMinutes=0
+local T,J=HuntMasterTracker,HuntMasterJournal
+
+-- Adding a chase: by ID, link or command, once.
+assert(not H.chaseAdd("nonsense") and not H.chaseAdd(nil))
+local c=H.chaseAdd(9200)
+assert(c and c.name=="Hand of Edward" and c.tries==0 and HuntMasterShared.chases[9200]==c)
+local ok,err=H.chaseAdd(link(9200))
+assert(not ok and err:find("already a chase",1,true))
+SlashCmdList.HUNTMASTER("chase "..link(4306))
+assert(HuntMasterShared.chases[4306] and HuntMasterShared.chases[4306].link==link(4306),"the command keeps the link as written")
+assert(J.shown and J.pages.Chases.shown,"/hm chase opens Goals")
+H.chaseRemove(4306)
+assert(not HuntMasterShared.chases[4306])
+H.closeBook()
+
+-- Tries: every corpse you loot of a source, with no hunt, once per corpse.
+assert(d.state=="setup")
+local g=corpse(3100)
+lootCorpse(g)
+local per=-math.log(1-.02)
+assert(c.tries==1 and math.abs(c.miss-per)<1e-12 and c.unknown==0,"a try at 2%")
+lootCorpse(g)
+assert(c.tries==1,"the same corpse counts once")
+lootCorpse(corpse(3102))
+assert(c.tries==1,"a mob that does not drop it")
+issecretvalue=hide
+lootSlots={{money=true,src={"SECRET guid",20}}} event("LOOT_READY") event("LOOT_CLOSED")
+issecretvalue=nil
+assert(c.tries==1,"a source the game hides")
+for _=1,33 do lootCorpse(corpse(3100)) end
+assert(c.tries==34 and c.total==34 and c.chars["Brute-Realm"]==34 and c.from["3100"]==34)
+-- Luck: the chance by now and the tries left at the best source.
+local luck=H.chaseLuck(c)
+assert(math.abs(luck.chance-(1-.98^34))<1e-9 and luck.best.id=="3100" and math.abs(luck.best.p-.02)<1e-12)
+assert(luck.to50==math.ceil(math.log(2)/per-34-1e-9) and luck.to90==math.ceil(math.log(10)/per-34-1e-9) and luck.hours50)
+-- Tooltips: the item and the mobs that drop it.
+tipLines,tipText=0,""
+H.onItemTip(GameTooltip,{id=9200})
+assert(tipText:find("HuntMaster chase=34 tries",1,true))
+tipLines,tipText=0,""
+assert(H.chaseMobTip(GameTooltip,"3100") and tipText:find("Chase: Hand of Edward=2%",1,true))
+tipLines,tipText=0,""
+assert(not H.chaseMobTip(GameTooltip,"3102"))
+d.settings.chaseTips=false
+tipLines,tipText=0,""
+H.onItemTip(GameTooltip,{id=9200})
+assert(tipText=="","tooltips can be turned off")
+d.settings.chaseTips=true
+
+-- During a hunt: the chase line for 10 minutes after a try.
+wait(601)
+H.action("start")
+local s=d.session
+H.refresh()
+assert(not T.mini.stats.chase.left.shown,"no try this hunt yet")
+lootCorpse(corpse(3100))
+H.refresh()
+assert(T.mini.stats.chase.left.shown and T.mini.stats.chase.left.text=="Chase: Hand of Edward" and T.mini.stats.chase.right.text:find("35 tries",1,true))
+local tip=tipOf(T.mini.stats.chase.hit)
+assert(tip:find("Chance by now=",1,true) and tip:find("Best source=Defias Bandit",1,true) and tip:find("Tries for 50% / 90%=",1,true))
+d.settings.chaseLine="Off"
+H.refresh()
+assert(not T.mini.stats.chase.left.shown,"the line can be turned off")
+d.settings.chaseLine="Auto"
+wait(601)
+H.refresh()
+assert(not T.mini.stats.chase.left.shown,"gone 10 minutes after the last try")
+d.settings.chase=false
+lootCorpse(corpse(3100))
+assert(c.tries==35,"counting off")
+d.settings.chase=true
+-- Gathering: a vein that has yielded the item is a source, each vein a try.
+local veins=0
+C_Item.GetItemInfoInstant=function(id) if tonumber(id)==2770 then return id,nil,nil,nil,nil,7,7 end return id,nil,nil,nil,nil,3,0 end
+local function vein(gem)
+    veins=veins+1
+    local o="GameObject-0-1-2-3-1731-"..(900+veins)
+    lootSlots={{link=link(2770),src={o,2},qty=2}}
+    if gem then lootSlots[2]={link=link(774),src={o,1},qty=1} end
+    event("LOOT_READY")
+    loot(2770,2)
+    if gem then loot(774,1) end
+    event("LOOT_CLOSED")
+    wait(4)
+end
+vein(true)
+local gem=H.chaseAdd(774)
+vein() vein()
+assert(gem.tries==2 and gem.from.o1731==2 and gem.miss>0,"veins are tries")
+H.chaseRemove(774)
+C_Item.GetItemInfoInstant=nil
+
+-- Not a find: a purchase, or an item pushed outside a loot window.
+local tries=c.tries
+wait(10)
+event("MERCHANT_SHOW") loot(9200,1) event("MERCHANT_CLOSED")
+wait(5)
+loot(9200,1,nil,true)
+assert(#c.found==0 and not c.done)
+-- The find: in combat it waits, then a message with the try and the luck.
+local before=#printed
+fighting=true
+lootCorpse(corpse(3100),{[9200]=1})
+assert(c.done and #c.found==1 and c.found[1].try==tries+1 and c.tries==0 and c.miss==0)
+assert(c.found[1].char=="Brute-Realm" and c.found[1].luck and s.chased[1].id==9200 and s.chased[1].try==tries+1)
+for i=before+1,#printed do assert(not printed[i]:find("Chase over",1,true),"not in combat") end
+fighting=false
+event("PLAYER_REGEN_ENABLED")
+assert(said("Chase over: ") and said("[Hand of Edward]|h on try "..(tries+1).." (you had a ") and said("chance by now)."))
+H.refresh()
+assert(not T.mini.stats.chase.left.shown,"a found chase leaves the tracker")
+tipLines,tipText=0,""
+H.onItemTip(GameTooltip,{id=9200})
+assert(tipText:find("found on try "..(tries+1),1,true))
+-- Again: the next copy, tries from zero, the find kept.
+H.chaseAgain(9200)
+assert(not c.done and c.goal==2 and #c.found==1)
+c.goal=9
+-- A secret loot line: the emptied slot counts, once.
+wait(5)
+issecretvalue=hide
+g=corpse(3100)
+lootSlots={{link=link(9200),src={g,1},qty=1}}
+event("LOOT_READY") event("LOOT_SLOT_CLEARED",1) chat("CHAT_MSG_LOOT","SECRET line") event("LOOT_CLOSED")
+tick(1) tick(1)
+issecretvalue=nil
+assert(#c.found==2 and c.found[2].try==1,"the loot window fills in a secret line")
+-- A readable line and the emptied slot: one find.
+wait(5)
+g=corpse(3100)
+lootSlots={{link=link(9200),src={g,1},qty=1}}
+event("LOOT_READY") event("LOOT_SLOT_CLEARED",1) loot(9200,1) chat("CHAT_MSG_LOOT","SECRET someone else") event("LOOT_CLOSED")
+tick(1) tick(1)
+assert(#c.found==3,"never twice")
+-- An item pushed right after a loot window counts.
+c.goal=4
+wait(5)
+lootCorpse(corpse(3100))
+loot(9200,1,nil,true)
+assert(#c.found==4 and c.done)
+
+-- The savings goal: gold on this character, hours at the net per hour of the last hunts.
+H.setSavings("Epic mount",100)
+local hist=d.history
+d.history={}
+for i=1,12 do d.history[i]={id=200+i,seconds=1800,offset=0,value={total=i<=10 and 600000 or 0},spent={},quest=0} end
+table.insert(d.history,3,{id=300,seconds=300,offset=0,value={total=9000000},spent={},quest=0})
+d.history[1].spent={repair=100000}
+local x=H.savings()
+local rate=(10*600000-100000)*3600/(10*1800)
+assert(x.name=="Epic mount" and x.goal==1000000 and x.have==100000 and x.left==900000 and x.hunts==10)
+assert(math.abs(x.rate-rate)<1e-6 and math.abs(x.hours-900000/rate)<1e-9,"short hunts skipped, spending counted")
+assert(tipOf(T.mini.lines[3].hit):find("Epic mount=10g / 100g",1,true))
+before=#printed
+pay(950000)
+assert(count("Savings goal reached: Epic mount")==1)
+pay(-10000) pay(10000)
+assert(count("Savings goal reached")==1,"once per crossing")
+pay(-100000) pay(100000)
+assert(count("Savings goal reached")==1,"95% exactly is not below it")
+pay(-200000) pay(200000)
+assert(count("Savings goal reached")==2,"again after falling below 95%")
+d.settings.alertSavings=false
+pay(-200000) pay(200000)
+assert(count("Savings goal reached")==2,"the alert can be turned off")
+d.settings.alertSavings=true
+H.setSavings("Below",5)
+pay(1)
+assert(count("Savings goal reached")==2 and d.savings.reached,"no alert for a goal set below your gold")
+d.history=hist
+
+-- Journal → Goals: the savings card and the chases.
+H.chaseAdd(4306)
+H.book("Chases")
+local G=J.pages.Chases
+assert(G.shown and G.saveName.text=="Below" and G.saveValue.text:find("/",1,true) and G.saveSub.text:find("Reached",1,true))
+assert(#G.list.data==2 and G.list.data[1].id==4306 and G.list.data[2].id==9200,"active chases first")
+assert(G.list.rows[2].name.text:find("found",1,true) and G.list.rows[2].best.text:find("luckier than",1,true) and G.list.rows[2].to50.text:find("now",1,true))
+local rowTip=tipOf(G.list.rows[2])
+assert(rowTip:find("Found=",1,true) and rowTip:find("Tries by source",1,true) and rowTip:find("Defias Bandit=",1,true))
+click(G.list.rows[2])
+assert(G.sel==9200 and G.plan:IsEnabled() and G.again:IsEnabled() and G.remove:IsEnabled(),"Again for a found chase")
+click(G.list.rows[1])
+assert(G.sel==4306 and not G.again:IsEnabled(),"no Again while chasing")
+click(G.remove)
+assert(HuntMasterShared.chases[4306] and G.remove.text=="Sure?","remove asks first")
+click(G.remove)
+assert(not HuntMasterShared.chases[4306])
+G.nameBox:SetText("Mount") G.goldBox:SetText("2000")
+click(G.setButton)
+assert(d.savings.name=="Mount" and d.savings.goal==20000000 and not d.savings.reached)
+click(G.clearButton)
+assert(d.savings==nil and G.saveName.text:find("No savings goal",1,true))
+G.input:SetText(link(4306))
+click(G.addButton)
+assert(HuntMasterShared.chases[4306] and G.sel==4306)
+click(G.plan)
+assert(J.pages.Plan.shown,"Plan opens on the item")
+-- Plan → Find item → Chase.
+H.chaseRemove(4306)
+SlashCmdList.HUNTMASTER("plan item:4306")
+local pl=J.pages.Plan
+assert(pl.chase.shown and pl.chase:IsEnabled())
+click(pl.chase)
+assert(HuntMasterShared.chases[4306] and J.pages.Chases.shown)
+SlashCmdList.HUNTMASTER("plan item:4306")
+assert(not pl.chase:IsEnabled(),"already chased")
+H.action("stop")
+assert(d.history[1].chased and #d.history[1].chased==4)
+H.book("History")
+assert(J.pages.History.list.rows[1].cells[3].text:find("UI-RaidTargetingIcon_1",1,true),"a find stars the hunt")
+assert(tipOf(J.pages.History.list.rows[1]):find("Chase: ",1,true))
+H.closeBook()
+
+-- Settings.
+H.book("Settings")
+local St=J.pages.Settings
+click(St.catButtons.Hunting)
+d.settings.chase=false
+click(St.sections.Hunting.defaults)
+assert(d.settings.chase==true)
+click(St.catButtons.Tracker)
+click(St.chaseLine.buttons[2]) assert(d.settings.chaseLine=="Off")
+click(St.sections.Tracker.defaults) assert(d.settings.chaseLine=="Auto")
+d.settings.alertChase,d.settings.chaseTips=false,false
+click(St.catButtons.Alerts) click(St.sections.Alerts.defaults)
+click(St.catButtons.Tooltips) click(St.sections.Tooltips.defaults)
+assert(d.settings.alertChase and d.settings.chaseTips)
+H.closeBook()
+
+-- Chases are account-wide, kept on reload and by the mob database's rebuild and clear.
+reload()
+assert(HuntMasterShared.chases[9200].tries==c.tries and #HuntMasterShared.chases[9200].found==4)
+H.rebuildShared() H.clearShared()
+assert(HuntMasterShared.chases[9200] and HuntMasterShared.chases[4306])
+local hand=HuntMasterShared.chases[4306]
+hand.goal=1
+local names=UnitName
+UnitName=function(u) return u=="player" and "Alt" or names(u) end
+boot({})
+atlas.items[4306]={name="Silk Cloth",sources={{kind="npc",id=3100,chance=30}}}
+H.dropReset()
+lootCorpse(corpse(3100))
+assert(hand.chars["Alt-Realm"]==1 and hand.tries==1,"another character adds to the same chase")
+UnitName=names
+-- Older saves upgrade.
+local old=H.copy(HuntMasterDB)
+old.version=8
+HuntMasterShared.chases,HuntMasterShared.version=nil,3
+boot(old)
+assert(d.version==9 and d.savings==nil and HuntMasterShared.version==4 and next(HuntMasterShared.chases)==nil)
+GetMoney,GetLootSlotInfo,LibForeverData=nil,nil,nil
+function InCombatLockdown() return false end
+lootSlots={}
+pass("4.2: chases by ID, link and command, tries without a hunt, once per corpse, luck, tooltips, chase line, finds in and after combat, secret lines, again, savings goal and its alert, Goals tab, Plan, History, settings, account-wide, upgrade")
 end
