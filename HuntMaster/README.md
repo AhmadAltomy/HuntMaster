@@ -1,4 +1,4 @@
-# HuntMaster 4.3.0
+# HuntMaster 4.3.1
 
 For WoW Forever 1.60.1 (16001). Extract HuntMaster into _forever_/Interface/AddOns so HuntMaster.toc sits directly inside HuntMaster. Restart the client after installing or updating (a /reload is not enough when a release adds files). What changed in each version is in CHANGELOG.md on the project page: https://github.com/AhmadAltomy/HuntMaster. Saved hunts, presets and settings from 1.1.0 onward load unchanged; Unlimited hunts and presets become Free. Optional: LibForeverData (installed with Polestar) for the drops and spawns of mobs you have not killed.
 

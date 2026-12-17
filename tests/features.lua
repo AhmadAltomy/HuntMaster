@@ -3427,3 +3427,39 @@ C_Item.GetItemInfoInstant,GetLootSlotInfo,SendChatMessage,TooltipDataProcessor=n
 lootSlots={}
 pass("4.3: gathering casts, node repair, languages, loot left on corpses, big drops, map after combat, node names, active time, one redraw, hidden setup, values per hunt, health throttle, reputation, report, timeline, diag, discard, short hunts, auto-resume, old quotes")
 end
+
+---------------------------------------------------------------- 28. Journal fit (4.3.1)
+do
+bags={}
+fresh({mobs={},items={},rule="All",mode="Free"})
+-- At the smallest Journal, every Settings column ends above the bottom edge, and the right
+-- column above the Defaults button.
+d.layout.journal={w=1,h=1}
+reload()
+local J=HuntMasterJournal
+local minH=J.h
+assert(minH and minH>=400)
+for name,p in pairs(J.pages.Settings.sections) do
+    for i,col in ipairs(p.cols) do
+        local y=68
+        for _,e in ipairs(col) do y=y+e.h end
+        local room=i==1 and minH-12 or minH-12-22-6
+        assert(y<=room,("Settings %s column %d ends at %d, the room is %d"):format(name,i,y,room))
+    end
+end
+-- Reputation on the Journal line: one faction and how many more, for saved hunts too.
+H.action("start")
+chat("CHAT_MSG_COMBAT_FACTION_CHANGE","Your Timbermaw Hold reputation has increased by 25.")
+chat("CHAT_MSG_COMBAT_FACTION_CHANGE","Your Cenarion Circle reputation has increased by 10.")
+H.book("Current")
+local sub=J.pages.Current.sub.text
+assert(sub:find("rep Timbermaw Hold +25, +1 more",1,true) and not sub:find("Cenarion",1,true),sub)
+event("PARTY_KILL",units.player,"Creature-0-1-2-3-3100-91001")
+H.closeBook()
+H.action("stop")
+H.book("Current",d.history[1])
+assert(J.pages.Current.sub.text:find("rep Timbermaw Hold +25, +1 more",1,true),"saved hunts show it too")
+H.closeBook()
+d.layout.journal=nil
+pass("4.3.1: Settings fit the smallest Journal, reputation on the Journal line")
+end

@@ -10,6 +10,14 @@ The Lua simulations in `tests/` run the whole addon against stubbed game APIs, b
 
 ## Pending checks by version
 
+### 4.3.1
+
+`/reload` is enough. This is also the first release published by the automatic GitHub workflow.
+
+- drag the Journal's corner to its smallest size: Settings → Hunting shows "Track dungeon runs" fully inside the window, and every other Settings page fits
+- gain reputation with two factions during a hunt: Journal → Current hunt shows one line, "rep <faction> +N, +1 more"; stop and open the hunt from History: the same
+- on GitHub, after pushing: Actions → Release is green, and Releases has v4.3.1 with HuntMaster-4.3.1.zip
+
 ### 4.3.0
 
 `/reload` is enough (no new files). Turn on `/console scriptErrors 1`. Paste `/hm diag` back first.

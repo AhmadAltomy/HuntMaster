@@ -4,6 +4,15 @@ All notable changes to HuntMaster. The format follows [Keep a Changelog](https:/
 
 ## [Unreleased]
 
+## [4.3.1] - 2026-12-18
+
+### Fixed
+- Settings → Hunting no longer runs past the bottom of the Journal at its smallest size; the Journal's minimum height is a little taller.
+- The line under a hunt's title in the Journal stays on one line, with your top reputation and "+N more".
+
+### Changed
+- Saved hunts show the reputation gained on that line too, as the running hunt does.
+
 ## [4.3.0] - 2026-12-18
 
 ### Added

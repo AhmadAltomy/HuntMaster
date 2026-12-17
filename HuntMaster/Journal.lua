@@ -1,7 +1,8 @@
 local _,H=...
 local U=H.U
 -- Default size and resize bounds.
-local W0,H0,MINW,MINH,MAXW,MAXH=700,460,640,400,1100,900
+-- MINH fits the tallest Settings column (Hunting) above the window's bottom edge.
+local W0,H0,MINW,MINH,MAXW,MAXH=700,460,640,430,1100,900
 local TABS={"Current","Plan","Chases","History","Records","Presets","Settings"}
 -- Big drops: the raid-marker star (fonts may not have a star character).
 local STAR="|TInterface\\TargetingFrame\\UI-RaidTargetingIcon_1:0|t"
@@ -95,6 +96,8 @@ function H.buildBook()
     hp=pages.Current
     hp.title=U.at(U.text(hp,"title","text"),hp,10,66)
     hp.sub=U.at(U.text(hp,"small","dim"),hp,10,84)
+    -- One line: the cards sit right below it.
+    hp.sub:SetWordWrap(false)
     hp.back=U.right(U.button(hp,70,22,"Back",function() open("History") end,"Back to History"),hp,10,64)
     hp.delete=U.right(U.button(hp,96,22,"Delete",function()
         if hp.confirm==record then
@@ -496,14 +499,16 @@ function H.buildBook()
             local outcome=record.outcome or "Stopped"
             if record.left and record.left>0 then outcome=outcome..", "..record.left.." goal"..(record.left==1 and "" or "s").." left" end
             local extra=tags(record)
+            local repText=H.repText(record,1)
             hp.sub:SetText(outcome.."  •  "..H.duration(record.seconds).." active  •  "..(record.allKills or record.kills).." kills  •  finish rule "..(record.rule or "All")
                 ..(record.name and record.zone and ("  •  "..record.zone) or "")
+                ..(repText and ("  •  rep "..repText) or "")
                 ..(#extra>0 and ("  •  "..table.concat(extra,", ")) or "")..(record.partial and " (from 1.1.0)" or ""))
             hp.delete:SetText(hp.confirm==record and "Confirm delete" or "Delete")
         else
             local states={running="Hunting",paused="Paused",complete="Complete, still looting",timeout="Time is up"}
             hp.title:SetText("Current hunt   "..U.paint("dim",states[d.state] or ""))
-            local repText=H.repText(s,2)
+            local repText=H.repText(s,1)
             hp.sub:SetText(H.clock(d.elapsed).." active  •  "..H.stats().total.." kills"..(s.zone and ("  •  "..s.zone) or "")
                 ..(repText and ("  •  rep "..repText) or "")
                 ..(s.edited and "  •  edited" or "")..(s.partial and "  •  Partial: rates count only time since 2.0.0" or ""))
