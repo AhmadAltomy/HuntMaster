@@ -70,6 +70,7 @@ Mention that nothing was committed.
   - runs check, the tests and the build (a failure publishes nothing)
   - creates the tag `vX.Y.Z` on the pushed commit
   - publishes the release with the zip and the CHANGELOG section as its notes (`hm.py notes X.Y.Z`)
+  - uploads the same zip to CurseForge (project 1864221, `scripts/curseforge.py`, secret `CF_API_KEY`) as a WoW Forever Release file
 - Pushing a tag by hand still works (it must match the TOC), and Actions → Release → Run workflow retries a failed release.
 - So never push a bumped version to `main` that the user has not tested: pushing it is releasing it.
 

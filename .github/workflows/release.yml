@@ -1,8 +1,13 @@
 # Publishes a GitHub release with the addon zip whenever main has a version that is not
-# released yet. Every change to HuntMaster/ bumps the TOC version, so a push to main with
-# such a change releases it; a push that only touches docs, tests or scripts does nothing.
-# A pushed tag such as v4.3.0 still works by hand, and "Run workflow" retries the release
-# of main's version. Notes come from that version's CHANGELOG.md section.
+# released yet, then uploads the same zip to CurseForge. Every change to HuntMaster/ bumps
+# the TOC version, so a push to main with such a change releases it; a push that only
+# touches docs, tests or scripts does nothing. A pushed tag such as v4.3.0 still works by
+# hand. Notes come from that version's CHANGELOG.md section.
+#
+# Run workflow (Actions → Release) with "curseforge":
+#   check   look up the WoW Forever game version on CurseForge, upload nothing
+#   upload  upload main's version, already released on GitHub, to CurseForge
+#           ("since", such as 3.3.2, puts the notes of every version after it in the changelog)
 name: Release
 
 on:
@@ -10,6 +15,16 @@ on:
     branches: [main]
     tags: ["v*.*.*"]
   workflow_dispatch:
+    inputs:
+      curseforge:
+        description: "CurseForge: none, check (find the game version) or upload (main's version)"
+        type: choice
+        options: [none, check, upload]
+        default: none
+      since:
+        description: "For upload: changelog of every version after this one (such as 3.3.2), or empty"
+        type: string
+        default: ""
 
 permissions:
   contents: write
@@ -18,6 +33,9 @@ permissions:
 concurrency:
   group: release
   cancel-in-progress: false
+
+env:
+  CF_PROJECT_ID: "1864221"
 
 jobs:
   release:
@@ -39,7 +57,7 @@ jobs:
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
           if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             echo "new=false" >> "$GITHUB_OUTPUT"
-            echo "### $tag is already released: nothing to do" >> "$GITHUB_STEP_SUMMARY"
+            echo "### $tag is already released on GitHub" >> "$GITHUB_STEP_SUMMARY"
           else
             echo "new=true" >> "$GITHUB_OUTPUT"
           fi
@@ -66,3 +84,26 @@ jobs:
           gh release create "$tag" "dist/HuntMaster-$v.zip" --target "$GITHUB_SHA" \
             --title "HuntMaster $v" --notes-file notes.md
           echo "### Released [$tag](${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/releases/tag/$tag)" >> "$GITHUB_STEP_SUMMARY"
+      - name: CurseForge game version
+        if: inputs.curseforge == 'check'
+        env:
+          CF_API_KEY: ${{ secrets.CF_API_KEY }}
+        run: python3 scripts/curseforge.py version | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Upload to CurseForge
+        if: steps.version.outputs.new == 'true' || inputs.curseforge == 'upload'
+        env:
+          CF_API_KEY: ${{ secrets.CF_API_KEY }}
+          SINCE: ${{ inputs.since }}
+        run: |
+          v="${{ steps.version.outputs.version }}"
+          zip="dist/HuntMaster-$v.zip"
+          # A manual upload uses the zip already on the GitHub release.
+          if [ ! -f "$zip" ]; then
+            gh release download "${{ steps.version.outputs.tag }}" --pattern "HuntMaster-$v.zip" --dir dist
+          fi
+          if [ -n "$SINCE" ]; then
+            python3 scripts/curseforge.py upload "$zip" --since "$SINCE"
+          else
+            python3 scripts/curseforge.py upload "$zip"
+          fi
+          echo "### Uploaded HuntMaster $v to [CurseForge](https://authors.curseforge.com/#/projects/${CF_PROJECT_ID}/files)" >> "$GITHUB_STEP_SUMMARY"

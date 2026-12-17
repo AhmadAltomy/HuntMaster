@@ -115,12 +115,16 @@ def cmd_bump(how, force=False):
     return new
 
 
-def cmd_notes(ver=None):
-    ver = ver or version()
+def notes(ver):
+    """The CHANGELOG.md section of a version, without its heading."""
     m = re.search(r"^## \[%s\][^\n]*\n(.*?)(?=^## \[|\Z)" % re.escape(ver), read(CHANGELOG), re.M | re.S)
     if not m:
         die("no CHANGELOG.md section for " + ver)
-    print(m.group(1).strip())
+    return m.group(1).strip()
+
+
+def cmd_notes(ver=None):
+    print(notes(ver or version()))
 
 
 # ---------------------------------------------------------------- check

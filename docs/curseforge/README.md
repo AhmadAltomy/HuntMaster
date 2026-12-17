@@ -17,4 +17,6 @@ What to enter when creating or editing the project on [CurseForge](https://autho
 
 The description loads its screenshots from the public GitHub repo (`raw.githubusercontent.com/.../main/docs/images/`), so they update when the images in `docs/images/` change. Also upload the screenshots to the project's **Images** tab, so they show in the CurseForge gallery.
 
-Files: upload the zip from the GitHub release (`dist/HuntMaster-X.Y.Z.zip` from `scripts/hm.py build`). Use the CHANGELOG section as the changelog (`python3 scripts/hm.py notes X.Y.Z`), and set the release type to Release.
+Files are uploaded automatically: the Release workflow uploads each new version's zip after its GitHub release, as a Release file for WoW Forever with that version's CHANGELOG section (see CONTRIBUTING.md → Releasing). Keep CurseForge's own Automatic Packaging off (Source tab), or every version is packaged twice. The project's optional LibForeverData relation is set once in the Default Relations tab.
+
+By hand, if ever needed: upload the zip from the GitHub release and use `python3 scripts/hm.py notes X.Y.Z` as the changelog, release type Release.

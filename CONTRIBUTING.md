@@ -61,7 +61,8 @@ Releases are automatic. On every push to `main`, the **Release** workflow reads 
 
 So, to release: bump the version (`python3 scripts/hm.py bump patch|minor|major`), commit, and push to `main`.
 
-- If a step fails, nothing is tagged or released. Fix it and push again, or use **Actions → Release → Run workflow** to retry.
+- The same zip is then uploaded to [CurseForge](https://www.curseforge.com/wow/addons) as a Release file for WoW Forever, with the CHANGELOG section as its changelog (`scripts/curseforge.py`, the `CF_API_KEY` repository secret). The game version is looked up from the TOC's Interface each time; if CurseForge does not list it yet, the upload fails and the GitHub release stays.
+- If a step fails, nothing is tagged or released. Fix it and push again, or use **Actions → Release → Run workflow** to retry. Run workflow with **curseforge: check** only looks up the CurseForge game version; **curseforge: upload** uploads main's version again (with **since**, such as `3.3.2`, its changelog lists every version after that one).
 - Pushing a tag by hand (`git tag v4.3.1 && git push origin v4.3.1`) still works. The tag must match the TOC version.
 
 ## Code style
