@@ -120,7 +120,8 @@ function H.checkDrop(key,n)
         waiting[key]={n=(w and w.n or 0)+n,t=w and w.t or GetTime()}
         return
     end
-    if waiting[key] then n=waiting[key].n waiting[key]=nil end
+    -- Earlier stacks that waited for the price count together with this one.
+    if waiting[key] then n=n+waiting[key].n waiting[key]=nil end
     if each<=0 or each<(S.dropWarn or 10)*10000 then return end
     s.big=s.big or {}
     table.insert(s.big,{key=key,link=item.link,each=each,n=n})

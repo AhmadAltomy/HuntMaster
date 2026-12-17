@@ -10,6 +10,25 @@ The Lua simulations in `tests/` run the whole addon against stubbed game APIs, b
 
 ## Pending checks by version
 
+### 4.3.0
+
+`/reload` is enough (no new files). Turn on `/console scriptErrors 1`. Paste `/hm diag` back first.
+
+- **Rock elementals (Badlands):** loot ones that drop only Solid Stone or Deeprock Salt: Journal → Mobs counts them as looted with those drops, and Gathering has no "Skin" or "Ore" row for them. Your older hunts with them are repaired in Journal → History
+- **Skinning still counts:** loot a beast, skin it: a Skin node. Skin an empty beast corpse you never opened: also a Skin node
+- kill a mob with a cast spell (Frostbolt, Shadow Bolt) and loot it at once: it is mob loot, never a node
+- **Node tooltips:** hover a mining vein or herb you gathered before: its gathered and per-node lines show. `/hm diag` → "object tooltips seen" goes up and "last object" names it; note whether it says guid yes or no
+- `/hm debug` on, hover a vein: note the tooltip line it prints (type, guid, name)
+- **Map after combat:** in combat, click Map on a Plan row: "The map opens after combat", and it opens when the fight ends
+- **Reload:** `/reload` mid-hunt: "Hunt paused after the reload". Pull a mob: it resumes without clicking
+- **Discard:** Stop → Discard: nothing new in History. A 1-minute hunt with only a quest turn-in is not saved
+- **Reputation:** kill mobs that give reputation (or turn in a quest): the XP hover lists the faction and its rate; the Journal line and History hover show it
+- **Report:** `/hm report` locally, then `/hm report party` (or `say`): one plain line, no Lua error
+- **Timeline:** after 5 active minutes, Journal → Current hunt → Timeline: blocks, Kills/XP/Value switch, hovers; the buttons do not overlap at the smallest Journal size. Open a saved hunt: Timeline there too
+- AoE-loot 5+ corpses: the tracker updates, no stutter
+- open a clam or lockbox during a hunt, and right-click a map pin: no errors
+- a non-English client, if you have one: kill XP and critters are still read
+
 ### 4.2.0
 
 Needs a full client restart (new files). Turn on `/console scriptErrors 1`.

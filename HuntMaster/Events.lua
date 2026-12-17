@@ -1,6 +1,6 @@
 local addon,H=...
 local f=CreateFrame("Frame")
-local touched,dead,xp,deniedTap={},{},{},{}
+local touched,dead,xp,deniedTap,probed={},{},{},{},{}
 local tick,cleanup=0,0
 local function readable(v)
     return not issecretvalue or not issecretvalue(v)
@@ -21,7 +21,7 @@ local function nameOf(g)
     return m and m.name or H.db.names[id]
 end
 local function count(g)
-    if H.credit(g) then H.refresh() end
+    if H.credit(g) then H.soon() end
 end
 -- Shared kills require a witnessed death, personal participation and a
 -- matching named XP award. A party death on its own is insufficient.
@@ -41,7 +41,10 @@ local function match()
         end
     end
 end
-local function observe(unit)
+-- Health changes come many times a second: threat is read at most every PROBE seconds
+-- per mob, while a death is always seen.
+local PROBE=.25
+local function observe(unit,health)
     local g=UnitGUID(unit)
     if not eligible(g) or H.seen[g] then return end
     local denied=UnitIsTapDenied(unit)
@@ -55,6 +58,11 @@ local function observe(unit)
     if died then
         if touched[g] then dead[g]=dead[g] or GetTime() match() end
         return
+    end
+    if health then
+        local t=probed[g]
+        if t and GetTime()-t<PROBE then return end
+        probed[g]=GetTime()
     end
     for _,who in ipairs({"player","pet"}) do
         local _,_,_,_,v=UnitDetailedThreatSituation(who,unit)
@@ -83,7 +91,9 @@ f:SetScript("OnEvent",function(self,event,a,b,...)
         H.init(H.copy(HuntMasterDB))
         HuntMasterDB=H.db
         HuntMasterShared=H.initShared(HuntMasterShared)
+        if H.repairs then H.repairShared(H.repairs) H.repairs=nil end
         H.seedShared()
+        H.pruneQuotes()
         H.moneyBaseline()
         H.resetRates()
         H.ui()
@@ -96,6 +106,10 @@ f:SetScript("OnEvent",function(self,event,a,b,...)
             "ENCOUNTER_END","ZONE_CHANGED_NEW_AREA","CHAT_MSG_SYSTEM","LOOT_SLOT_CLEARED"}) do
             if not pcall(self.RegisterEvent,self,e) then print("HuntMaster unavailable event",e) end
         end
+        -- The player's own casts only: gathering has a cast bar (Ledger.lua).
+        for _,e in ipairs({"UNIT_SPELLCAST_START","UNIT_SPELLCAST_SUCCEEDED","UNIT_SPELLCAST_FAILED","UNIT_SPELLCAST_INTERRUPTED","UNIT_SPELLCAST_STOP"}) do
+            if self.RegisterUnitEvent then pcall(self.RegisterUnitEvent,self,e,"player") else pcall(self.RegisterEvent,self,e) end
+        end
         return
     end
     -- Dungeon runs (Runs.lua) and the loot window's emptied slots.
@@ -104,6 +118,9 @@ f:SetScript("OnEvent",function(self,event,a,b,...)
         if event=="ZONE_CHANGED_NEW_AREA" then return end
     end
     if event=="ENCOUNTER_END" then H.encounterEnd(a,b,...) return end
+    if event:sub(1,15)=="UNIT_SPELLCAST_" then H.spellcast(event,a,b) return end
+    if event=="PARTY_KILL" then H.corpseAt(b) end
+    if event=="PLAYER_REGEN_ENABLED" then H.mapAfterCombat() end
     if event=="CHAT_MSG_SYSTEM" then H.runSystem(a) return end
     if event=="LOOT_SLOT_CLEARED" then H.lootSlotCleared(a) return end
     if H.interactionEvents[event] then H.interaction(event,a) end
@@ -116,7 +133,7 @@ f:SetScript("OnEvent",function(self,event,a,b,...)
     if event=="LOOT_CLOSED" then H.lootClosed() return end
     if event=="GET_ITEM_INFO_RECEIVED" then H.itemInfo() return end
     if AUTO[event] then if H.db.state~="setup" then H.autoCheck() end return end
-    if event=="PLAYER_REGEN_DISABLED" then if H.db.state=="running" or H.db.auto=="idle" then H.activity() end return end
+    if event=="PLAYER_REGEN_DISABLED" then if H.db.state=="running" or H.waking() then H.activity() end return end
     if H.gainEvents[event] then H.gain(event,a,select(9,...)) return end
     if H.marketEvents[event] then H.marketEvent(event,a) return end
     if H.interactionEvents[event] then return end
@@ -151,7 +168,7 @@ f:SetScript("OnEvent",function(self,event,a,b,...)
             match()
         end
     elseif event~="UPDATE_MOUSEOVER_UNIT" and readable(a) and a and (a=="target" or a:match("^nameplate%d+$")) then
-        observe(a)
+        observe(a,event=="UNIT_HEALTH")
     end
 end)
 f:SetScript("OnUpdate",function(_,dt)
@@ -159,6 +176,7 @@ f:SetScript("OnUpdate",function(_,dt)
     if not d then return end
     H.pollScan()
     H.dbStep(dt)
+    H.flush()
     if H.dirty and GetTime()-H.dirty>=.5 then H.dirty=nil H.refresh() end
     tick=tick+dt
     -- Once a second, also while paused or finished: auto-pause and live numbers.
@@ -184,7 +202,7 @@ f:SetScript("OnUpdate",function(_,dt)
     if cleanup>=5 then
         cleanup=0
         local now=GetTime()
-        for _,set in ipairs({touched,dead,xp,H.seen,deniedTap}) do
+        for _,set in ipairs({touched,dead,xp,H.seen,deniedTap,probed}) do
             for k,t in pairs(set) do
                 if now-t>((set==dead or set==xp) and 2 or 120) then set[k]=nil end
             end

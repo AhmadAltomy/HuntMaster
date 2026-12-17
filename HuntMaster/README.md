@@ -1,4 +1,4 @@
-# HuntMaster 4.2.0
+# HuntMaster 4.3.0
 
 For WoW Forever 1.60.1 (16001). Extract HuntMaster into _forever_/Interface/AddOns so HuntMaster.toc sits directly inside HuntMaster. Restart the client after installing or updating (a /reload is not enough when a release adds files). What changed in each version is in CHANGELOG.md on the project page: https://github.com/AhmadAltomy/HuntMaster. Saved hunts, presets and settings from 1.1.0 onward load unchanged; Unlimited hunts and presets become Free. Optional: LibForeverData (installed with Polestar) for the drops and spawns of mobs you have not killed.
 
@@ -37,7 +37,7 @@ The compact tracker shows:
 
 Hover a line for what is behind it:
 - **Kills**: total, the last 15 minutes, goal and ETA, most killed mob, active time
-- **XP**: total, the last 15 minutes, time to the next level, and XP from kills, quests and other, and the rested bonus
+- **XP**: total, the last 15 minutes, time to the next level, and XP from kills, quests and other, and the rested bonus, then reputation gained per faction with its rate per hour
 - **Value**: total, the last 15 minutes, coins, and items at auction and at vendor prices, gray items (junk), and spending, quest gold and net once there are any
 
 Rates show "-" during the first active minute, when one kill or coin would read as a huge rate. Settings → Tracker lines turns each line on or off.
@@ -153,12 +153,12 @@ Pins show on zone maps, at most 300 at a time.
 
 ## Gathering
 
-Herbs, mining veins, skinning and fishing count as **nodes**, with what each yields. HuntMaster tells them apart by what you loot: an herb or ore from an object is a node, and leather (or herbs or ore) from a corpse you already looted is skinning. A corpse holding only leather and no coins counts as skinning too. A fishing catch is a node. Chests and other objects stay plain loot.
+Herbs, mining veins, skinning and fishing count as **nodes**, with what each yields. HuntMaster tells them apart by what you loot: an herb or ore from an object is a node, and leather (or herbs or ore) from a corpse you already looted is skinning. A corpse you open as a skinning cast ends, holding only leather and no coins, counts as skinning too. A mob that drops only stone, ore or salt on its first loot (a rock elemental) is that mob's loot, not a node. A fishing catch is a node. Chests and other objects stay plain loot.
 
 - **Tracker**: after your first gather in a hunt, one more line: `18 nodes/h` and the kinds, for example `Herb 8 • Ore 4 • Skin 6`. Hover it for nodes, value per node and each node type. Details shows the same line. Settings → Gathering → Tracker line: Auto (after the first gather), Always or Off.
 - **Earnings hover**: what came from mobs, from gathering and from the rest.
 - **Journal → Current hunt → Gathering** (shown when there is something): every node type with how many, items each, value and value per node.
-- **Node tooltips**: hover an herb, vein or pool for how often you gathered it, what it yields per node and its value per node.
+- **Node tooltips**: hover an herb, vein or pool for how often you gathered it, what it yields per node and its value per node. Node names are learned from the nodes you gather.
 - **Goals**: in New Hunt, **Gathering…** adds:
   - any herb, any ore or any leather
   - a number of herb nodes, mining nodes or nodes of any kind
@@ -190,6 +190,8 @@ Settings → Hunting → **Auto-start** (off by default): your first kill, your 
 
 **Save a hunt paused for** (off by default): a hunt that stays auto-paused, for example in town, for that many minutes is saved and stopped.
 
+**Resume after a reload** (on by default): a hunt running at /reload or logout waits paused ("Paused after a reload") and resumes with your first fight or loot. Off: it waits for Resume.
+
 ## Loot per mob
 
 When you open a corpse, HuntMaster notes which mob each item and coin came from, also when you loot several corpses at once. Journal → Current hunt → **Mobs** lists every mob with kills, corpses looted, XP, coins, loot value, value per kill and its best drop with the drop rate. Hover a mob for all its drops. Gathered items belong to their node, not a mob. Chests and pushed items count toward the hunt's totals but no mob.
@@ -200,13 +202,15 @@ Click **Edit** (or /hm edit): add or remove mobs and items, type counts, change 
 
 ## Finishing
 
+**Stop** asks to save the hunt to History; **Discard** ends it without saving. A hunt under 2 minutes with no kills, loot or coins, only quest XP for example, is not saved (Settings → Data → Skip short empty hunts).
+
 When a goal completes the hunt, active time and kills freeze but loot and coins keep counting, so you can loot the last mobs. **Finish** saves once to history. **Continue Farming** keeps going as a Free hunt. **Hunt Again** saves and starts fresh with the same goals. If the timer runs out first, **Finish** saves the hunt as incomplete, **Extend +15m** adds 15 active minutes and **No Timer** removes the deadline.
 
 ## Journal
 
 Open it with the book icon, a right-click on the minimap icon or /hm journal. Drag its corner to resize it.
 
-- **Current hunt**: cards for value, coins, vendor value, auction value and XP with hourly rates. The **Items** view lists every item with quantity, counted price each, total and price source; the **Mobs** view lists every mob; **Gathering** and **Runs** show when the hunt has them. Refresh prices works at the Auction House.
+- **Current hunt**: cards for value, coins, vendor value, auction value and XP with hourly rates. The **Items** view lists every item with quantity, counted price each, total and price source; the **Mobs** view lists every mob; **Gathering** and **Runs** show when the hunt has them. **Timeline** (from 5 active minutes) lists the hunt in 5-minute blocks of active time with kills, XP and value, and a bar for the one you pick: hover a block for its coins and top items. Saved hunts have it too. The line under the title shows reputation gained. Refresh prices works at the Auction House.
 - **Plan**: Find item, Best farms and My spots (see Plan above).
 - **Goals**: the savings goal and your chases (see above). Also /hm goals.
 - **History**: every saved hunt with date, name or zone, active time, all kills, XP per hour, result, value at finish and value now. Click a hunt to open it (Items and Mobs), Rename or Delete it.
@@ -215,13 +219,13 @@ Open it with the book icon, a right-click on the minimap icon or /hm journal. Dr
 - **Settings** (also /hm settings, /hm config, or Esc → Options → AddOns → HuntMaster): pick a category on the left. Each page has a **Defaults** button for its own settings.
   - **General**: opacity, scale, row spacing, minimap button, lock, window sizes
   - **Tracker**: the three stat lines, item goals, time left on item goals, row flashes, top mobs and top loot, the run line, the chase line
-  - **Hunting**: auto-pause (town, flight, dead, idle), save after a long auto-pause, auto-start, dungeon runs, ignore critters, ignored mobs one by one, chase tries
+  - **Hunting**: auto-pause (town, flight, dead, idle), save after a long auto-pause, resume after a reload, auto-start, dungeon runs, ignore critters, ignored mobs one by one, chase tries
   - **Gathering**: count gathering, the tracker line, skinning, fishing, node tooltips
   - **Planner**: use LibForeverData, and the world map pins (your spots, target spawns, Planner preview)
   - **Alerts**: goal reached message, sound when a hunt ends, bag space and durability alerts, chase drops, savings goal reached, spot dried up, how alerts show
   - **Tooltips**: mob tooltips, chases in item and mob tooltips, and database drops for mobs you have not killed
   - **Prices**: item value, oldest auction quote (1, 3 or 7 days), price sources on or off
-  - **Data**: mob database (rebuild from history, clear), saved hunts kept, reset all settings
+  - **Data**: mob database (rebuild from history, clear), saved hunts kept, skip short empty hunts, reset all settings
 
 ## Prices
 
@@ -235,10 +239,12 @@ History keeps each hunt's items, prices, kill ledger and loot per mob as they we
 
 Options → Keybindings → AddOns → HuntMaster: show or hide the tracker, pause or resume, open the journal, edit the hunt and open the Planner.
 
-Use /hm or /huntmaster: go (Free hunt), plan [item name, link or ID], spots, chase [item link or ID], goals, edit, journal, history, records, presets, settings (or config), compact, gold, xp, scale [50-200], reset layout, add [goal], start, pause, resume, stop, reset, lock, hide, stats and debug.
+Use /hm or /huntmaster: go (Free hunt), plan [item name, link or ID], spots, chase [item link or ID], goals, edit, journal, history, records, presets, settings (or config), compact, gold, xp, scale [50-200], reset layout, add [goal], start, pause, resume, stop, reset, lock, hide, stats, report, diag and debug.
+
+**/hm report** prints a one-line summary of the hunt (or of your last saved hunt): time, kills, XP and value with their rates, reputation and zone. Add party, raid, guild, instance, say or whisper and a name to send it there. **/hm diag** prints what your client supports, for bug reports.
 
 ## How detection works
 
-Kills: PARTY_KILL gives the attacker and victim. HuntMaster counts your own and your pet's kills, and shared kills with your threat, a witnessed death and a matching English kill XP message. Loot, coins and kill XP come from English chat lines; a line hidden as a secret value is skipped.
+Kills: PARTY_KILL gives the attacker and victim. HuntMaster counts your own and your pet's kills, and shared kills with your threat, a witnessed death and a matching English kill XP message. Loot, coins, kill XP and reputation come from chat lines read through the client's own strings, so other languages work; a line hidden as a secret value is skipped.
 
-If a kill, item or coin is missed or counted wrong, report it at https://github.com/AhmadAltomy/HuntMaster/issues with the client build and the /hm debug output.
+If a kill, item or coin is missed or counted wrong, report it at https://github.com/AhmadAltomy/HuntMaster/issues with the client build and the /hm diag and /hm debug output.

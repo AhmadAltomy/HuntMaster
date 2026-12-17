@@ -195,15 +195,29 @@ function H.mapTick()
         provider:RefreshAllData()
     end
 end
--- Opens the world map on a mob's main map with its spawns shown (outside combat).
+-- Opens the world map on a map. In combat it waits for the fight to end.
+local after
+function H.openMap(map)
+    if not map then return end
+    if InCombatLockdown and InCombatLockdown() then
+        after=map
+        H.say("The map opens after combat.")
+        return
+    end
+    after=nil
+    if OpenWorldMap then OpenWorldMap(map)
+    elseif C_Map and C_Map.OpenWorldMap then C_Map.OpenWorldMap(map) end
+    H.mapRefresh()
+end
+function H.mapAfterCombat()
+    if after then H.openMap(after) end
+end
+-- Opens the world map on a mob's main map with its spawns shown.
 function H.showOnMap(id,name)
     local m=H.dbMob(id)
     local c=H.camp(id)
     local map=(c and c.map) or (m and m.map)
     if not map then H.say("No known place for "..(name or "that mob")..".") return end
     H.setPreview(id,name)
-    if InCombatLockdown and InCombatLockdown() then H.say("The map opens after combat.") return end
-    if OpenWorldMap then OpenWorldMap(map)
-    elseif C_Map and C_Map.OpenWorldMap then C_Map.OpenWorldMap(map) end
-    H.mapRefresh()
+    H.openMap(map)
 end

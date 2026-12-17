@@ -79,9 +79,14 @@ local function worth(q)
     if ah>vendor then return ah,true end
     return vendor,false
 end
+-- Values are kept per hunt or run (weak keys), so drawing History never pushes out the
+-- running hunt's value.
+local values=setmetatable({},{__mode="k"})
+function H.valueReset() values=setmetatable({},{__mode="k"}) end
 function H.value(s,force)
     local now=H.now()
-    if not force and H.cachedSession==s and H.expires>now then return H.cachedValue end
+    local c=values[s]
+    if not force and c and c.expires>now then return c.v end
     local v={total=s.coins,auction=0,vendor=0,missing=0,loading=0,junk=0,lines={}}
     local expires=now+30
     for key,item in pairs(s.loot) do
@@ -100,7 +105,7 @@ function H.value(s,force)
         if q.junk then v.junk=v.junk+amount end
         v.lines[key]=q
     end
-    H.cachedSession,H.cachedValue,H.expires=s,v,expires
+    values[s]={v=v,expires=expires}
     return v
 end
 -- One item by ID at today's prices, for mob tooltips and the mob database.
@@ -116,6 +121,13 @@ function H.itemWorth(id)
     return v
 end
 function H.worthReset() worthCache={} end
+-- Your own Auction House quotes older than a week are never used: drop them at login.
+function H.pruneQuotes()
+    local now=H.now()
+    for k,q in pairs(H.db.quotes) do
+        if type(q)~="table" or type(q.at)~="number" or now-q.at>H.MAX_AGE then H.db.quotes[k]=nil end
+    end
+end
 -- One looted item at what it counts for, or nil while its details are loading.
 function H.itemNet(item)
     local q=quote(item)
@@ -257,7 +269,7 @@ local function read(event,arg)
     end
     if best then
         H.db.quotes[scan.market.."/"..i.key]={at=H.now(),price=best}
-        H.cachedSession=nil
+        H.valueReset()
     end
     scan.pending=nil
     scan.untilTime=GetTime()+12

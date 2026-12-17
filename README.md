@@ -31,7 +31,8 @@ HuntMaster turns farming into a goal with a finish line. Tell it what you are af
 - **Profit.** Repairs, vendor purchases and flights during a hunt, quest gold, and your **net** per hour. Set a value goal such as "earn 50g".
 - **Quiet alerts.** A "bags full in 12 min" forecast and low-durability warnings. Each alert fires once and waits until combat ends. A big-drop alert tells you when something valuable drops.
 - **Auto-pause** in town, on flights, while dead or idle, so your rates stay honest.
-- **Journal.** The current hunt by item, mob or node, a full history with records, presets, and a settings panel with categories.
+- **Journal.** The current hunt by item, mob, node or 5-minute timeline, a full history with records, presets, and a settings panel with categories.
+- **Share a hunt.** `/hm report party` sends a one-line summary: time, kills, XP, value, their rates and reputation.
 
 ## Screenshots
 
@@ -95,6 +96,8 @@ To find the folder, open Battle.net → WoW Forever → the gear icon → **Show
 | `add [goal]` | Add your target as a goal |
 | `scale 50-200`, `lock`, `reset layout` | Size, lock and reset the windows |
 | `stats` | Print the hunt's statistics in chat |
+| `report [party\|raid\|guild\|instance\|say\|whisper name]` | A one-line summary of the hunt, or of your last saved hunt |
+| `diag` | What your client supports, for bug reports |
 | `debug` | Kill-detection diagnostics, for bug reports |
 
 You can also set key bindings in Options → Keybindings → AddOns → HuntMaster. The complete player guide, covering every view, setting and rule, is in [HuntMaster/README.md](HuntMaster/README.md).
@@ -109,7 +112,7 @@ You can also set key bindings in Options → Keybindings → AddOns → HuntMast
 
 ## Contributing
 
-Bug reports and ideas are welcome in [Issues](https://github.com/AhmadAltomy/HuntMaster/issues). For a counting problem, please include your client build (`/dump GetBuildInfo()`) and the `/hm debug` output.
+Bug reports and ideas are welcome in [Issues](https://github.com/AhmadAltomy/HuntMaster/issues). For a counting problem, please include your client build (`/dump GetBuildInfo()`) and the `/hm diag` and `/hm debug` output.
 
 To work on the code, see [CONTRIBUTING.md](CONTRIBUTING.md). The whole addon runs in Lua simulations (`python3 scripts/hm.py test`), so most changes can be tested without opening the game. [docs/architecture.md](docs/architecture.md) explains how the code is organized, and [CHANGELOG.md](CHANGELOG.md) lists every release.
 

@@ -186,12 +186,32 @@ function H.buildBook()
     end),hp,10,182)
     hp.runHead=U.columns(hp.runs,{{6,30,"LEFT","#"},{40,200,"LEFT","Dungeon"},{382,54,"RIGHT","Time",true},{330,48,"RIGHT","Bosses",true},
         {262,64,"RIGHT","Kills",true},{190,68,"RIGHT","Value",true},{110,76,"RIGHT","Value/h",true},{4,100,"RIGHT","Started",true}})
+    -- Timeline view: the hunt in 5-minute blocks of active time, a bar for the measure picked.
+    hp.timeline=U.at(U.list(hp,11,20,W0-20,function(r)
+        r.time=U.cell(r,6,50,"LEFT","small","dim")
+        r.bar=U.bar(r,100,8)
+        r.bar:ClearAllPoints()
+        r.bar:SetPoint("LEFT",r,"LEFT",60,0)
+        r.bar:SetPoint("RIGHT",r,"RIGHT",-250,0)
+        r.bar:SetHeight(8)
+        r.k=U.rcell(r,180,56)
+        r.xp=U.rcell(r,96,80)
+        r.v=U.rcell(r,4,88,"RIGHT","small","gold")
+    end),hp,10,182)
+    hp.timeHead=U.columns(hp.timeline,{{6,50,"LEFT","Time"},{60,120,"LEFT","5-minute blocks"},{180,56,"RIGHT","Kills",true},
+        {96,80,"RIGHT","XP",true},{4,88,"RIGHT","Value",true}})
+    hp.measure="Value"
+    hp.metric=U.segment(hp,44,22,{"Kills","XP","Value"},function() return hp.measure end,function(v) hp.measure=v draw() end,
+        {Kills={"Kills","Bars show kills in each 5 minutes."},XP={"XP","Bars show XP in each 5 minutes."},
+         Value={"Value","Bars show coins plus items at today's prices in each 5 minutes."}})
+    hp.metric:SetPoint("BOTTOMLEFT",hp,"BOTTOMLEFT",168,12)
     hp.mode="Items"
-    hp.view=U.segment(hp,72,22,{"Items","Mobs","Gathering","Runs"},function() return hp.mode end,function(v) hp.mode=v hp.list:top() hp.mobs:top() hp.nodes:top() hp.runs:top() draw() end,
+    hp.view=U.segment(hp,64,22,{"Items","Mobs","Gathering","Runs","Timeline"},function() return hp.mode end,function(v) hp.mode=v hp.list:top() hp.mobs:top() hp.nodes:top() hp.runs:top() hp.timeline:top() draw() end,
         {Items={"Items","Everything you looted, most valuable first."},
          Mobs={"Mobs","Every mob you killed: corpses looted, XP, coins, loot value per kill and the best drop rate."},
          Gathering={"Gathering","Herbs, veins, fishing and skinned corpses: how many, what each yields and its value."},
-         Runs={"Runs","Each dungeon or raid run in this hunt: time inside, bosses, your group's kills and your loot."}})
+         Runs={"Runs","Each dungeon or raid run in this hunt: time inside, bosses, your group's kills and your loot."},
+         Timeline={"Timeline","The hunt in 5-minute blocks of active time: kills, XP and value, to see when it paid best."}})
     hp.view:SetPoint("BOTTOMRIGHT",hp,"BOTTOMRIGHT",-22,12)
     hp.empty=U.at(U.text(hp,"normal","dim"),hp,10,110)
 
@@ -374,6 +394,63 @@ function H.buildBook()
         end,"No runs in this hunt.")
         return #runs>0
     end
+    -- The hunt's 5-minute blocks, empty ones included: {i, k, xp, c, value, loot}.
+    local function blocks(s,v)
+        local t=s.timeline or {}
+        local n=math.floor(H.activeSecs(s)/H.BUCKET)+1
+        for i in pairs(t) do if type(i)=="number" and i>n then n=i end end
+        local out={}
+        for i=1,n do
+            local b=t[i] or {k=0,xp=0,c=0,loot={}}
+            local value=b.c or 0
+            for key,q in pairs(b.loot or {}) do
+                local line=v.lines[key]
+                value=value+(line and (line.net or line.price) or 0)*q
+            end
+            out[i]={i=i,k=b.k or 0,xp=b.xp or 0,c=b.c or 0,value=value,loot=b.loot or {}}
+        end
+        return out
+    end
+    hp.blocks=blocks
+    local function stamp(m) return ("%d:%02d"):format(math.floor(m/60),m%60) end
+    local function drawTimeline(s,v)
+        local list=blocks(s,v)
+        local key=hp.measure=="Kills" and "k" or hp.measure=="XP" and "xp" or "value"
+        local top=0
+        for _,b in ipairs(list) do top=math.max(top,b[key]) end
+        local live=s==d.session and d.state~="setup"
+        hp.timeline:set(list,function(r,b)
+            local from=(b.i-1)*H.BUCKET/60
+            r.time:SetText(stamp(from))
+            U.fill(r.bar,top>0 and b[key]/top or 0)
+            local c=U.C.accent
+            r.bar:SetStatusBarColor(c[1],c[2],c[3])
+            r.k:SetText(b.k>0 and H.group(b.k) or U.paint("dim","-"))
+            r.xp:SetText(b.xp>0 and H.group(b.xp) or U.paint("dim","-"))
+            r.v:SetText(b.value>0 and H.short(b.value) or U.paint("dim","-"))
+            r.enter=function(self)
+                U.tooltip(self,function(tip)
+                    tip:SetText(stamp(from).." - "..stamp(from+H.BUCKET/60).." active"..((live and b.i==#list) and "  (now)" or ""),1,1,1)
+                    tip:AddDoubleLine("Kills",H.group(b.k),.8,.8,.8,1,1,1)
+                    tip:AddDoubleLine("XP",H.group(b.xp),.8,.8,.8,1,1,1)
+                    tip:AddDoubleLine("Coins",H.coins(b.c),.8,.8,.8,1,.84,.3)
+                    tip:AddDoubleLine("Value",H.coins(b.value),.8,.8,.8,1,.84,.3)
+                    local items={}
+                    for k,q in pairs(b.loot) do
+                        local line=v.lines[k]
+                        items[#items+1]={key=k,q=q,worth=(line and (line.net or line.price) or 0)*q}
+                    end
+                    table.sort(items,function(x,y) if x.worth~=y.worth then return x.worth>y.worth end return x.key<y.key end)
+                    if #items>0 then tip:AddLine(" ") end
+                    for i=1,math.min(6,#items) do
+                        local it=s.loot[items[i].key]
+                        tip:AddDoubleLine(U.itemName(it and it.link,items[i].key).."  x"..items[i].q,H.short(items[i].worth),.8,.8,.8,1,.84,.3)
+                    end
+                end)
+            end
+            r.click=nil
+        end,"Nothing yet: blocks fill as you hunt.")
+    end
     local function runsStatus(s)
         local sum=H.runsSummary(s)
         if not sum then return end
@@ -398,8 +475,14 @@ function H.buildBook()
         local hasRuns=s~=nil and s.runs~=nil and #s.runs>0
         if hp.mode=="Runs" and not hasRuns then hp.mode="Items" hp.view:refresh() end
         hp.view.buttons[4]:SetShown(hasRuns)
-        local mobs,nodes,runs=hp.mode=="Mobs",hp.mode=="Gathering",hp.mode=="Runs"
-        hp.list:SetShown(s~=nil and not mobs and not nodes and not runs)
+        -- The timeline needs at least two blocks, and hunts saved before 4.3 have none.
+        local hasTime=s~=nil and s.timeline~=nil and next(s.timeline)~=nil and H.activeSecs(s)>=H.BUCKET
+        if hp.mode=="Timeline" and not hasTime then hp.mode="Items" hp.view:refresh() end
+        hp.view.buttons[5]:SetShown(hasTime)
+        local mobs,nodes,runs,timeline=hp.mode=="Mobs",hp.mode=="Gathering",hp.mode=="Runs",hp.mode=="Timeline"
+        hp.timeline:SetShown(s~=nil and timeline)
+        hp.metric:SetShown(s~=nil and timeline)
+        hp.list:SetShown(s~=nil and not mobs and not nodes and not runs and not timeline)
         hp.mobs:SetShown(s~=nil and mobs)
         hp.nodes:SetShown(s~=nil and nodes)
         hp.runs:SetShown(s~=nil and runs)
@@ -407,7 +490,7 @@ function H.buildBook()
         hp.empty:SetText("No hunt is running. Start one from New Hunt, or open a saved hunt in History.")
         if not s then return end
         local v=H.value(s)
-        local t=(s.seconds or d.elapsed)-(s.offset or 0)
+        local t=H.activeSecs(s)
         if record then
             hp.title:SetText(title(record).."   "..U.paint("dim","#"..record.id.."  "..when(record.finish)))
             local outcome=record.outcome or "Stopped"
@@ -420,7 +503,9 @@ function H.buildBook()
         else
             local states={running="Hunting",paused="Paused",complete="Complete, still looting",timeout="Time is up"}
             hp.title:SetText("Current hunt   "..U.paint("dim",states[d.state] or ""))
+            local repText=H.repText(s,2)
             hp.sub:SetText(H.clock(d.elapsed).." active  •  "..H.stats().total.." kills"..(s.zone and ("  •  "..s.zone) or "")
+                ..(repText and ("  •  rep "..repText) or "")
                 ..(s.edited and "  •  edited" or "")..(s.partial and "  •  Partial: rates count only time since 2.0.0" or ""))
         end
         local was=record and record.value
@@ -480,6 +565,7 @@ function H.buildBook()
         drawMobs(s,v)
         drawNodes(s,v)
         if hasRuns then drawRuns(s) end
+        if timeline then drawTimeline(s,v) hp.metric:refresh() end
         local scanning=H.scanInfo()
         hp.scan:SetText(scanning and "Cancel refresh" or "Refresh prices")
         U.enable(hp.scan,scanning or H.house)
@@ -488,6 +574,7 @@ function H.buildBook()
         elseif H.house then hp.status:SetText("Searches items with no quote or one over an hour old.")
         else hp.status:SetText("Open the Auction House to refresh prices.") end
         if runs and not scanning then hp.status:SetText(runsStatus(s) or "") end
+        hp.status:SetShown(not timeline)
     end
 
     ------------------------------------------------------------ Plan (Plan.lua)
@@ -530,6 +617,9 @@ function H.buildBook()
             tip:AddDoubleLine("Coins",H.coins(x.coins),.8,.8,.8,1,1,1)
             tip:AddDoubleLine("XP",H.group(x.xp).."  ("..H.group(math.floor(rate(x.xp,t))).."/h)",.8,.8,.8,1,1,1)
             if x.allKills and x.allKills~=x.kills then tip:AddDoubleLine("All kills",H.group(x.allKills),.8,.8,.8,1,1,1) end
+            for _,r in ipairs(H.repList(x)) do
+                tip:AddDoubleLine(r.name,(r.n>0 and "+" or "-")..H.group(math.abs(r.n)).." rep"..(r.perHour and ("  ("..H.group(math.floor(math.abs(r.perHour)+.5)).."/h)") or ""),.8,.8,.8,1,1,1)
+            end
             local spent=H.spentTotal(x)
             if (x.quest or 0)>0 then tip:AddDoubleLine("Quest gold",H.coins(x.quest),.8,.8,.8,1,1,1) end
             if spent>0 then tip:AddDoubleLine("Spent",H.coins(spent),.8,.8,.8,.95,.4,.35) end
@@ -807,6 +897,7 @@ function H.buildBook()
     check(1,"autoDead","While dead","Pauses while you are dead or a ghost.")
     st.idle=slider(1,"When idle","idleMinutes",0,30,1,function(v) return v==0 and "off" or (v.." min") end)
     st.autoFinish=slider(1,"Save a hunt paused for","autoFinish",0,60,5,function(v) return v==0 and "off" or (v.." min") end)
+    check(1,"autoResume","Resume after a reload","After /reload or logging in, a running hunt waits paused and resumes with your first fight or loot. Off: it waits for Resume.")
     heading(1,"Auto-start")
     st.autoStart=segment(1,"autoStart",{"Off","Kill","Gather","Both"},
         {Off={"Off","Hunts start only when you click Start or Free Hunt."},
@@ -929,6 +1020,7 @@ function H.buildBook()
     heading(2,"History")
     st.history=slider(2,"Saved hunts kept","historySize",50,500,50)
     note(2,"The oldest hunts are removed when the next hunt is saved.",30)
+    check(2,"skipShort","Skip short empty hunts","A hunt under 2 minutes with no kills, loot or coins is not saved to History. Stop also offers Discard for any hunt.")
     heading(2,"Settings")
     st.resetAll=confirmButton(2,"settings","Reset all settings",function()
         for k,v in pairs(H.DEFAULTS) do S[k]=v end
@@ -971,7 +1063,9 @@ function H.buildBook()
         hp.mobs:resize(iw,math.floor((h-182-44)/20))
         hp.nodes:resize(iw,math.floor((h-182-44)/20))
         hp.runs:resize(iw,math.floor((h-182-44)/20))
-        hp.status:SetWidth(iw-402)
+        hp.timeline:resize(iw,math.floor((h-182-44)/20))
+        hp.status:SetWidth(iw-433)
+        hp.status:SetWordWrap(false)
         hi.list:resize(iw,math.floor((h-86-36)/22))
         hi.note:SetWidth(iw)
         local per=w>=820 and 4 or 3

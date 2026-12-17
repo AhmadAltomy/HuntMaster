@@ -229,13 +229,8 @@ function H.buildPlan(pl,open)
         else H.goTo(x.id,x.name) end
     end
     local function map(x)
-        if x.kind=="dungeon" then
-            if InCombatLockdown and InCombatLockdown() then H.say("The map opens after combat.") return end
-            if x.uiMap and OpenWorldMap then OpenWorldMap(x.uiMap) end
-        elseif x.spot then
-            if InCombatLockdown and InCombatLockdown() then H.say("The map opens after combat.") return end
-            if OpenWorldMap then OpenWorldMap(x.spot.map) end
-            H.mapRefresh()
+        if x.kind=="dungeon" then H.openMap(x.uiMap)
+        elseif x.spot then H.openMap(x.spot.map)
         else H.showOnMap(x.id,x.name) end
     end
     local function act(xr,w,text,fn,tip,kind)

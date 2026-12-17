@@ -94,6 +94,34 @@ function H.seedShared()
     for i=#list,1,-1 do H.absorb(list[i]) end
     Sh.seeded[key]=true
 end
+-- 4.3.0: corpse "nodes" moved back to their mobs in this character's saved hunts
+-- (H.repairNodes) are moved the same way in the account data, when those hunts are in it.
+function H.repairShared(moves)
+    local Sh,key=H.shared,me()
+    if not Sh or type(moves)~="table" or not key or not Sh.seeded[key] then return end
+    for _,x in ipairs(moves) do
+        local node=Sh.nodes[x.key]
+        if node then
+            node.n=node.n-x.n
+            for iid,q in pairs(x.items) do
+                if node.items[iid] then
+                    node.items[iid]=node.items[iid]-q
+                    if node.items[iid]<=0 then node.items[iid]=nil end
+                end
+            end
+            if node.n<=0 then Sh.nodes[x.key]=nil end
+        end
+        local m=Sh.mobs[x.id]
+        if m then
+            m.looted=m.looted+x.n
+            for iid,q in pairs(x.items) do
+                local it=slot(m,iid)
+                it.q,it.d=it.q+q,it.d+math.min(q,x.n)
+            end
+        end
+    end
+    H.byItem,H.byNode=nil,nil
+end
 -- Rebuild from this character's history. Other characters add theirs at their next login.
 function H.rebuildShared()
     local Sh=H.shared

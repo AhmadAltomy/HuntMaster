@@ -39,7 +39,7 @@ end
 local function compute(g)
     local d=H.db
     local s=H.liveSession()
-    local secs=s and d.elapsed-(s.offset or 0) or 0
+    local secs=s and H.activeSecs(s) or 0
     if H.isTypeGoal(g) then return typed(g,s,secs) end
     local shared=H.shared and H.shared.mobs or {}
     local iid=g.id
@@ -233,7 +233,7 @@ function H.dropTip(tip,g,goal)
         if info.nodesLeft then row(tip,"Nodes left",approx(info)..H.group(info.nodesLeft)) end
         if info.eta then
             local count=info.nodesLeft and H.gatherStats(live).nodes or H.allKills(live)
-            local per=H.db.elapsed>=60 and count*3600/H.db.elapsed
+            local per=H.activeSecs()>=60 and count*3600/H.activeSecs()
             row(tip,"Time left",approx(info)..H.shortTime(info.eta)..(per and per>0 and ("  at "..H.num(per)..(info.nodesLeft and " nodes/h" or " kills/h")) or ""))
         end
     end

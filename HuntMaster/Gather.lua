@@ -20,7 +20,7 @@ function H.objectID(guid)
     if type(guid)=="string" and readable(guid) then return guid:match(OBJECT) end
 end
 -- What a loot source is: a node {key,kind}, or nil for mob loot and chests.
-function H.gatherNode(guid,g,fishing,seen)
+function H.gatherNode(guid,g,fishing,seen,cast)
     local S=H.db.settings
     if not S.gather then return end
     local kind=(g.classes.herb and "herb") or (g.classes.ore and "ore") or (g.classes.skin and "skin")
@@ -32,8 +32,10 @@ function H.gatherNode(guid,g,fishing,seen)
     end
     local npc=H.id(guid)
     if npc then
-        -- A corpse looted before, or one holding only leather, herbs or ore: skinning or gathering.
-        if not kind or not (seen or (not g.money and not g.other)) then return end
+        -- Skinning or gathering: a corpse looted before, or one opened right after a gathering
+        -- cast that holds only leather, herbs or ore. A rock elemental's first loot of only
+        -- stone is still that mob's drop.
+        if not kind or not (seen or (cast and not g.money and not g.other)) then return end
         if kind=="skin" and not S.gatherSkin then return end
         return {key="m"..npc,kind=kind}
     end
@@ -60,7 +62,7 @@ function H.gathered(node)
     end
     if d.state=="running" then H.evaluate() end
     H.dropReset()
-    if H.refresh then H.refresh() end
+    H.soon()
 end
 
 ---------------------------------------------------------------- Names
@@ -123,7 +125,7 @@ function H.gatherTip(tip)
     if not s then return end
     local v=H.value(s)
     local st=H.gatherStats(s,v)
-    local secs=d.elapsed-(s.offset or 0)
+    local secs=H.activeSecs(s)
     local function line(label,value,c) c=c or {1,1,1} tip:AddDoubleLine(label,value,.8,.8,.8,c[1],c[2],c[3]) end
     tip:SetText("Gathering",1,1,1)
     line("This hunt",H.group(st.nodes).." node"..(st.nodes==1 and "" or "s"))
@@ -192,19 +194,44 @@ function H.nodeTip(tip,key)
     if #out>0 then tip:AddLine(table.concat(out,"  •  ").." per node",.8,.8,.8) end
     return true
 end
+-- Node names come from object tooltips. A tooltip without a GUID is matched by its name:
+-- the node gathered right after hovering it is the one it named.
+local NAMED=10
+local lastObject
+H.objectTips=0
+function H.lastObjectTip() return lastObject end
+local function nodeByName(name)
+    local best,most
+    for key,n in pairs(H.shared and H.shared.nodeNames or {}) do
+        local info=n==name and H.nodeInfo(key)
+        if info and (not most or info.n>most) then best,most=key,info.n end
+    end
+    return best
+end
+-- A node was just gathered: the object hovered a moment ago names it.
+function H.noteObject(key)
+    local Sh=H.shared
+    if not Sh or type(key)~="string" or not key:match("^o%d+$") or not lastObject then return end
+    if GetTime()-lastObject.t<=NAMED and not lastObject.obj then Sh.nodeNames[key]=lastObject.name end
+end
 local function onObject(tooltip,data)
     local d=H.db
     if not d or tooltip~=GameTooltip or (tooltip.IsForbidden and tooltip:IsForbidden()) then return end
-    local obj=H.objectID(data and data.guid)
-    if not obj then return end
-    local line=data.lines and data.lines[1]
+    local g=data and data.guid
+    local obj=H.objectID(g)
+    local line=data and data.lines and data.lines[1]
     local name=line and line.leftText
-    if H.shared and readable(name) and type(name)=="string" and name~="" then
-        H.shared.nodeNames["o"..obj]=name
-    end
+    if not readable(name) or type(name)~="string" or name=="" then name=nil end
+    H.objectTips=H.objectTips+1
+    lastObject=name and {name=name,obj=obj,t=GetTime(),type=data and data.type,guid=readable(g) and g or nil} or nil
+    if H.debug then print("HuntMaster object tooltip",tostring(data and data.type),readable(g) and tostring(g) or "secret",tostring(name)) end
+    local key=obj and ("o"..obj) or (name and nodeByName(name))
+    if not key then return end
+    -- Only nodes you gathered keep a name: never mailboxes, doors or chairs.
+    if obj and name and H.shared and H.nodeInfo(key) then H.shared.nodeNames[key]=name end
     local S=d.settings
     if not S.nodeTips or (S.tipsHunting and d.state=="setup") then return end
-    if H.nodeTip(tooltip,"o"..obj) then tooltip:Show() end
+    if H.nodeTip(tooltip,key) then tooltip:Show() end
 end
 H.onObjectTip=onObject
 if TooltipDataProcessor and TooltipDataProcessor.AddTooltipPostCall and Enum and Enum.TooltipDataType and Enum.TooltipDataType.Object then

@@ -4,6 +4,32 @@ All notable changes to HuntMaster. The format follows [Keep a Changelog](https:/
 
 ## [Unreleased]
 
+## [4.3.0] - 2026-12-18
+
+### Added
+- Journal → Current hunt → **Timeline**: the hunt in 5-minute blocks of kills, XP and value, also for saved hunts.
+- Reputation gained during a hunt, with per hour, in the XP hover, the minimap hover, the Journal and History.
+- `/hm report [party|raid|guild|instance|say|whisper name]`: a one-line summary of the hunt, or of your last saved hunt.
+- Stop offers **Discard** to end a hunt without saving it.
+- `/hm diag`: what your client supports, to paste into a bug report.
+- Settings: Resume after a reload (Hunting), Skip short empty hunts (Data).
+
+### Fixed
+- Mobs that drop only stone, ore or salt (such as rock elementals) no longer count as skinned or mined nodes. Saved hunts and the mob database are repaired on login.
+- An item left on one corpse is no longer booked to the next corpse that drops the same item.
+- A big drop whose price was still loading reported fewer items than you looted.
+- Show on map waits for combat to end and then opens, instead of doing nothing.
+- Hovering an herb or vein without object details now shows its node lines; mailboxes and doors are no longer kept as node names.
+- XP from kills and critters are read in every client language.
+- `/hm stats` with no hunt running now says so.
+- Per-hour numbers in hovers use active time only.
+
+### Changed
+- A hunt running at `/reload` or logout resumes with your first fight or loot.
+- A hunt under 2 minutes with no kills, loot or coins (only quest XP) is not saved to History.
+- Area looting many corpses redraws the tracker once per frame, and fights read threat less often.
+- Auction House quotes older than 7 days are removed at login.
+
 ## [4.2.0] - 2026-12-17
 
 ### Added

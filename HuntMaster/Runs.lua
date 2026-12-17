@@ -153,12 +153,10 @@ function H.closeRun(s)
 end
 
 ---------------------------------------------------------------- Numbers
--- A run's loot at today's prices, without disturbing the hunt's cached value.
+-- A run's loot at today's prices, cached per run like a hunt's value.
 local function worth(t)
-    local cs,cv,ce=H.cachedSession,H.cachedValue,H.expires
-    local v=H.value({coins=t.coins or 0,loot=t.loot or EMPTY},true)
-    H.cachedSession,H.cachedValue,H.expires=cs,cv,ce
-    return v
+    t.coins,t.loot=t.coins or 0,t.loot or {}
+    return H.value(t)
 end
 function H.runValue(run) return worth(run).total end
 -- value, active seconds, value per active hour inside.

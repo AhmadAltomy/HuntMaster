@@ -401,6 +401,8 @@ function H.buildSetup()
         end
     end
     draw=function()
+        -- Hidden: nothing to draw. Showing the window draws it (OnShow).
+        if not f:IsShown() then return end
         local editing=f.editing and d.state~="setup"
         if f.editing and not editing then f.editing=nil end
         f.title:SetText(editing and "Edit Hunt" or "New Hunt")

@@ -25,6 +25,7 @@ local function run(cmd)
     local err=H.action(cmd)
     if err then say(err) return end
     if cmd=="start" or cmd=="reset" or cmd=="free" then H.closeBook() end
+    if cmd=="discard" and H.redraw then H.redraw() end
     H.setup:Hide()
     d.hidden=nil
     offset=0
@@ -34,12 +35,20 @@ end
 H.run=run
 local function confirm(cmd)
     if d.state=="setup" then return end
-    StaticPopup_Show("HUNTMASTER_CONFIRM",cmd=="reset" and "Save this hunt to history and restart at zero?" or "Save this hunt to history and stop?",nil,cmd)
+    if cmd=="stop" then StaticPopup_Show("HUNTMASTER_STOP",nil,nil,cmd) return end
+    StaticPopup_Show("HUNTMASTER_CONFIRM","Save this hunt to history and restart at zero?",nil,cmd)
 end
 H.confirm=confirm
 StaticPopupDialogs.HUNTMASTER_CONFIRM={
     text="%s",button1=YES,button2=NO,timeout=0,whileDead=true,hideOnEscape=true,
     OnAccept=function(_,cmd) run(cmd) end
+}
+-- Stop: save it, discard it (no history entry), or keep hunting.
+StaticPopupDialogs.HUNTMASTER_STOP={
+    text="Save this hunt to history and stop?\n\nDiscard ends it without saving.",
+    button1=SAVE or "Save",button2=CANCEL or "Cancel",button3="Discard",timeout=0,whileDead=true,hideOnEscape=true,
+    OnAccept=function() run("stop") end,
+    OnAlt=function() run("discard") say("Hunt discarded. Nothing was saved.") end,
 }
 function H.addTarget(goal)
     local id=H.id(UnitGUID("target"))
@@ -194,7 +203,7 @@ H.num=num
 function H.xpInfo()
     local s=d.session
     if not s then return 0 end
-    local secs=d.elapsed-(s.offset or 0)
+    local secs=H.activeSecs(s)
     local rate=secs>0 and s.xp*3600/secs or 0
     if rate<=0 or not UnitXP then return rate end
     local cur,cap=UnitXP("player"),UnitXPMax("player")
@@ -229,7 +238,7 @@ local function goalTip(m)
     if m.worth then return valueTip(m) end
     return function(tip)
         tip:SetText(m.item and U.itemName(m.link,m.name) or m.name)
-        local secs=d.elapsed
+        local secs=H.activeSecs()
         if m.item then
             tip:AddDoubleLine(m.nodes and "Gathered this hunt" or m.bags and "In bags" or "Looted this hunt",H.group(m.n).." / "..H.group(m.goal),.8,.8,.8,1,1,1)
             H.dropTip(tip,m,true)
@@ -269,7 +278,7 @@ local function killsTip()
         local all=H.allKills(s)
         tip:SetText("Kills",1,1,1)
         line(tip,"This hunt",H.group(all))
-        if d.elapsed>=60 then line(tip,"Per active hour",num(perHour(all,d.elapsed))) end
+        if d.elapsed>=60 then line(tip,"Per active hour",num(perHour(all,H.activeSecs()))) end
         if H.paceReady() then line(tip,"Last 15 minutes",num(H.pace("kills") or 0).."/h") end
         if st.goal>0 then
             line(tip,"Goal",H.group(st.progress).." / "..H.group(st.goal))
@@ -296,6 +305,15 @@ local function xpTip()
         line(tip,"From kills",H.group(s.killXP or 0))
         line(tip,"Quests and other",H.group(other))
         if (s.rested or 0)>0 then line(tip,"Rested bonus",H.group(s.rested)..(restedFor and ("  ("..short(restedFor).." left)") or "")) end
+        -- Reputation, only once some is gained.
+        local rep=H.repList(s)
+        if #rep>0 then
+            tip:AddLine(" ")
+            for _,x in ipairs(rep) do
+                line(tip,x.name,(x.n>0 and "+" or "-")..H.group(math.abs(x.n))
+                    ..(x.perHour and ("  ("..(x.perHour>0 and "+" or "-")..H.group(math.floor(math.abs(x.perHour)+.5)).."/h)") or ""))
+            end
+        end
     end
 end
 local function earnTip()
@@ -303,7 +321,7 @@ local function earnTip()
     if not s then return end
     return function(tip)
         local v=H.value(s)
-        local secs=d.elapsed-(s.offset or 0)
+        local secs=H.activeSecs(s)
         tip:SetText("Estimated value",1,.84,.3)
         line(tip,"This hunt",H.coins(v.total),"gold")
         if secs>=60 then line(tip,"Per active hour",H.coins(perHour(v.total,secs)),"gold") end
@@ -363,7 +381,7 @@ local function spentLine()
     if S.netValue then parts[#parts+1]="est. "..H.short(v.total)
     else
         local net=H.net(s,v)
-        local secs=d.elapsed-(s.offset or 0)
+        local secs=H.activeSecs(s)
         parts[#parts+1]="net "..(net<0 and "-" or "")..H.short(math.abs(net))
         if d.elapsed>=60 then parts[#parts+1]=(net<0 and "-" or "")..H.short(math.abs(perHour(net,secs))).."/h" end
     end
@@ -379,7 +397,7 @@ local function lootTip(x)
         if x.item.link then tip:SetHyperlink(x.item.link) tip:AddLine(" ") else tip:SetText(tostring(x.item.id)) end
         tip:AddDoubleLine("Looted this hunt",H.group(x.item.n),.8,.8,.8,1,1,1)
         tip:AddDoubleLine("Value",H.coins(x.value),.8,.8,.8,1,1,1)
-        if d.elapsed>0 then tip:AddDoubleLine("Per hour",H.short(perHour(x.value,d.elapsed)),.8,.8,.8,1,1,1) end
+        if d.elapsed>0 then tip:AddDoubleLine("Per hour",H.short(perHour(x.value,H.activeSecs())),.8,.8,.8,1,1,1) end
     end
 end
 local function otherTip(k)
@@ -630,7 +648,7 @@ end
 local function countInfo(x)
     local all=d.session and H.allKills(d.session) or 0
     local share=all>0 and x.n<all and ("  •  %d%%"):format(math.floor(100*x.n/all+.5)) or ""
-    local per=d.elapsed>=60 and ("  •  %.0f/h"):format(perHour(x.n,d.elapsed)) or ""
+    local per=d.elapsed>=60 and ("  •  %.0f/h"):format(perHour(x.n,H.activeSecs())) or ""
     return H.group(x.n).." kills"..per..share
 end
 -- Live numbers, updated every second, also while paused.
@@ -644,7 +662,7 @@ function H.timer()
     local s=H.stats()
     local session=d.session
     local value=H.value(session)
-    local secs=d.elapsed-session.offset
+    local secs=H.activeSecs(session)
     -- Rates need a minute of active time; before that one kill or coin reads as a huge rate.
     local early=d.elapsed<60
     local xpRate,levelIn=H.xpInfo()
@@ -656,7 +674,7 @@ function H.timer()
     local hunt=d.state=="running" and H.huntEta()
     local eta=left or (hunt and ("ETA "..clock(hunt))) or nil
     local whole=function(n) return H.group(math.floor(n+.5)) end
-    local killRate=early and "-" or whole(perHour(kills,d.elapsed))
+    local killRate=early and "-" or whole(perHour(kills,secs))
     local xpPer=early and "-" or H.group(math.floor(xpRate))
     local shown=H.shownValue(session,value)
     local hourly=(early and "-" or ((shown<0 and "-" or "")..H.short(math.abs(perHour(shown,secs))))).."/h"
@@ -1097,7 +1115,7 @@ function H.applySettings()
         track.grip:SetShown(not S.lock)
     end
     if icon then icon:SetShown(S.minimap and true or false) end
-    H.cachedSession=nil
+    H.valueReset()
     if H.worthReset then H.worthReset() H.dropReset() end
     if H.farmsReset then H.farmsReset() H.mapRefresh() end
     refresh()
@@ -1121,13 +1139,13 @@ local function summaryTip(tip)
     if d.state~="setup" and d.session then
         local s=H.stats()
         local v=H.value(d.session)
-        local secs=d.elapsed-d.session.offset
+        local secs=H.activeSecs()
         local xpRate,levelIn=H.xpInfo()
         local kills=free() and H.allKills(d.session) or s.total
         tip:AddDoubleLine("Hunt",stateText(),.8,.8,.8,1,1,1)
         tip:AddDoubleLine("Progress",summary(s),.8,.8,.8,1,1,1)
         tip:AddDoubleLine("Active",clock(d.elapsed),.8,.8,.8,1,1,1)
-        if #d.mobs>0 or free() then tip:AddDoubleLine("Kills",kills..("  (%.0f/h)"):format(perHour(kills,d.elapsed)),.8,.8,.8,1,1,1) end
+        if #d.mobs>0 or free() then tip:AddDoubleLine("Kills",kills..("  (%.0f/h)"):format(perHour(kills,secs)),.8,.8,.8,1,1,1) end
         tip:AddDoubleLine("XP",H.group(d.session.xp).."  ("..H.group(math.floor(xpRate)).."/h)",.8,.8,.8,1,1,1)
         if levelIn then tip:AddDoubleLine("Next level",short(levelIn),.8,.8,.8,1,1,1) end
         tip:AddDoubleLine("Estimated",H.short(v.total).."  ("..H.short(perHour(v.total,secs)).."/h)",.8,.8,.8,1,.84,.3)
@@ -1136,9 +1154,75 @@ local function summaryTip(tip)
             local net=H.net(d.session,v)
             tip:AddDoubleLine("Net",(net<0 and "-" or "")..H.short(math.abs(net)).."  (spent "..H.short(H.spentTotal(d.session))..")",.8,.8,.8,1,.84,.3)
         end
+        local rep=H.repText(d.session,2,true)
+        if rep then tip:AddDoubleLine("Reputation",rep,.8,.8,.8,1,1,1) end
     else tip:AddLine("No hunt running.",.8,.8,.8) end
     tip:AddLine(" ")
     tip:AddLine("Left-click: tracker or setup.  Right-click: journal.",.56,.6,.66)
+end
+-- /hm report: one plain line for chat (channels refuse colors and textures). The running
+-- hunt, or the last saved one.
+local CHANNELS={party="PARTY",raid="RAID",guild="GUILD",instance="INSTANCE_CHAT",say="SAY",whisper="WHISPER"}
+function H.reportText()
+    local live=d.state~="setup" and d.session~=nil
+    local s=live and d.session or d.history[1]
+    if not s then return end
+    local secs=H.activeSecs(s)
+    local v=live and H.value(s) or s.value or {total=0}
+    local function money(x) return (x<0 and "-" or "")..H.short(math.abs(x)) end
+    local function per(x,fmt) return secs>=60 and ("  ("..fmt(x*3600/secs).."/h)") or "" end
+    local function count(x) return H.group(math.floor(x+.5)) end
+    local kills=live and H.allKills(s) or (s.allKills or s.kills or 0)
+    local parts={(live and "" or "last hunt ")..H.duration(secs)}
+    parts[#parts+1]=H.group(kills).." kills"..per(kills,count)
+    if (s.xp or 0)>0 then parts[#parts+1]=H.group(s.xp).." XP"..per(s.xp,count) end
+    local shown=S.netValue and H.net(s,v) or v.total
+    parts[#parts+1]=money(shown)..(S.netValue and " net" or " est.")..per(shown,money)
+    if not S.netValue and H.spentTotal(s)>0 then parts[#parts+1]="net "..money(H.net(s,v)) end
+    local rep=H.repText(s,2)
+    if rep then parts[#parts+1]="rep "..rep end
+    local where=(H.runsLabel and H.runsLabel(s)) or s.zone
+    if where then parts[#parts+1]=where end
+    return "HuntMaster: "..table.concat(parts,", ")
+end
+function H.report(channel,target)
+    local text=H.reportText()
+    if not text then say("No hunt to report yet.") return end
+    channel=channel and channel:match("^(%S*)") or ""
+    local chan=CHANNELS[channel]
+    if channel~="" and not chan then say("Use /hm report, or add party, raid, guild, instance, say or whisper <name>.") return end
+    if not chan then say((text:gsub("^HuntMaster: ",""))) return end
+    if chan=="WHISPER" and not target then say("Whisper to whom? /hm report whisper <name>") return end
+    local send=(C_ChatInfo and C_ChatInfo.SendChatMessage) or SendChatMessage
+    if type(send)~="function" or not pcall(send,text,chan,nil,target) then say("Could not send the report to "..channel..".") end
+end
+-- /hm diag: what this client offers and sends, to paste into a bug report.
+function H.diag()
+    local out={}
+    local function add(k,v) out[#out+1]=k..": "..tostring(v) end
+    local function has(x) return type(x)=="string" and "yes" or "no" end
+    local version,build,_,interface=GetBuildInfo and GetBuildInfo()
+    local meta=C_AddOns and C_AddOns.GetAddOnMetadata or GetAddOnMetadata
+    add("HuntMaster",meta and meta("HuntMaster","Version") or "?")
+    add("client",tostring(version).." "..tostring(build).." "..tostring(interface))
+    add("creature types",C_CreatureInfo and C_CreatureInfo.GetCreatureTypeInfo and "C_CreatureInfo" or "English names only")
+    local T=Enum and Enum.TooltipDataType
+    add("object tooltips",(T and T.Object) and ("type "..T.Object..", seen "..H.objectTips) or "no type")
+    local o=H.lastObjectTip()
+    add("last object",o and (o.name.."  guid "..(o.guid and "yes" or "no").."  type "..tostring(o.type)) or "none")
+    local names=0
+    for _ in pairs(H.shared and H.shared.nodeNames or {}) do names=names+1 end
+    add("node names",names)
+    add("strings","xp "..has(COMBATLOG_XPGAIN_FIRSTPERSON).."  rested "..has(COMBATLOG_XPGAIN_EXHAUSTION1)
+        .."  rep "..has(FACTION_STANDING_INCREASED).."  reset "..has(INSTANCE_RESET_SUCCESS))
+    local secret={}
+    for e,n in pairs(H.secretLines) do secret[#secret+1]=e:gsub("^CHAT_MSG_",""):lower().." "..n end
+    table.sort(secret)
+    add("secret lines",#secret>0 and table.concat(secret,", ") or "none")
+    add("hunt",d.state..(d.auto and (" ("..d.auto..")") or "")..(d.session and ("  hidden kills "..(d.session.hidden or 0)) or ""))
+    add("saved hunts",#d.history.."  db version "..tostring(d.version))
+    say("diagnostics (copy this):")
+    for _,l in ipairs(out) do print("  "..l) end
 end
 local function buildMinimap()
     icon=CreateFrame("Button","HuntMasterMinimap",Minimap)
@@ -1203,7 +1287,11 @@ function H.ui()
     H.mapInit()
     H.target()
     H.applySettings()
-    if d.state=="paused" then d.hidden=nil refresh() say("Saved hunt paused. Use /hm resume.") end
+    if d.state=="paused" then
+        d.hidden=nil
+        refresh()
+        say(d.auto=="reload" and "Hunt paused after the reload. It resumes when you fight or loot." or "Saved hunt paused. Use /hm resume.")
+    end
 end
 SLASH_HUNTMASTER1="/hm"
 SLASH_HUNTMASTER2="/huntmaster"
@@ -1242,10 +1330,14 @@ SlashCmdList.HUNTMASTER=function(msg)
         if not n or n<50 or n>200 then say("Use /hm scale 50-200 (now "..S.scale..").") return end
         S.scale=n
         H.applySettings()
-    elseif cmd=="stats" and d.state~="setup" then
+    elseif cmd=="stats" then
+        if d.state=="setup" then say("No hunt running. /hm report shows your last saved hunt.") return end
         H.timer()
         say(track.time:GetText().."   "..track.rate:GetText().."   "..track.xp:GetText().."   "..track.earn:GetText())
+    elseif cmd=="report" then H.report(arg,msg:match("^%s*%S+%s+%S+%s+(%S+)"))
+    elseif cmd=="diag" then H.diag()
+    elseif cmd=="discard" then if d.state~="setup" then confirm("stop") end
     elseif cmd=="start" or cmd=="pause" or cmd=="resume" then run(cmd)
     elseif cmd=="debug" then H.debug=not H.debug say(H.debug and "Kill diagnostics on" or "Kill diagnostics off")
-    else say("/hm  go (free hunt), plan [item], spots, chase [item], goals, edit, journal, history, records, presets, settings (or config), compact, gold, xp, scale [50-200], reset layout, add [goal], start, pause, resume, stop, reset, lock, hide, stats, debug") end
+    else say("/hm  go (free hunt), plan [item], spots, chase [item], goals, edit, journal, history, records, presets, settings (or config), compact, gold, xp, scale [50-200], reset layout, add [goal], start, pause, resume, stop, reset, lock, hide, stats, report [party|raid|guild|instance|say|whisper name], diag, debug") end
 end

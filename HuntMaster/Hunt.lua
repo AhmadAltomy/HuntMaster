@@ -10,7 +10,9 @@ function H.init(db)
     db.elapsed = db.elapsed or 0
     H.migrate(db)
     H.seen = {}
-    if db.state == "running" then db.state,db.auto = "paused",nil end
+    -- A hunt running at logout or /reload waits paused; with Auto-resume on, the first
+    -- fight or loot resumes it.
+    if db.state == "running" then db.state,db.auto = "paused",db.settings.autoResume and "reload" or nil end
 end
 
 function H.id(guid)
@@ -89,7 +91,7 @@ function H.edited()
     local d=H.db
     if d.state=="setup" or not d.session then return end
     d.session.edited=true
-    H.cachedSession=nil
+    H.valueReset()
     for _,m in ipairs(d.mobs) do H.syncKill(m) end
     H.bags()
     if d.state=="timeout" and (not d.deadline or d.elapsed<d.deadline) then
@@ -174,6 +176,7 @@ function H.credit(guid)
     if not H.tracking() then return end
     local id=H.id(guid)
     if not id or H.seen[guid] then return end
+    H.corpseAt(guid)
     local d=H.db
     local m=H.find(id)
     if not m then
@@ -203,6 +206,18 @@ local function save()
     local d=H.db
     H.archive(d.state=="running" or d.state=="paused")
 end
+-- Back to setup with counts cleared, after the hunt was saved or discarded.
+local function close()
+    local d=H.db
+    H.stoppedAt=GetTime()
+    d.state,d.continued,d.elapsed,d.deadline,d.auto="setup",nil,0,nil,nil
+    d.session=nil
+    H.dropFree()
+    for _,m in ipairs(d.mobs) do m.n=0 end
+    for _,g in ipairs(d.items) do g.n=0 end
+    -- A quick Free hunt puts the New Hunt setup back as it was.
+    if d.stash then H.loadPreset(d.stash) d.stash=nil end
+end
 function H.action(cmd)
     local d=H.db
     if cmd=="pause" and d.state=="running" then d.state,d.auto="paused",nil
@@ -220,14 +235,10 @@ function H.action(cmd)
         d.continued,d.state,d.deadline=true,"running",nil
     elseif cmd=="stop" and d.state~="setup" then
         save()
-        H.stoppedAt=GetTime()
-        d.state,d.continued,d.elapsed,d.deadline,d.auto="setup",nil,0,nil,nil
-        d.session=nil
-        H.dropFree()
-        for _,m in ipairs(d.mobs) do m.n=0 end
-        for _,g in ipairs(d.items) do g.n=0 end
-        -- A quick Free hunt puts the New Hunt setup back as it was.
-        if d.stash then H.loadPreset(d.stash) d.stash=nil end
+        close()
+    elseif cmd=="discard" and d.state~="setup" then
+        -- Ends the hunt without a history entry. Chases already counted stay counted.
+        close()
     elseif cmd=="free" and d.state=="setup" then
         d.stash=H.config()
         d.mode,d.rule,d.minutes,d.mobs,d.items,d.valueGoal="Free","All",0,{},{},0

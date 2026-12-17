@@ -12,7 +12,7 @@ function H.newSession()
     local zone=GetRealZoneText and GetRealZoneText()
     if zone=="" or (issecretvalue and issecretvalue(zone)) then zone=nil end
     d.session={id=d.serial,loot={},xp=0,coins=0,start=H.now(),offset=0,zone=zone,
-        ledger={},killXP=0,rested=0,skip={},nodes={},spent={},quest=0,cells={},runs={},hidden=0}
+        ledger={},killXP=0,rested=0,skip={},nodes={},spent={},quest=0,cells={},runs={},hidden=0,rep={},timeline={}}
     if H.resetRates then H.resetRates() end
     d.deadline=d.minutes>0 and d.minutes*60 or nil
     H.finalXP=nil
@@ -58,7 +58,60 @@ function H.migrate(d)
     -- 4.1.0: dungeon runs inside a hunt, and kills the game hid.
     if s and not s.runs then s.runs,s.hidden={},s.hidden or 0 end
     -- 4.2.0: the savings goal (d.savings) starts unset; chases live in HuntMasterShared.
-    d.version=9
+    -- 4.3.0: reputation and the 5-minute timeline. Corpses that only dropped trade goods
+    -- were counted as gathered nodes: one never looted first goes back to its mob.
+    if s and not s.rep then s.rep,s.timeline={},s.timeline or {} end
+    if (d.version or 0)<10 then
+        local moves={}
+        if s then H.repairNodes(s) end
+        for _,r in ipairs(d.history) do H.repairNodes(r,moves) end
+        if #moves>0 then H.repairs=moves end
+    end
+    d.version=10
+end
+-- A corpse node "m<id>" whose corpses were never looted first (looted + nodes <= kills)
+-- and that is no plain skinning: ore or herbs from a corpse, or items the mob also drops
+-- as loot (a rock elemental's stone). An empty corpse skinned for leather stays a node.
+-- Its items go back to the mob; moves lists what changed for the account-wide data
+-- (H.repairShared).
+local function mobLoot(x,k)
+    if x.kind~="skin" then return true end
+    for ik in pairs(x.items or {}) do if k.items and k.items[ik] then return true end end
+end
+function H.repairNodes(r,moves)
+    for key,x in pairs(type(r.nodes)=="table" and r.nodes or {}) do
+        local id=type(key)=="string" and key:match("^m(%d+)$")
+        local k=id and type(r.ledger)=="table" and r.ledger[id]
+        local n=x.n or 0
+        if k and n>0 and (k.looted or 0)+n<=(k.n or 0) and mobLoot(x,k) then
+            k.looted=(k.looted or 0)+n
+            k.items,k.drops=k.items or {},k.drops or {}
+            local items={}
+            for ik,q in pairs(x.items or {}) do
+                k.items[ik]=(k.items[ik] or 0)+q
+                local iid=tonumber(tostring(ik):match("^(%d+)"))
+                if iid then
+                    k.drops[iid]=(k.drops[iid] or 0)+math.min(q,n)
+                    items[iid]=(items[iid] or 0)+q
+                end
+            end
+            r.nodes[key]=nil
+            if moves then moves[#moves+1]={id=id,key=key,n=n,items=items} end
+        end
+    end
+end
+-- Active seconds of a hunt: the running one, or a saved one.
+function H.activeSecs(s)
+    local d=H.db
+    s=s or d.session
+    if not s then return 0 end
+    if s==d.session and d.state~="setup" then return math.max(0,d.elapsed-(s.offset or 0)) end
+    return math.max(0,(s.seconds or 0)-(s.offset or 0))
+end
+-- Redraw on the next frame: many kills, coins and items in one frame draw once.
+function H.soon() H.pending=true end
+function H.flush()
+    if H.pending then H.pending=nil H.refresh() end
 end
 H.DEFAULTS={opacity=94,scale=100,density="Comfortable",showRate=true,showXP=true,showGold=true,
     showItems=true,flash=true,announce=true,sound=true,lock=false,minimap=true,
@@ -79,7 +132,9 @@ H.DEFAULTS={opacity=94,scale=100,density="Comfortable",showRate=true,showXP=true
     -- 4.1.0
     runs=true,runLine="Auto",
     -- 4.2.0
-    chase=true,chaseLine="Auto",chaseTips=true,alertChase=true,alertSavings=true}
+    chase=true,chaseLine="Auto",chaseTips=true,alertChase=true,alertSavings=true,
+    -- 4.3.0
+    autoResume=true,skipShort=true}
 local keys={"mobs","items","mode","goal","rule","minutes","valueGoal"}
 function H.config()
     local out={}
@@ -170,8 +225,11 @@ function H.advance(dt)
     end
 end
 local HOURLY=300 -- shorter hunts cannot set per-hour records
+local SHORT=120
 local function empty(s,d)
-    return next(s.loot)==nil and s.coins==0 and s.xp==0 and H.stats().total==0 and H.allKills(s)==0
+    local none=next(s.loot)==nil and s.coins==0 and H.stats().total==0 and H.allKills(s)==0
+    -- A hunt under two minutes with no kills, loot or coins is not worth keeping either.
+    return none and (s.xp==0 or (d.settings.skipShort and H.activeSecs(s)<SHORT))
 end
 function H.archive(skipEmpty)
     local d=H.db

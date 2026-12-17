@@ -33,6 +33,21 @@ function H.learn(id,name)
     local k=s and s.ledger and s.ledger[id]
     if k and k.name==placeholder then k.name=name end
 end
+-- Critter and pet creature types in the client's language (8 Critter, 12 Non-combat Pet).
+local critter
+local function critterType(t)
+    if not critter then
+        critter={Critter=true,["Non-combat Pet"]=true}
+        local C=C_CreatureInfo
+        if C and type(C.GetCreatureTypeInfo)=="function" then
+            for _,id in ipairs({8,12}) do
+                local ok,info=pcall(C.GetCreatureTypeInfo,id)
+                if ok and type(info)=="table" and readable(info.name) and type(info.name)=="string" then critter[info.name]=true end
+            end
+        end
+    end
+    return critter[t]==true
+end
 -- Called for target, mouseover, nameplate and threat units.
 function H.see(unit)
     if not H.db or type(UnitGUID)~="function" then return end
@@ -43,7 +58,7 @@ function H.see(unit)
     H.learn(id,UnitName(unit))
     if type(UnitCreatureType)=="function" then
         local t=UnitCreatureType(unit)
-        if readable(t) and t then H.db.critters[id]=(t=="Critter" or t=="Non-combat Pet") or nil end
+        if readable(t) and t then H.db.critters[id]=critterType(t) or yes(UnitIsWildBattlePet,unit) or nil end
     end
 end
 -- Unlisted mobs count unless ignored, removed from this hunt, or known critters.
@@ -114,6 +129,25 @@ function H.note(kind,amount,key)
     local d=H.db
     local r=rings[kind]
     r[#r+1]={e=d.elapsed,v=amount,key=key}
+    H.timelineNote(kind,amount,key)
+end
+-- The hunt in 5-minute buckets of active time: kills, XP, coins and items.
+H.BUCKET=300
+function H.timelineNote(kind,amount,key)
+    local d=H.db
+    local s=d.session
+    if not s or d.state=="setup" then return end
+    s.timeline=s.timeline or {}
+    local b=math.floor(H.activeSecs(s)/H.BUCKET)+1
+    local t=s.timeline[b]
+    if not t then
+        t={k=0,xp=0,c=0,loot={}}
+        s.timeline[b]=t
+    end
+    if kind=="kills" then t.k=t.k+amount
+    elseif kind=="xp" then t.xp=t.xp+amount
+    elseif kind=="coins" then t.c=t.c+amount
+    elseif kind=="loot" and key then t.loot[key]=(t.loot[key] or 0)+amount end
 end
 function H.pace(kind)
     local d=H.db
@@ -168,9 +202,9 @@ H.lastActive=0
 function H.activity()
     local d=H.db
     H.lastActive=d.elapsed
-    if d.state=="paused" and d.auto=="idle" then
+    if d.state=="paused" and (d.auto=="idle" or d.auto=="reload") then
         d.state,d.auto="running",nil
-        if H.refresh then H.refresh() end
+        if H.soon then H.soon() end
     end
 end
 local function reason()
@@ -180,7 +214,13 @@ local function reason()
     if S.autoRest and yes(IsResting) then return "in town" end
 end
 H.AUTO={["on flight"]="Paused on a flight. Resumes when you land.",dead="Paused while dead. Resumes when you are alive.",
-    ["in town"]="Paused in town or an inn. Resumes when you leave.",idle="Paused: idle. Resumes when you fight or loot."}
+    ["in town"]="Paused in town or an inn. Resumes when you leave.",idle="Paused: idle. Resumes when you fight or loot.",
+    reload="Paused after a reload. Resumes when you fight or loot."}
+-- Paused until the next fight or loot: idle, or waiting after a reload.
+function H.waking()
+    local d=H.db
+    return d.state=="paused" and (d.auto=="idle" or d.auto=="reload")
+end
 function H.autoCheck()
     local d=H.db
     if not d or not d.session then return end
@@ -199,7 +239,7 @@ function H.autoCheck()
             d.state,d.auto="paused",why
             H.refresh()
         end
-    elseif d.state=="paused" and d.auto and d.auto~="idle" then
+    elseif d.state=="paused" and d.auto and not H.waking() then
         if why then
             if why~=d.auto then d.auto=why H.refresh() end
         else
@@ -242,6 +282,30 @@ local gathered={}
 -- still be counted when its slot is emptied (H.lootSlotCleared, H.lootFallback).
 local window,waiting={},{}
 local HIDDEN=2
+-- Skinning, mining and herb gathering have a cast bar; looting a corpse does not. A corpse
+-- opened as such a cast ends is a gather. A cast begun before the mob died (the spell that
+-- killed it) is not.
+local CAST=2
+local casting,castStart,castBegan,castEnd
+local died={}
+function H.corpseAt(guid)
+    if type(guid)~="string" or not readable(guid) or died[guid] then return end
+    local now=GetTime()
+    for k,t in pairs(died) do if now-t>900 then died[k]=nil end end
+    died[guid]=now
+end
+function H.spellcast(event,unit,cast)
+    if unit~="player" or not readable(cast) then return end
+    if event=="UNIT_SPELLCAST_START" then casting,castStart=cast,GetTime()
+    elseif event=="UNIT_SPELLCAST_SUCCEEDED" and casting and cast==casting then casting,castBegan,castEnd=nil,castStart,GetTime()
+    elseif cast==casting then casting=nil end
+end
+-- When did the cast that may have opened this corpse begin? nil: no such cast.
+local function gatherCast(now)
+    if casting then return castStart end -- the loot window can open before the cast reports success
+    if castEnd and now-castEnd<=CAST then return castBegan end
+end
+local serial=0
 function H.lootReady()
     local d=H.db
     local now=GetTime()
@@ -270,6 +334,7 @@ function H.lootReady()
         end
     end
     local fishing=d.settings.gather and d.settings.gatherFish and yes(IsFishingLoot)
+    local began=gatherCast(now)
     -- Fishing loot may name no source: the whole window is one catch.
     if fishing and next(byGuid)==nil and #slots>0 then
         local guid="fishing:"..math.floor(now*10)
@@ -278,7 +343,8 @@ function H.lootReady()
     end
     local nodes,any={},false
     for guid,g in pairs(byGuid) do
-        nodes[guid]=H.gatherNode(guid,g,fishing,opened[guid]~=nil)
+        local cast=began~=nil and not (died[guid] and began<died[guid])
+        nodes[guid]=H.gatherNode(guid,g,fishing,opened[guid]~=nil,cast)
         if nodes[guid] then any=true end
     end
     -- Chases count every corpse, node and catch you loot, with or without a hunt.
@@ -286,13 +352,15 @@ function H.lootReady()
     for guid in pairs(byGuid) do
         local node=nodes[guid]
         H.chaseTry(guid,not node and H.id(guid) or nil,node and node.key or nil)
+        if node then H.noteObject(node.key) end
     end
     if any and d.state=="setup" and H.autoStart then H.autoStart("Gather") end
     local s=d.session
-    if not s or not (d.state=="running" or d.state=="complete" or (d.state=="paused" and d.auto=="idle")) then return end
+    if not s or not (d.state=="running" or d.state=="complete" or H.waking()) then return end
     H.activity()
     fresh()
     expires=nil
+    serial=serial+1
     for k,t in pairs(opened) do if now-t>900 then opened[k]=nil end end
     for k,t in pairs(gathered) do if now-t>900 then gathered[k]=nil end end
     for _,x in ipairs(slots) do
@@ -304,7 +372,7 @@ function H.lootReady()
                 if itemID then
                     local list=pending.items[key] or {}
                     pending.items[key]=list
-                    list[#list+1]={node=node.key,q=src.q}
+                    list[#list+1]={node=node.key,q=src.q,w=serial}
                 end
             elseif src.id and counts(src.id) then
                 local k=H.kill(src.id)
@@ -314,7 +382,7 @@ function H.lootReady()
                     if not opened[dk] then opened[dk]=now k.drops[itemID]=(k.drops[itemID] or 0)+1 end
                     local list=pending.items[key] or {}
                     pending.items[key]=list
-                    list[#list+1]={id=src.id,q=src.q}
+                    list[#list+1]={id=src.id,q=src.q,w=serial}
                 elseif money then
                     pending.coins[#pending.coins+1]={id=src.id,q=src.q}
                 end
@@ -355,7 +423,10 @@ function H.attributeItem(key,n)
     local list=pending.items[key]
     if not list then return end
     while n>0 and #list>0 do
-        local x=list[1]
+        -- The newest loot window first: an item left on an earlier corpse stays unclaimed.
+        local i,newest=1,list[1].w or 0
+        for j,y in ipairs(list) do if (y.w or 0)>newest then i,newest=j,y.w end end
+        local x=list[i]
         local take=x.q>0 and math.min(n,x.q) or n
         if x.node then
             local node=H.db.session.nodes[x.node]
@@ -365,7 +436,7 @@ function H.attributeItem(key,n)
             k.items[key]=(k.items[key] or 0)+take
         end
         n,x.q=n-take,x.q-take
-        if x.q<=0 then table.remove(list,1) end
+        if x.q<=0 then table.remove(list,i) end
     end
     if #list==0 then pending.items[key]=nil end
 end
@@ -397,11 +468,41 @@ end
 ---------------------------------------------------------------- Kill XP
 -- "Brute dies, you gain 240 experience. (+120 exp Rested bonus)": the total
 -- includes the rested bonus.
+-- Patterns come from the client's own formats, so every language works. Only the start
+-- of the line is matched: group and raid bonuses may follow. Positional "%2$d" is accepted.
+local function esc(t) return (t:gsub("([%(%)%.%%%+%-%*%?%[%]%^%$])","%%%1")) end
+local xpLine,xpOrder,restedPart
+local function xpPatterns()
+    if xpLine then return end
+    local f=type(COMBATLOG_XPGAIN_FIRSTPERSON)=="string" and COMBATLOG_XPGAIN_FIRSTPERSON or "%s dies, you gain %d experience."
+    local out,pos={"^"},1
+    xpOrder={}
+    for at,kind,stop in f:gmatch("()%%%d*%$?([sd])()") do
+        out[#out+1]=esc(f:sub(pos,at-1))
+        out[#out+1]=kind=="s" and "(.-)" or "(%d+)"
+        xpOrder[#xpOrder+1]=kind
+        pos=stop
+        if #xpOrder==2 then break end
+    end
+    -- A name at the end needs the text after it to stop the match.
+    if xpOrder[2]=="s" then out[#out+1]=esc(f:sub(pos):match("^[^%%%(]*") or "") end
+    xpLine=table.concat(out)
+    -- The rested part: "(+120 exp Rested bonus)", its number from the first placeholder.
+    local e=type(COMBATLOG_XPGAIN_EXHAUSTION1)=="string" and COMBATLOG_XPGAIN_EXHAUSTION1 or "%s dies, you gain %d experience. (%s exp %s bonus)"
+    for part in e:gmatch("%b()") do
+        local before,after=part:match("^(.-)%%%d*%$?s(.-)%%")
+        if before then restedPart=esc(before).."%+?(%d+)"..esc(after) break end
+    end
+end
 function H.parseXP(msg)
     if not readable(msg) or type(msg)~="string" then return end
-    local name,amount=msg:match("^(.+) dies, you gain (%d+) experience")
-    if not name then return end
-    return name,tonumber(amount),tonumber(msg:match("%(%+?(%d+) exp ")) or 0
+    xpPatterns()
+    local a,b=msg:match(xpLine)
+    if not a then return end
+    local name,amount=a,b
+    if xpOrder[1]=="d" then name,amount=b,a end
+    if name=="" then return end
+    return name,tonumber(amount),restedPart and tonumber(msg:match(restedPart)) or 0
 end
 local function byName(s,name)
     local best,at
@@ -431,7 +532,7 @@ end
 ---------------------------------------------------------------- Item info
 -- Prices read 0 until the client has an item's details: refresh when they arrive.
 function H.itemInfo()
-    H.cachedSession=nil
+    H.valueReset()
     if H.farmsReset then H.farmsReset() end
     H.dropRetry()
     H.dirty=H.dirty or GetTime()

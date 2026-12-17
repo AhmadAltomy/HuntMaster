@@ -131,7 +131,8 @@ local function boot(saved)
 end
 -- SavedVariables keep data, never shared references.
 local function reload() return boot(H.copy(HuntMasterDB)) end
-local function event(...) frame.scripts.OnEvent(frame,...) end
+-- Each event is its own frame: redraws asked for during it happen before the next one.
+local function event(...) frame.scripts.OnEvent(frame,...) if H.flush then H.flush() end end
 local function tick(dt) wait(dt) frame.scripts.OnUpdate(frame,dt) end
 local line=0
 local function chat(ev,text) line=line+1 event(ev,text,"","","","","","","","","",line) end
@@ -158,7 +159,7 @@ local legacy={
 }
 boot({})
 boot(H.copy(legacy))
-assert(d.version==9 and d.state=="paused" and d.mobs[1].n==2 and d.mobs[2].id=="2831")
+assert(d.version==10 and d.state=="paused" and d.mobs[1].n==2 and d.mobs[2].id=="2831")
 assert(d.elapsed==305.8 and d.x==13.4 and d.y==14.9 and d.settings.lock==false and d.settings.sound==false and d.expanded)
 assert(d.lock==nil and d.mute==nil and d.noGold==nil and d.scale==nil and d.settings.showGold and d.settings.scale==100)
 local id=d.session.id
@@ -1131,7 +1132,7 @@ assert(d.session.ledger["2715"].n==3,"corrections keep the ledger in step")
 H.action("stop")
 assert(d.history[1].allKills==4 and d.history[1].kills==3)
 boot({mode="Unlimited",mobs={},state="setup",presets={x={mode="Unlimited",mobs={},items={}}}})
-assert(d.mode=="Free" and d.presets.x.mode=="Free" and d.version==9,"Unlimited saves become Free")
+assert(d.mode=="Free" and d.presets.x.mode=="Free" and d.version==10,"Unlimited saves become Free")
 pass("Free mode: auto-add, names, critters, top mobs, remove and ignore, quick start keeps setup, continue farming, ledger")
 
 ---------------------------------------------------------------- 12. Loot per mob
@@ -1183,7 +1184,7 @@ tick(60)
 loot(4306,10)
 H.action("pause")
 C_Item.GetItemInfo=function() end
-H.cachedSession=nil H.refresh()
+H.valueReset() H.refresh()
 assert(T.mini.gold.text:find("pricing",1,true),"items without details are flagged")
 C_Item.GetItemInfo=realInfo
 event("GET_ITEM_INFO_RECEIVED",4306)
@@ -1202,7 +1203,7 @@ v=net("Best") assert(v.lines["4306:0"].net==150 and v.vendor==1500,"vendor beats
 v=net("Auction") assert(v.lines["4306:0"].net==95)
 d.settings.valuation="Best"
 chat("CHAT_MSG_MONEY","You loot 1 Gold")
-H.cachedSession=nil H.refresh()
+H.valueReset() H.refresh()
 assert(T.mini.gold.text=="1.1g est." and T.earn.text:find("1.1g est.",1,true) and T.coins.text=="incl. coins 1g","one number: coins plus items")
 local tip=tipOf(T.mini.lines[3].hit)
 assert(tip:find("Coins looted=",1,true) and tip:find("Items=",1,true),"the hover splits coins and items")
@@ -1283,7 +1284,7 @@ fresh({mobs={mob(5)},items={item(2589,10)},rule="All"})
 T=HuntMasterTracker
 H.action("start") d.expanded=nil H.refresh()
 loot(4306,20) loot(7777,1) loot(1234,1) loot(2589,2)
-d.settings.topLoot=2 H.cachedSession=nil H.refresh()
+d.settings.topLoot=2 H.valueReset() H.refresh()
 local rows={}
 for _,r in ipairs(T.mini.rows) do if r.shown then rows[#rows+1]=r end end
 assert(#rows==4 and rows[1].mob==d.mobs[1] and rows[2].mob==d.items[1])
@@ -1322,7 +1323,7 @@ assert(d.session.zone=="Stormwind City")
 zone="Elwynn Forest"
 for i=1,3 do killOf("3040") end killOf("3041") killOf("3041") killOf("3042") killOf("3043")
 loot(4306,4) loot(1234,1)
-H.cachedSession=nil H.refresh()
+H.valueReset() H.refresh()
 local shown={}
 for _,r in ipairs(T.mini.rows) do if r.shown then shown[#shown+1]=r end end
 assert(#shown==5 and shown[1].mob.id=="3040" and shown[3].mob and shown[4].loot and shown[5].loot,"top 3 mobs and top loot ignore the goal row limit")
@@ -1737,13 +1738,15 @@ assert(vein and vein.key=="o1731" and vein.items["2770:0"]==2)
 -- A chest is plain loot.
 window({{id=2589,n=3,from={object(2843)}}})
 assert(not s.nodes.o2843 and s.loot["2589:0"].n==3)
--- Skinning: leather from a corpse looted before, or a corpse holding only leather.
+-- Skinning: leather from a corpse looted before, or a corpse holding only leather opened
+-- right after a cast (skinning has a cast bar; 4.3.0).
 local c1=corpse("3110")
 window({},c1)
 window({{id=2318,n=1,from={c1}}})
 assert(s.nodes.m3110.kind=="skin" and s.nodes.m3110.items["2318:0"]==1 and not s.ledger["3110"].items["2318:0"])
 assert(s.ledger["3110"].looted==1 and not s.ledger["3110"].drops[2318],"skinning is not a drop")
 local c2=corpse("3111")
+event("UNIT_SPELLCAST_START","player","Cast-1",8613) event("UNIT_SPELLCAST_SUCCEEDED","player","Cast-1",8613)
 window({{id=2318,n=2,from={c2}}})
 assert(s.nodes.m3111.n==1)
 -- Leather dropped with coins on the first opening is mob loot.
@@ -2527,7 +2530,7 @@ local old=H.copy(HuntMasterDB)
 old.session.cells,old.version=nil,6
 HuntMasterShared={version=1,mobs={},seeded={["Brute-Realm"]=true},nodes={},nodeNames={}}
 boot(old)
-assert(d.version==9 and d.session.cells and next(d.session.cells)==nil and HuntMasterShared.version==4 and HuntMasterShared.spots)
+assert(d.version==10 and d.session.cells and next(d.session.cells)==nil and HuntMasterShared.version==4 and HuntMasterShared.spots)
 H.action("stop")
 LibForeverData,C_Map,UiMapPoint,C_SuperTrack,CreateVector2D,OpenWorldMap=nil,nil,nil,nil,nil,nil
 CreateFromMixins,MapCanvasDataProviderMixin,WorldMapFrame,UnitLevel,IsInInstance=nil,nil,nil,nil,nil
@@ -2791,7 +2794,7 @@ H.action("free")
 local old=H.copy(HuntMasterDB)
 old.session.runs,old.session.hidden,old.version=nil,nil,7
 boot(old)
-assert(d.version==9 and d.session.runs and #d.session.runs==0 and d.session.hidden==0)
+assert(d.version==10 and d.session.runs and #d.session.runs==0 and d.session.hidden==0)
 H.action("stop")
 GetInstanceInfo,IsInInstance,C_Map,GetMoney,GetLootSlotInfo,OpenWorldMap,LibForeverData=nil,nil,nil,nil,nil,nil,nil
 lootSlots={}
@@ -3079,9 +3082,348 @@ local old=H.copy(HuntMasterDB)
 old.version=8
 HuntMasterShared.chases,HuntMasterShared.version=nil,3
 boot(old)
-assert(d.version==9 and d.savings==nil and HuntMasterShared.version==4 and next(HuntMasterShared.chases)==nil)
+assert(d.version==10 and d.savings==nil and HuntMasterShared.version==4 and next(HuntMasterShared.chases)==nil)
 GetMoney,GetLootSlotInfo,LibForeverData=nil,nil,nil
 function InCombatLockdown() return false end
 lootSlots={}
 pass("4.2: chases by ID, link and command, tries without a hunt, once per corpse, luck, tooltips, chase line, finds in and after combat, secret lines, again, savings goal and its alert, Goals tab, Plan, History, settings, account-wide, upgrade")
+end
+
+---------------------------------------------------------------- 27. Fixes, speed and play improvements (4.3)
+do
+local hooks={}
+TooltipDataProcessor={AddTooltipPostCall=function(kind,fn) hooks[kind]=fn end}
+-- Trade Goods (7): 7 metal and stone, 6 leather (Deeprock Salt is a leather good).
+local classes={[7912]={7,7},[8150]={7,6},[2318]={7,6},[3858]={7,7}}
+items[7912]={"Solid Stone",10,0,20} items[8150]={"Deeprock Salt",50,0,20} items[2318]={"Light Leather",15,0,20}
+items[3858]={"Mithril Ore",200,0,20}
+C_Item.GetItemInfoInstant=function(id) local c=classes[tonumber(id)] return id,nil,nil,nil,nil,c and c[1],c and c[2] end
+function GetLootSlotInfo(i) return nil,nil,lootSlots[i].qty or 1 end
+local n=0
+local function corpse(npc) n=n+1 local g=("Creature-0-1-2-3-%s-%d"):format(npc,60000+n) event("PARTY_KILL",units.player,g) return g end
+local function object(id) n=n+1 return ("GameObject-0-1-2-3-%s-%d"):format(id,60000+n) end
+-- One loot window: coins (optional), items from their sources, the chat lines, then close.
+local function open(list,money,skipChat)
+    lootSlots={}
+    if money then lootSlots[1]={money=true,src={money,20}} end
+    for _,x in ipairs(list) do lootSlots[#lootSlots+1]={link=link(x.id),src={x.from,x.n},qty=x.n} end
+    event("LOOT_READY")
+    if not skipChat then for _,x in ipairs(list) do loot(x.id,x.n) end end
+    if money then chat("CHAT_MSG_MONEY","You loot 20 Copper") end
+    event("LOOT_CLOSED")
+end
+local function cast() event("UNIT_SPELLCAST_START","player","Cast-9",8613) event("UNIT_SPELLCAST_SUCCEEDED","player","Cast-9",8613) end
+HuntMasterShared=nil
+bags={}
+fresh({mobs={},items={},rule="All",mode="Free"})
+d.settings.idleMinutes=0
+local T,J=HuntMasterTracker,HuntMasterJournal
+H.action("start")
+local s=d.session
+
+-- 1. A rock elemental whose first loot is only stone is the mob's drop, not a node.
+open({{id=7912,n=1,from=corpse("2736")}})
+assert(not s.nodes.m2736 and s.ledger["2736"].looted==1 and s.ledger["2736"].drops[7912]==1 and s.ledger["2736"].items["7912:0"]==1)
+wait(4)
+open({{id=8150,n=1,from=corpse("2736")}})
+assert(not s.nodes.m2736 and s.ledger["2736"].looted==2,"salt alone is a drop too")
+-- Looted first, then skinned: a node. A cast then a leather-only corpse: a node.
+wait(4)
+local g=corpse("3110")
+open({},g)
+wait(1) cast()
+open({{id=2318,n=1,from=g}})
+assert(s.nodes.m3110.n==1 and s.ledger["3110"].looted==1 and not s.ledger["3110"].items["2318:0"])
+wait(4) cast()
+open({{id=2318,n=2,from=corpse("3111")}})
+assert(s.nodes.m3111.n==1,"skinned straight after the cast")
+-- The cast is over 2 seconds old: a drop.
+cast() wait(3)
+open({{id=2318,n=1,from=corpse("3112")}})
+assert(not s.nodes.m3112 and s.ledger["3112"].drops[2318]==1)
+-- The spell that killed it is no gathering cast, even when it ends just before the loot.
+wait(4)
+event("UNIT_SPELLCAST_START","player","Cast-11",116)
+wait(1)
+g=corpse("2736")
+event("UNIT_SPELLCAST_SUCCEEDED","player","Cast-11",116)
+open({{id=7912,n=1,from=g}})
+assert(not s.nodes.m2736 and s.ledger["2736"].looted==3,"Frostbolt is not skinning")
+-- A loot window that opens before the cast reports success still counts it.
+wait(4)
+g=corpse("3114")
+wait(1)
+event("UNIT_SPELLCAST_START","player","Cast-12",8613)
+open({{id=2318,n=1,from=g}})
+event("UNIT_SPELLCAST_SUCCEEDED","player","Cast-12",8613)
+assert(s.nodes.m3114 and s.nodes.m3114.n==1)
+-- An interrupted cast never counts.
+wait(4)
+event("UNIT_SPELLCAST_START","player","Cast-10",8613) event("UNIT_SPELLCAST_INTERRUPTED","player","Cast-10",8613)
+event("UNIT_SPELLCAST_SUCCEEDED","player","Cast-10",8613)
+open({{id=2318,n=1,from=corpse("3113")}})
+assert(not s.nodes.m3113)
+
+-- 4. An item left on one corpse is not booked to it when the same item drops on the next.
+wait(4)
+open({{id=4306,n=1,from=corpse("3010")}},nil,true)
+wait(1)
+open({{id=4306,n=1,from=corpse("3011")}})
+assert(s.ledger["3011"].items["4306:0"]==1 and not s.ledger["3010"].items["4306:0"],"the newest window claims the item")
+
+-- 5. A big drop whose price was loading counts every stack.
+wait(4)
+local gem="|cffffffff|Hitem:5003::::::::60:::::::|h[Big Gem]|h|r"
+chat("CHAT_MSG_LOOT","You receive loot: "..gem.."x2.")
+items[5003]={"Big Gem",150000,0,20}
+chat("CHAT_MSG_LOOT","You receive loot: "..gem.."x3.")
+assert(s.big[#s.big].n==5 and said("[Big Gem]|hx5"),"two loading and three priced: five")
+
+-- 8. Node names: never for objects you did not gather; a tooltip without a GUID learns the
+-- name of the node gathered right after it, then shows its lines by name.
+local tip=hooks[Enum.TooltipDataType.Object]
+tip(GameTooltip,{guid="GameObject-0-1-2-3-143990-1",lines={{leftText="Mailbox"}}})
+assert(not HuntMasterShared.nodeNames.o143990,"a mailbox is no node")
+wait(4)
+tip(GameTooltip,{lines={{leftText="Mithril Deposit"}}})
+open({{id=3858,n=2,from=object(2040)}})
+assert(s.nodes.o2040 and HuntMasterShared.nodeNames.o2040=="Mithril Deposit")
+tipLines,tipText=0,""
+tip(GameTooltip,{lines={{leftText="Mithril Deposit"}}})
+assert(tipText:find("HuntMaster=1 gathered",1,true),"a tooltip without a GUID shows the node by its name")
+tipLines,tipText=0,""
+tip(GameTooltip,{lines={{leftText="Copper Vein"}}})
+assert(tipText=="","an unknown name adds nothing")
+
+-- 9. Active time: rates leave out time carried over from an older version.
+d.elapsed,s.offset=s.offset+3700,100
+assert(H.activeSecs()==d.elapsed-100 and H.activeSecs(s)==H.activeSecs())
+s.offset=0
+
+-- 10. Many corpses in one frame: one redraw.
+local draws=0
+local redraw=H.redraw
+H.redraw=function(...) draws=draws+1 return redraw(...) end
+lootSlots={}
+for i=1,5 do
+    local c=("Creature-0-1-2-3-3020-%d"):format(70000+i)
+    frame.scripts.OnEvent(frame,"PARTY_KILL",units.player,c)
+    lootSlots[#lootSlots+1]={link=link(4306),src={c,1},qty=1}
+end
+frame.scripts.OnEvent(frame,"LOOT_READY")
+for i=1,5 do frame.scripts.OnEvent(frame,"CHAT_MSG_LOOT",("You receive loot: %s."):format(link(4306)),"","","","","","","","","",80000+i) end
+assert(draws==0,"nothing drawn inside the frame")
+tick(0)
+assert(draws==1 and H.allKills(s)>=5,"one redraw for five corpses")
+H.redraw=redraw
+event("LOOT_CLOSED")
+
+-- 11. The hidden New Hunt window is not drawn.
+local Su=HuntMasterSetup
+Su:Hide()
+Su.ready.text="untouched"
+H.refresh()
+assert(Su.ready.text=="untouched")
+
+-- 12. Values are kept per hunt: History rows never push out the running hunt's value.
+local v1=H.value(s)
+H.value({coins=5,loot={}})
+assert(H.value(s)==v1,"the running hunt's value stays cached")
+H.valueReset()
+assert(H.value(s)~=v1)
+
+-- 13. Health changes: threat is read at most every 0.25 seconds per mob.
+local probes=0
+local threat=UnitDetailedThreatSituation
+UnitDetailedThreatSituation=function(...) probes=probes+1 return threat(...) end
+units.target="Creature-0-1-2-3-3030-90001"
+for _=1,5 do frame.scripts.OnEvent(frame,"UNIT_HEALTH","target") end
+assert(probes==2,"player and pet once")
+wait(.3)
+event("UNIT_HEALTH","target")
+assert(probes==4)
+UnitDetailedThreatSituation,units.target=threat,nil
+
+-- 17. Reputation, only while hunting, in the XP hover.
+chat("CHAT_MSG_COMBAT_FACTION_CHANGE","Your Timbermaw Hold reputation has increased by 25.")
+chat("CHAT_MSG_COMBAT_FACTION_CHANGE","Your Timbermaw Hold reputation has increased by 25. (+2.5 bonus)")
+chat("CHAT_MSG_COMBAT_FACTION_CHANGE","Your Bloodsail Buccaneers reputation has decreased by 10.")
+assert(s.rep["Timbermaw Hold"]==50 and s.rep["Bloodsail Buccaneers"]==-10)
+assert(H.repText(s,1)=="Timbermaw Hold +50, +1 more")
+d.expanded=nil H.refresh()
+local xt=tipOf(T.mini.lines[2].hit)
+assert(xt:find("Timbermaw Hold=+50",1,true) and xt:find("Bloodsail Buccaneers=-10",1,true))
+H.action("pause")
+chat("CHAT_MSG_COMBAT_FACTION_CHANGE","Your Timbermaw Hold reputation has increased by 25.")
+assert(s.rep["Timbermaw Hold"]==50,"paused: not counted")
+H.action("resume")
+
+-- 18. /hm report: locally, to a channel, a whisper, the last saved hunt.
+local sent={}
+SendChatMessage=function(text,chan,_,target) sent[#sent+1]={text=text,chan=chan,target=target} end
+printed={}
+SlashCmdList.HUNTMASTER("report")
+assert(said("kills") and said("rep Timbermaw Hold +50") and #sent==0)
+SlashCmdList.HUNTMASTER("report party")
+assert(sent[1].chan=="PARTY" and sent[1].text:find("^HuntMaster: ") and not sent[1].text:find("|c",1,true))
+SlashCmdList.HUNTMASTER("report whisper Bob")
+assert(sent[2].chan=="WHISPER" and sent[2].target=="Bob")
+SlashCmdList.HUNTMASTER("report whisper")
+assert(#sent==2 and said("Whisper to whom"))
+SlashCmdList.HUNTMASTER("report bogus")
+assert(#sent==2 and said("Use /hm report"))
+
+-- 19. Timeline: kills, XP, coins and items in 5-minute blocks of active time.
+-- The five-corpse pull came after the jump to 3700 active seconds: block 13.
+local t1=s.timeline[1]
+assert(t1.k==10 and t1.c==20 and t1.loot["5003:0"]==5 and s.timeline[13].k==5 and s.timeline[13].loot["4306:0"]==5)
+tick(300)
+corpse("3040")
+assert(s.timeline[14].k==1 and not s.timeline[2],"a new block every 5 minutes")
+H.book("Current")
+local CJ=J.pages.Current
+assert(CJ.view.buttons[5].shown,"Timeline shows from the second block")
+click(CJ.view.buttons[5])
+assert(CJ.timeline.shown and not CJ.list.shown and CJ.metric.shown and not CJ.status.shown)
+assert(CJ.timeline.rows[1].k.text==H.group(t1.k))
+click(CJ.metric.buttons[1]) assert(CJ.measure=="Kills")
+assert(tipOf(CJ.timeline.rows[1]):find("Kills="..H.group(t1.k),1,true))
+click(CJ.view.buttons[1])
+H.closeBook()
+
+-- 7. /hm stats with no hunt, 20. /hm diag.
+printed={}
+SlashCmdList.HUNTMASTER("diag")
+assert(said("diagnostics") and said("node names: 1") and said("hunt: running"))
+
+-- 16. Discard: no history entry. Save: one.
+local saved=#d.history
+H.confirm("stop")
+assert(popup.dlg==StaticPopupDialogs.HUNTMASTER_STOP and popup.dlg.button3=="Discard")
+popup.dlg.OnAlt(popup.self,popup.data)
+assert(d.state=="setup" and #d.history==saved and said("Hunt discarded"))
+printed={}
+SlashCmdList.HUNTMASTER("stats")
+assert(said("No hunt running"))
+-- A short hunt with only quest XP is not saved; a longer one, or with the setting off, is.
+event("PLAYER_ENTERING_WORLD")
+local function questXP(amount) xpNow=xpNow+amount event("PLAYER_XP_UPDATE","player") end
+H.action("start")
+tick(60) questXP(390)
+H.action("stop")
+assert(#d.history==saved,"97 seconds and quest XP: not saved")
+d.settings.skipShort=false
+H.action("start") tick(60) questXP(390) H.action("stop")
+assert(#d.history==saved+1)
+d.settings.skipShort=true
+H.action("start") tick(150) questXP(390) H.action("stop")
+assert(#d.history==saved+2,"over two minutes: saved")
+-- The saved hunt keeps its timeline and reputation; the report names the last hunt.
+H.action("start") tick(200) corpse("3050") tick(200) corpse("3050")
+chat("CHAT_MSG_COMBAT_FACTION_CHANGE","Your Timbermaw Hold reputation has increased by 25.")
+H.action("stop")
+local r=d.history[1]
+assert(r.timeline and r.timeline[1].k==1 and r.timeline[2].k==1 and r.rep["Timbermaw Hold"]==25)
+printed={}
+SlashCmdList.HUNTMASTER("report")
+assert(said("last hunt") and said("2 kills"))
+H.book("Current",r)
+assert(CJ.view.buttons[5].shown,"saved hunts have a timeline")
+H.closeBook()
+H.book("History")
+assert(tipOf(J.pages.History.list.rows[1]):find("Timbermaw Hold=+25 rep",1,true))
+H.closeBook()
+
+-- 15. Auto-resume: a reload pauses the hunt until the first fight or loot.
+H.action("start")
+corpse("3060")
+reload()
+assert(d.state=="paused" and d.auto=="reload" and said("resumes when you fight or loot"))
+tick(5)
+assert(d.state=="paused","no auto-resume without a fight")
+event("PLAYER_REGEN_DISABLED")
+assert(d.state=="running" and not d.auto)
+reload()
+assert(d.auto=="reload")
+open({{id=4306,n=1,from="Creature-0-1-2-3-3060-99999"}})
+assert(d.state=="running","looting resumes it too")
+d.settings.autoResume=false
+reload()
+assert(d.state=="paused" and not d.auto and said("Use /hm resume"))
+event("PLAYER_REGEN_DISABLED")
+assert(d.state=="paused","off: only Resume resumes")
+d.settings.autoResume=true
+H.action("resume") H.action("stop")
+
+-- 6. The map opens after combat.
+local opened
+function OpenWorldMap(m) opened=m end
+local combat=true
+function InCombatLockdown() return combat end
+H.openMap(1415)
+assert(not opened and said("The map opens after combat"))
+combat=false
+event("PLAYER_REGEN_ENABLED")
+assert(opened==1415)
+opened=nil
+event("PLAYER_REGEN_ENABLED")
+assert(not opened,"once")
+OpenWorldMap=nil
+function InCombatLockdown() return false end
+
+-- 3. Other languages: XP lines and critters from the client's own formats.
+COMBATLOG_XPGAIN_FIRSTPERSON="%s stirbt, Ihr bekommt %d Erfahrung."
+COMBATLOG_XPGAIN_EXHAUSTION1="%s stirbt, Ihr bekommt %d Erfahrung. (%s Erfahrung %s Bonus)"
+C_CreatureInfo={GetCreatureTypeInfo=function(id) return ({[8]={name="Kleintier"},[12]={name="Haustier"}})[id] end}
+UnitCreatureType=function() return "Kleintier" end
+boot(H.copy(HuntMasterDB))
+local name,xp,rested=H.parseXP("Grauer Wolf stirbt, Ihr bekommt 120 Erfahrung. (+60 Erfahrung Erholt Bonus)")
+assert(name=="Grauer Wolf" and xp==120 and rested==60)
+name,xp,rested=H.parseXP("Grauer Wolf stirbt, Ihr bekommt 80 Erfahrung.")
+assert(name=="Grauer Wolf" and xp==80 and rested==0)
+units.target="Creature-0-1-2-3-4075-1"
+H.see("target")
+assert(d.critters["4075"]==true,"a localized critter type")
+COMBATLOG_XPGAIN_FIRSTPERSON,COMBATLOG_XPGAIN_EXHAUSTION1="%2$d Erfahrung von %1$s.",nil
+boot(H.copy(HuntMasterDB))
+name,xp=H.parseXP("95 Erfahrung von Ebereber.")
+assert(name=="Ebereber" and xp==95,"positional formats")
+COMBATLOG_XPGAIN_FIRSTPERSON,C_CreatureInfo,UnitCreatureType,units.target=nil,nil,nil,nil
+boot(H.copy(HuntMasterDB))
+name,xp,rested=H.parseXP("Brute dies, you gain 240 experience. (+120 exp Rested bonus)")
+assert(name=="Brute" and xp==240 and rested==120,"English without the global strings")
+
+-- 14. Old auction quotes are dropped at login.
+d.quotes={old={at=server-8*86400,price=1},new={at=server-3600,price=2}}
+reload()
+assert(not d.quotes.old and d.quotes.new)
+
+-- 2. A 4.2 save: corpse "nodes" never looted first go back to their mob, in the hunt and
+-- in the account data; real skinning stays, also of empty corpses never opened.
+local old={version=9,state="setup",mobs={},items={},serial=3,history={{id=3,seconds=900,start=server,finish=server,xp=0,coins=0,kills=17,
+    loot={["7912:0"]={key="7912:0",id=7912,n=1,link=link(7912)},["8150:0"]={key="8150:0",id=8150,n=2,link=link(8150)}},
+    ledger={["2736"]={id="2736",name="Greater Rock Elemental",n=10,looted=7,xp=0,rested=0,coins=0,items={["7912:0"]=4},drops={[7912]=4}},
+        ["2737"]={id="2737",name="Stone Golem",n=4,looted=2,xp=0,rested=0,coins=0,items={},drops={}},
+        ["3110"]={id="3110",name="Ridge Stalker",n=7,looted=7,xp=0,rested=0,coins=0,items={},drops={}},
+        ["3120"]={id="3120",name="Mangy Wolf",n=10,looted=4,xp=0,rested=0,coins=0,items={},drops={}}},
+    nodes={m2736={key="m2736",kind="skin",n=3,items={["8150:0"]=2,["7912:0"]=1}},m2737={key="m2737",kind="ore",n=2,items={["7912:0"]=2}},
+        m3110={key="m3110",kind="skin",n=6,items={["2318:0"]=6}},m3120={key="m3120",kind="skin",n=5,items={["2318:0"]=5}}},value={total=0,lines={}}}}}
+HuntMasterShared={version=4,seeded={["Brute-Realm"]=true},mobs={["2736"]={n=10,looted=7,xp=0,coins=0,hunts=1,items={}}},
+    nodes={m2736={kind="skin",n=3,hunts=1,items={[8150]=2,[7912]=1}},m3110={kind="skin",n=6,hunts=1,items={[2318]=6}}},
+    nodeNames={},spots={},dungeons={},chases={[9300]={id=9300,tries=4,total=4,miss=0,unknown=0,chars={},from={},found={},goal=1}}}
+boot(old)
+local k=d.history[1].ledger["2736"]
+local h=d.history[1]
+assert(d.version==10 and not h.nodes.m2736 and not h.nodes.m2737 and h.nodes.m3110 and h.nodes.m3120,"leather from empty corpses stays")
+assert(k.looted==10 and k.items["8150:0"]==2 and k.items["7912:0"]==5 and k.drops[8150]==2 and k.drops[7912]==5)
+assert(h.ledger["2737"].looted==4 and h.ledger["2737"].items["7912:0"]==2 and h.ledger["3120"].looted==4)
+local Sh=HuntMasterShared
+assert(not Sh.nodes.m2736 and Sh.nodes.m3110.n==6 and Sh.mobs["2736"].looted==10 and Sh.mobs["2736"].items[8150].q==2)
+assert(Sh.chases[9300].tries==4,"chases are kept")
+reload()
+assert(Sh.mobs["2736"].looted==10,"repaired once")
+
+C_Item.GetItemInfoInstant,GetLootSlotInfo,SendChatMessage,TooltipDataProcessor=nil,nil,nil,nil
+lootSlots={}
+pass("4.3: gathering casts, node repair, languages, loot left on corpses, big drops, map after combat, node names, active time, one redraw, hidden setup, values per hunt, health throttle, reputation, report, timeline, diag, discard, short hunts, auto-resume, old quotes")
 end

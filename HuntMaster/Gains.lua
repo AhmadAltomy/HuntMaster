@@ -105,6 +105,8 @@ local function duplicate(line)
 end
 -- When a readable line last confirmed each item, so the loot window never counts it twice.
 local seenKeys={}
+-- Lines the game kept secret this session, by event (for /hm diag).
+H.secretLines={}
 function H.gain(event,a,line)
     local d=H.db
     local active=d.state=="running"
@@ -130,8 +132,13 @@ function H.gain(event,a,line)
     -- A line the game keeps secret (in boss fights) still says something was looted:
     -- the money change or the loot window fills in (Profit.lua, Ledger.lua).
     if not visible(a) then
+        H.secretLines[event]=(H.secretLines[event] or 0)+1
         if event=="CHAT_MSG_LOOT" then H.lootHidden=GetTime()
         elseif event=="CHAT_MSG_MONEY" and hunting then H.coinsHidden() end
+        return
+    end
+    if event=="CHAT_MSG_COMBAT_FACTION_CHANGE" then
+        if active and d.session then H.repGain(a) end
         return
     end
     if event=="CHAT_MSG_MONEY" and not hunting then return end
@@ -161,8 +168,8 @@ function H.gotCoins(amount)
     H.note("coins",amount)
     H.runGain("coins",amount)
     H.activity()
-    H.cachedSession=nil
-    H.refresh()
+    H.valueReset()
+    H.soon()
 end
 -- An item you looted, from its chat line or, when the line was secret, the loot window.
 function H.pickedUp(link,n,fromWindow)
@@ -187,13 +194,81 @@ function H.pickedUp(link,n,fromWindow)
         end
     end
     if d.state=="running" then H.evaluate() end
-    H.cachedSession=nil
-    H.refresh()
+    H.valueReset()
+    H.soon()
 end
 -- When a readable line last confirmed this item.
 function H.lootSeen(key) return seenKeys[key] end
+
+-- Reputation: "Your Timbermaw Hold reputation has increased by 25." Only the start of the
+-- line is matched, so a bonus part after it is fine.
+local REP
+local function prefix(fmt,sign)
+    if type(fmt)~="string" then return end
+    local out,order,pos={"^"},{},1
+    for at,kind,stop in fmt:gmatch("()%%%d*%$?([sd])()") do
+        out[#out+1]=(fmt:sub(pos,at-1):gsub("([%(%)%.%%%+%-%*%?%[%]%^%$])","%%%1"))
+        out[#out+1]=kind=="s" and "(.-)" or "(%d+)"
+        order[#order+1]=kind
+        pos=stop
+        if #order==2 then break end
+    end
+    if #order<2 then return end
+    if order[2]=="s" then out[#out+1]=(fmt:sub(pos):match("^[^%%%(]*"):gsub("([%(%)%.%%%+%-%*%?%[%]%^%$])","%%%1")) end
+    return {p=table.concat(out),name=order[1]=="s" and 1 or 2,sign=sign}
+end
+function H.repGain(text)
+    if not REP then
+        REP={}
+        for _,x in ipairs({{FACTION_STANDING_INCREASED_BONUS,1},{FACTION_STANDING_INCREASED or "Your %s reputation has increased by %d.",1},
+            {FACTION_STANDING_DECREASED or "Your %s reputation has decreased by %d.",-1}}) do
+            local p=prefix(x[1],x[2])
+            if p then REP[#REP+1]=p end
+        end
+    end
+    local s=H.db.session
+    for _,p in ipairs(REP) do
+        local a,b=text:match(p.p)
+        if a then
+            local name,n=a,tonumber(b)
+            if p.name==2 then name,n=b,tonumber(a) end
+            if not n or name=="" then return end
+            s.rep=s.rep or {}
+            s.rep[name]=(s.rep[name] or 0)+n*p.sign
+            H.activity()
+            H.dirty=H.dirty or GetTime()
+            return true
+        end
+    end
+end
+-- Reputation this hunt, most first: { {name, n, perHour} }.
+function H.repList(s)
+    local out={}
+    local secs=H.activeSecs(s)
+    for name,n in pairs(s and s.rep or {}) do
+        if n~=0 then out[#out+1]={name=name,n=n,perHour=secs>=60 and n*3600/secs or nil} end
+    end
+    table.sort(out,function(a,b)
+        if math.abs(a.n)~=math.abs(b.n) then return math.abs(a.n)>math.abs(b.n) end
+        return a.name<b.name
+    end)
+    return out
+end
+-- "Timbermaw Hold +250 (+300/h)" for the first factions, or nil.
+function H.repText(s,limit,rates)
+    local list=H.repList(s)
+    if #list==0 then return end
+    local parts={}
+    for i=1,math.min(limit or 2,#list) do
+        local x=list[i]
+        parts[#parts+1]=x.name.." "..(x.n>0 and "+" or "-")..H.group(math.abs(x.n))
+            ..(rates and x.perHour and ("  ("..(x.perHour>0 and "+" or "-")..H.group(math.floor(math.abs(x.perHour)+.5)).."/h)") or "")
+    end
+    if #list>(limit or 2) then parts[#parts+1]="+"..(#list-(limit or 2)).." more" end
+    return table.concat(parts,", ")
+end
 H.gainEvents={CHAT_MSG_LOOT=true,CHAT_MSG_MONEY=true,PLAYER_XP_UPDATE=true,
-    PLAYER_ENTERING_WORLD=true,BAG_UPDATE_DELAYED=true}
+    PLAYER_ENTERING_WORLD=true,BAG_UPDATE_DELAYED=true,CHAT_MSG_COMBAT_FACTION_CHANGE=true}
 H.interactionEvents={PLAYER_INTERACTION_MANAGER_FRAME_SHOW=true,PLAYER_INTERACTION_MANAGER_FRAME_HIDE=true}
 for e in pairs(legacy) do H.interactionEvents[e]=true end
 H.marketEvents={AUCTION_HOUSE_SHOW=true,AUCTION_HOUSE_CLOSED=true,
