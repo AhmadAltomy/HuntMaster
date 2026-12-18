@@ -251,9 +251,15 @@ end
 -- value/h, XP/h, kills/h and value per run of a dungeon, resets included.
 function H.dungeonRates(e)
     local h=(e.seconds or 0)/3600
-    local perRun=e.runs>0 and e.value/e.runs or 0
+    local value=e.value
+    -- Self-Found: the drops again at vendor prices (coins are not kept apart).
+    if H.selfFound() then
+        value=0
+        for iid,n in pairs(e.drops or EMPTY) do value=value+n*(H.itemWorth(iid) or 0) end
+    end
+    local perRun=e.runs>0 and value/e.runs or 0
     if h<=0 then return 0,0,0,perRun end
-    return e.value/h,e.xp/h,e.kills/h,perRun
+    return value/h,e.xp/h,e.kills/h,perRun
 end
 -- Your dungeons, best value per hour first.
 function H.dungeons()

@@ -132,6 +132,7 @@ f:SetScript("OnEvent",function(self,event,a,b,...)
     if event=="LOOT_READY" then H.lootReady() return end
     if event=="LOOT_CLOSED" then H.lootClosed() return end
     if event=="GET_ITEM_INFO_RECEIVED" then H.itemInfo() return end
+    if event=="PLAYER_DEAD" and H.died() then return end
     if AUTO[event] then if H.db.state~="setup" then H.autoCheck() end return end
     if event=="PLAYER_REGEN_DISABLED" then if H.db.state=="running" or H.waking() then H.activity() end return end
     if H.gainEvents[event] then H.gain(event,a,select(9,...)) return end
@@ -190,7 +191,8 @@ f:SetScript("OnUpdate",function(_,dt)
         H.runCheck()
         H.lootFallback()
         H.checkAlerts()
-        H.spotCheck()
+        H.foeTick()
+        H.moveCheck()
         H.mapTick()
     end
     if d.state~="running" then

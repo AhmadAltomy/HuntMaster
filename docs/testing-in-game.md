@@ -10,6 +10,25 @@ The Lua simulations in `tests/` run the whole addon against stubbed game APIs, b
 
 ## Pending checks by version
 
+### 5.0.0
+
+**Restart the client** (new files). Turn on `/console scriptErrors 1`.
+
+- log in: no Lua error; your settings, history and spots are still there
+- **New Hunt** (/hm): the Coach line sits above Targets, nothing overlaps, `<` `>` change the suggestion, hovering explains it, **Use** fills the window and sets the timer
+- **Journal → Plan → Coach:** the cards fit at the Journal's smallest size; the trips look right for how far the places really are; Item mode takes a dragged item
+- Best farms and My spots still fit on the header row at the smallest size
+- **Pace:** after a hunt with two kinds of mobs, hover both in Best farms: "Pace" differs, and is "from your kills of it" after 20 kills
+- **Better spot line:** farm a poor spot for 20 minutes with a better one saved on the same continent (30+ minutes there): the amber line appears last in the tracker, in both views; one chat message, not in combat; click sets the waypoint; right-click hides it; dragging the tracker by that line works
+- **Deaths:** die to a mob: its tooltip says "You died fighting it once". No Lua error from nameplates in a busy fight or in a dungeon
+- **Hardcore and Self-Found** (1.60.2 PTR, or after 2027-02-04): prices are vendor prices on a Self-Found character; a death saves the hunt as Died
+
+### 4.3.2
+
+- log in: no Lua error, and Settings → Data shows the same number of mobs as before the update
+- with a chase running, loot one of its mobs: Journal → Goals still shows the same number of characters (not one more), and tries go up by one
+- Journal → Plan, hover a dungeon you have run: "Load: your best hunt here, from <first name and surname>" after the next saved run there; older ones show the first name
+
 ### 4.3.1
 
 `/reload` is enough. This is also the first release published by the automatic GitHub workflow.

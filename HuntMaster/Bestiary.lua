@@ -18,17 +18,30 @@ function H.initShared(t)
     t.dungeons=t.dungeons or {}
     -- 4.2.0: chases, by item ID. Written as you play, not from saved hunts.
     t.chases=t.chases or {}
-    t.version=4
+    -- 5.0.0: mobs you died fighting, by NPC ID. Written as it happens.
+    t.deaths=t.deaths or {}
+    t.version=5
     H.shared,H.byItem,H.byNode=t,nil,nil
     return t
 end
+-- This character's key in the account data. Forever has no realms (the realm reads ""):
+-- first name and surname together are unique there. The second return is the key up to
+-- 4.3.1, "First-", which characters with the same first name shared.
 local function me()
-    local n=UnitName and UnitName("player")
+    if not UnitName then return end
+    local n,surname=UnitName("player")
     local r=GetNormalizedRealmName and GetNormalizedRealmName()
-    if not readable(n) or not readable(r) or not n then return end
-    return tostring(n).."-"..tostring(r or "")
+    if not readable(n) or not readable(r) then return end
+    if r~="" then return n.."-"..r end
+    if readable(surname) and surname~="" then n=n.." "..surname end
+    local first=n:match("^(%S+)%s")
+    if first then return n,first.."-" end
+    return n.."-"
 end
 H.me=me
+-- A character key as players read it.
+function H.charName(who) return who:match("^[^-]+") or who end
+local function isSeeded(Sh,key,old) return Sh.seeded[key] or (old and Sh.seeded[old]) end
 local function slot(m,id)
     local x=m.items[id]
     if not x then x={q=0,d=0} m.items[id]=x end
@@ -88,8 +101,8 @@ function H.absorb(r)
 end
 -- Each character adds its own saved hunts once.
 function H.seedShared()
-    local Sh,key=H.shared,me()
-    if not Sh or not key or Sh.seeded[key] or not H.db then return end
+    local Sh,key,old=H.shared,me()
+    if not Sh or not key or isSeeded(Sh,key,old) or not H.db then return end
     local list=H.db.history or {}
     for i=#list,1,-1 do H.absorb(list[i]) end
     Sh.seeded[key]=true
@@ -97,8 +110,8 @@ end
 -- 4.3.0: corpse "nodes" moved back to their mobs in this character's saved hunts
 -- (H.repairNodes) are moved the same way in the account data, when those hunts are in it.
 function H.repairShared(moves)
-    local Sh,key=H.shared,me()
-    if not Sh or type(moves)~="table" or not key or not Sh.seeded[key] then return end
+    local Sh,key,old=H.shared,me()
+    if not Sh or type(moves)~="table" or not key or not isSeeded(Sh,key,old) then return end
     for _,x in ipairs(moves) do
         local node=Sh.nodes[x.key]
         if node then
@@ -133,7 +146,7 @@ end
 function H.clearShared()
     local Sh=H.shared
     if not Sh then return end
-    Sh.mobs,Sh.nodes,Sh.spots,Sh.dungeons={},{},{},{}
+    Sh.mobs,Sh.nodes,Sh.spots,Sh.dungeons,Sh.deaths={},{},{},{},{}
     H.byItem,H.byNode=nil,nil
     local key=me()
     if key then Sh.seeded[key]=true end
@@ -282,7 +295,8 @@ local function onUnit(tooltip,data)
     if not id then return end
     local shift=IsShiftKeyDown and IsShiftKeyDown()
     local shown=H.mobTip(tooltip,id,S.mobTips=="Full" or (readable(shift) and shift))
-    if H.chaseMobTip(tooltip,id) or shown then tooltip:Show() end
+    local died=H.deathTip(tooltip,id)
+    if H.chaseMobTip(tooltip,id) or shown or died then tooltip:Show() end
 end
 H.onUnitTip=onUnit
 if TooltipDataProcessor and TooltipDataProcessor.AddTooltipPostCall and Enum and Enum.TooltipDataType then

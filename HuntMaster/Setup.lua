@@ -1,7 +1,8 @@
 local _,H=...
 local U=H.U
 -- Default size and bounds; extra height is shared by the mob and item lists.
-local W0,H0,MAXW,MAXH=440,538,680,840
+local W0,H0,MAXW,MAXH=440,566,680,840
+local COACH=28 -- height of the Coach line, part of H0; hidden, the lists get it
 local LIST=3 -- default rows in each list
 local ROW=22
 local MODES={"Individual","Combined","Free"}
@@ -78,6 +79,56 @@ function H.buildSetup()
         s.line:ClearAllPoints()
         s.line:SetPoint("TOPLEFT",f,"TOPLEFT",10,-(y+13))
         s.line:SetPoint("TOPRIGHT",f,"TOPRIGHT",-10,-(y+13))
+    end
+
+    -- Coach: the best hunt for your time, above the goals, with the next two behind the arrows.
+    local coach=CreateFrame("Button",nil,f,"BackdropTemplate")
+    f.coach=coach
+    coach:SetHeight(22)
+    U.skin(coach,"raised","line")
+    coach.text=U.text(coach,"small","text")
+    coach.text:SetPoint("LEFT",coach,"LEFT",8,0)
+    coach.text:SetPoint("RIGHT",coach,"RIGHT",-120,0)
+    local function step(n)
+        local rows=coach.rows or {}
+        if #rows==0 then return end
+        coach.at=(coach.at-1+n)%#rows+1
+        draw()
+    end
+    coach.prev=U.right(U.button(coach,16,16,"<",function() step(-1) end,"The suggestion before"),coach,96,3)
+    coach.count=U.right(U.text(coach,"small","dim","CENTER",28),coach,67,6)
+    coach.next=U.right(U.button(coach,16,16,">",function() step(1) end,"The next suggestion"),coach,50,3)
+    coach.use=U.right(U.button(coach,42,16,"Use",function()
+        local err=coach.value and H.coachUse(coach.value)
+        if err then H.say(err) return end
+        H.refresh()
+    end,{"Use","Fills this window with the suggestion, and your time as the timer. Nothing starts until you click Start Hunt."},"primary"),coach,4,3)
+    coach:SetScript("OnClick",function() H.planView("Coach") H.book("Plan") end)
+    coach:SetScript("OnEnter",function(self)
+        U.skin(self,"hover","line")
+        U.tooltip(self,function(tip)
+            if self.value then H.coachTip(tip,self.value) tip:AddLine(" ") else tip:SetText("Coach") end
+            tip:AddLine("Click to choose your time and what you want.",.56,.6,.66,true)
+        end)
+    end)
+    coach:SetScript("OnLeave",function(self) U.skin(self,"raised","line") U.leave() end)
+    coach.at=1
+    function coach.draw()
+        local rows=H.coach(H.coachAsk())
+        coach.rows=rows
+        if coach.at>#rows then coach.at=1 end
+        local x=rows[coach.at]
+        coach.value=x
+        for _,w in ipairs({coach.prev,coach.count,coach.next}) do w:SetShown(#rows>1) end
+        coach.use:SetShown(x~=nil)
+        coach.count:SetText(coach.at.."/"..#rows)
+        if not x then
+            coach.text:SetText(U.paint("accent","Coach").."  "..U.paint("dim",d.coach.want=="Item" and not d.coach.item and "Pick the item you want…" or "Suggests a hunt once you have saved a few…"))
+            return
+        end
+        local total,per=H.coachTotal(x,d.coach.minutes)
+        coach.text:SetText(U.paint("accent","Coach").."  "..x.name..(x.zone and x.zone~=x.name and U.paint("dim",", "..x.zone) or "")
+            .."  "..U.paint("gold",total)..U.paint("dim"," "..per))
     end
 
     -- Targets
@@ -313,20 +364,23 @@ function H.buildSetup()
     -- Positions for a given size: lists take the extra height.
     local function layout(w,h)
         w,h=math.floor(w),math.floor(h)
-        local extra=math.max(0,math.floor((h-H0)/ROW))
+        local shift=coach.on and COACH or 0
+        local extra=math.max(0,math.floor((h-H0+COACH-shift)/ROW))
         local mobRows,itemRows=LIST+math.ceil(extra/2),LIST+math.floor(extra/2)
-        place(secTargets,36)
-        U.at(f.addTarget,f,10,56)
-        U.at(f.target,f,118,62)
+        U.at(coach,f,10,34)
+        coach:SetWidth(w-20)
+        place(secTargets,36+shift)
+        U.at(f.addTarget,f,10,56+shift)
+        U.at(f.target,f,118,62+shift)
         f.target:SetWidth(w-130)
-        U.at(f.modes,f,10,84)
-        U.right(f.goal,f,10,84)
-        U.right(f.totalLabel,f,90,88)
-        U.at(f.modeHelp,f,10,109)
+        U.at(f.modes,f,10,84+shift)
+        U.right(f.goal,f,10,84+shift)
+        U.right(f.totalLabel,f,90,88+shift)
+        U.at(f.modeHelp,f,10,109+shift)
         f.modeHelp:SetWidth(w-20)
-        U.at(f.mobs,f,10,140)
+        U.at(f.mobs,f,10,140+shift)
         f.mobs:resize(w-20,mobRows)
-        local y=140+mobRows*ROW+8
+        local y=140+shift+mobRows*ROW+8
         place(secItems,y)
         U.at(input,f,10,y+20)
         input:SetWidth(w-236)
@@ -358,11 +412,13 @@ function H.buildSetup()
     end
     local w,h=U.size("setup",W0,H0,W0,H0,MAXW,MAXH)
     f:SetSize(w,h)
-    U.resizable(f,"setup",W0,H0,MAXW,MAXH,function(nw,nh) layout(nw,nh) draw() end)
+    U.resizable(f,"setup",W0,H0,MAXW,MAXH,function(nw,nh) coach.size={nw,nh} layout(nw,nh) draw() end)
     H.layoutSetup=function()
         f:SetSize(W0,H0)
+        coach.size={W0,H0}
         layout(W0,H0)
     end
+    coach.size={w,h}
     layout(w,h)
 
     local function renderMob(r,m)
@@ -410,6 +466,11 @@ function H.buildSetup()
         f.sound:SetShown(not editing)
         f.free:SetShown(not editing)
         f.presets:SetShown(not editing)
+        -- The Coach suggests what to start: not while editing, and only when it is on.
+        local on=d.settings.coachLine and d.state=="setup"
+        if on~=coach.on then coach.on=on layout(coach.size[1],coach.size[2]) end
+        coach:SetShown(on)
+        if on then coach.draw() end
         f.modes:refresh()
         f.rules:refresh()
         f.goal:SetShown(d.mode=="Combined")
@@ -459,7 +520,7 @@ function H.buildSetup()
             return
         end
         local a=H.mobAbout(sug.id)
-        local pace=H.usualPace()
+        local pace=H.mobPace(sug.id)
         local where=a.zone and (" ("..a.zone..(a.level and (" "..a.level) or "")..")") or ""
         f.suggest:SetText(U.paint("text",(sug.itemName or "Item")..": ")..sug.name..where.."  "..H.perKillText(sug.per)
             .."  •  ~"..H.shortTime(sug.kills*3600/pace))

@@ -120,7 +120,7 @@ local function needed(miss,p,q)
 end
 -- chance: how likely you were to have it by now (nil before a try with a known chance).
 -- best: the likeliest source; to50/to90/to99: tries left there for that chance;
--- hours50: the time for to50 at your usual kills per hour (mobs only).
+-- hours50: the time for to50 at your pace for that mob (mobs only).
 function H.chaseLuck(c)
     local out={}
     if c.tries>c.unknown then out.chance=1-math.exp(-c.miss) end
@@ -130,7 +130,7 @@ function H.chaseLuck(c)
         out.to50,out.to90,out.to99=needed(c.miss,best.p,.5),needed(c.miss,best.p,.9),needed(c.miss,best.p,.99)
         out.each=math.ceil(LN2/-math.log(1-best.p)-1e-9)
         if best.id then
-            local pace=H.usualPace and H.usualPace()
+            local pace=H.mobPace(best.id)
             if pace and pace>0 then out.hours50=out.to50/pace end
         end
     end
@@ -169,7 +169,10 @@ function H.chaseTry(guid,mob,node)
             if p~=nil then
                 c.tries,c.total=c.tries+1,(c.total or 0)+1
                 if p then c.miss=c.miss-math.log(1-p) else c.unknown=c.unknown+1 end
-                local me=H.me() or "?"
+                local me,old=H.me()
+                me=me or "?"
+                -- Tries counted under the first name alone (up to 4.3.1).
+                if old and c.chars[old] then c.chars[me],c.chars[old]=(c.chars[me] or 0)+c.chars[old],nil end
                 c.chars[me]=(c.chars[me] or 0)+1
                 local src=node or mob
                 c.from[src]=(c.from[src] or 0)+1
@@ -256,7 +259,7 @@ function H.chaseLines(tip,c)
     for who,n in pairs(c.chars) do chars[#chars+1]={who=who,n=n} end
     table.sort(chars,function(a,b) if a.n~=b.n then return a.n>b.n end return a.who<b.who end)
     if #chars>1 then
-        for _,x in ipairs(chars) do line("   "..(x.who:match("^[^-]+") or x.who),H.group(x.n),true) end
+        for _,x in ipairs(chars) do line("   "..H.charName(x.who),H.group(x.n),true) end
     end
     for _,f in ipairs(c.found) do
         line("Found",("try %s  •  %s"):format(H.group(math.max(1,f.try)),f.at and H.ago(H.now()-f.at) or "")

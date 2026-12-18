@@ -59,6 +59,13 @@ The backlog of features that could be added to HuntMaster after 3.0.5. Backgroun
 | **Gold-target goal** | S | Done (3.4.0) | A goal of "earn 50g" alongside kill and item goals. |
 | Account-wide mob and node database | S | Done (3.1.0 mobs, 3.3.0 nodes) | Shared by all characters through a new `SavedVariables` entry. |
 
+## Done (5.0.0)
+
+- Pace per mob: every kill timed, per character, recent hunts weighing more; used by the planner, chases and the Coach
+- Coach: the best three hunts for the time you have, by gold, XP or an item, with the trip counted; a page in Plan and a line in New Hunt
+- Stay or move: a tracker line and one message while another spot of yours pays clearly more (replaces the spot dried-up alert)
+- Self-Found at vendor prices, Hardcore lockouts, the hunt saved at a Hardcore death, and where you died fighting
+
 ## Done (4.2.0)
 
 - Chases: tries across hunts and characters, with or without a hunt; chance by now, tries for 50% and 90%, best source; a celebration with the try on the drop

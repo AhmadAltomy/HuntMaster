@@ -2,12 +2,10 @@ local _,H=...
 -- Farming spots. Each kill and gather notes where the player stood, on a grid of GRID
 -- percent of the zone map (session.cells: "map:gx:gy" = {n, sumX, sumY}). A saved hunt's
 -- spot is its densest patch; spots within MERGE percent on one map are one spot in
--- HuntMasterShared.spots. Also waypoints, camps from the database and the dried-up alert.
+-- HuntMasterShared.spots. Also waypoints and camps from the database.
 local GRID=4
 local MERGE=4
 local HOURLY=300 -- shorter hunts cannot become a spot's preset
-local SPOT_MINUTES=20 -- active minutes before the dried-up alert can fire
-local SPOT_LOW,SPOT_OK=.6,.8
 local function readable(v) return v~=nil and (not issecretvalue or not issecretvalue(v)) end
 local function round(v) return math.floor(v*10+.5)/10 end
 
@@ -133,6 +131,12 @@ end
 function H.spotRates(spot)
     local h=(spot.seconds or 0)/3600
     if h<=0 then return 0,0,0 end
+    -- Self-Found: its saved value may hold auction prices, so its kills are valued again.
+    if H.selfFound() then
+        local v=0
+        for id,n in pairs(spot.mobs or {}) do v=v+n*(H.mobPerKill(id) or 0) end
+        return v/h,spot.xp/h,spot.kills/h
+    end
     return spot.value/h,spot.xp/h,spot.kills/h
 end
 -- Spots by value per hour; on one map when map is given.
@@ -187,7 +191,7 @@ function H.camp(id)
         if spot.mobs and spot.mobs[id] then return {map=spot.map,x=spot.x,y=spot.y,spot=spot} end
     end
 end
--- Yards from the player to a map point, when both are on the same continent.
+-- Yards from the player to a map point on the same continent; nil, true for another one.
 local function world(map,x,y)
     if not (C_Map and C_Map.GetWorldPosFromMapPos and CreateVector2D) then return end
     local ok,continent,pos=pcall(C_Map.GetWorldPosFromMapPos,map,CreateVector2D(x/100,y/100))
@@ -202,7 +206,8 @@ function H.distance(map,x,y)
     if not pm then return end
     local c1,x1,y1=world(pm,px,py)
     local c2,x2,y2=world(map,x,y)
-    if not c1 or not c2 or c1~=c2 then return end
+    if not c1 or not c2 then return end
+    if c1~=c2 then return nil,true end
     return math.sqrt((x1-x2)^2+(y1-y2)^2)
 end
 -- The game's waypoint arrow to a map point (x, y in percent).
@@ -227,42 +232,3 @@ function H.goTo(id,name)
     if not c then H.say("No known place for "..(name or mobName(id) or "that mob")..".") return end
     return H.waypoint(c.map,c.x,c.y,name or mobName(id))
 end
-
----------------------------------------------------------------- Dried-up alert
--- Once a hunt is 20 active minutes old: kills/h over the last 15 minutes below 60% of the
--- hunt's average alerts once, and again only after the rate is back to 80%.
-local fired,firedFor,checked
-function H.spotCheck()
-    local d=H.db
-    local S=d.settings
-    if not S.alertSpot or d.state~="running" or not d.session then return end
-    local s=d.session
-    -- Dungeon farming pauses kills for every reset: not a spot drying up.
-    if s.runs and #s.runs>0 then return end
-    if firedFor~=s.id then fired,firedFor=nil,s.id end
-    local now=GetTime()
-    if checked and now-checked<60 then return end
-    checked=now
-    local secs=d.elapsed-(s.offset or 0)
-    if secs<SPOT_MINUTES*60 or not H.paceReady() then return end
-    local avg=H.allKills(s)*3600/secs
-    local recent=H.pace("kills")
-    if not recent or avg<=0 then return end
-    if recent<avg*SPOT_LOW then
-        if fired then return end
-        fired=true
-        local msg=("Kills slowed to %d/h from %d/h: the spot may be crowded."):format(math.floor(recent+.5),math.floor(avg+.5))
-        local map=H.here()
-        local mine=H.shownValue and H.shownValue(s,H.value(s)) or H.value(s).total
-        local rate=mine*3600/secs
-        for _,spot in ipairs(map and H.spots(map) or {}) do
-            local v=H.spotRates(spot)
-            if v>rate*1.1 then
-                msg=msg.." Your spot "..H.spotName(spot).." here made "..H.short(v).."/h."
-                break
-            end
-        end
-        H.queueAlert("spot",msg)
-    elseif recent>=avg*SPOT_OK then fired=nil end
-end
-function H.spotCheckReset() fired,firedFor,checked=nil,nil,nil end

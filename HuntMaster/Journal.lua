@@ -894,6 +894,10 @@ function H.buildBook()
     st.chaseLine=segment(2,"chaseLine",{"Auto","Off"},
         {Auto={"Auto","During a hunt, for 10 minutes after a try at a chased item: its tries and your chance by now. Hover it for the rest."},
          Off={"Off","Never shown. Tries are still counted."}})
+    label(2,"Better spot line")
+    st.moveLine=segment(2,"moveLine",{"Auto","Off"},
+        {Auto={"Auto","The last line of the tracker, only while another spot of yours pays at least 25% more than here, the trip included. Click it for a waypoint."},
+         Off={"Off","Never shown."}})
 
     page("Hunting")
     heading(1,"Auto-pause")
@@ -950,6 +954,8 @@ function H.buildBook()
     heading(1,"Database")
     check(1,"useDatabase","Use LibForeverData","Drop chances, levels and spawn points for mobs you have not killed, from LibForeverData (installed with Polestar). Your own kills always count first.")
     st.dbNote=note(1,"",90)
+    heading(1,"Coach")
+    check(1,"coachLine","Coach in New Hunt","The best hunt for your time above the goals, with the next two behind the arrows. Journal → Plan → Coach sets your time and what you want.")
     heading(2,"World map")
     check(2,"mapSpots","Your spots","A coin at each of your farming spots, bigger for more value per hour. Click it to load its best hunt, right-click for a waypoint.")
     check(2,"mapTargets","Target spawns while hunting","Green dots where the running hunt's targets spawn, and the best mob for each item goal.")
@@ -980,7 +986,7 @@ function H.buildBook()
     check(2,"alertDrop","Big drop alert","Once for each looted item worth at least the amount below each. The hunt is starred in History.")
     st.dropWarn=slider(2,"Item worth at least","dropWarn",1,250,1,function(v) return v.."g" end)
     heading(2,"Spots")
-    check(2,"alertSpot","Spot dried up","After 20 minutes, once when your kills per hour over the last 15 minutes fall below 60% of the hunt's average. Names a better spot of yours here, if any.")
+    check(2,"alertMove","Better spot message","After 20 minutes, once when another spot of yours on this continent beats your last 15 minutes by 25% or more, the trip included. Never in combat.")
 
     page("Tooltips")
     heading(1,"Mob tooltips")
@@ -991,6 +997,7 @@ function H.buildBook()
     check(1,"tipsHunting","Only while hunting","Adds the lines only while a hunt is running.")
     st.tipDrops=slider(1,"Drops in Compact","tipDrops",0,5,1,function(v) return v==0 and "none" or tostring(v) end)
     check(1,"chaseTips","Chases in tooltips","Item tooltips show a chased item's tries and your chance by now; mob tooltips name the chases the mob drops.")
+    check(1,"deaths","Where you died fighting","Remembers the mobs you were fighting when you died, on every character. Their tooltip and the Coach warn you.")
     check(1,"tipDatabase","Mobs you have not killed","Their drops from LibForeverData, marked db, with the loot value per kill at your prices.")
     note(2,"Hover a mob to see what your saved hunts on every character know about it: kills, loot value and XP per kill, and its top drops with their drop chance.\n\nItem goals are listed first, in green.",120)
 

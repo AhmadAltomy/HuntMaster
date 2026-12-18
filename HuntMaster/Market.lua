@@ -37,7 +37,7 @@ local function quote(item)
         return q
     end
     if vendor and vendor>0 then q.price,q.source,q.vendor=vendor,"Vendor",vendor end
-    if bind==1 or bind==4 or item.bound then return q end
+    if bind==1 or bind==4 or item.bound or H.selfFound() then return q end
     -- Quotes up to 7 days old are used: an older auction price is still closer than the vendor's.
     -- cached: 1 hour or older. old: over a day.
     local function offer(source,price,at)

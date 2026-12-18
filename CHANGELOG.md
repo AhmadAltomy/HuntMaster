@@ -4,6 +4,31 @@ All notable changes to HuntMaster. The format follows [Keep a Changelog](https:/
 
 ## [Unreleased]
 
+## [5.0.0] - 2026-12-18
+
+### Added
+- **Coach** (Journal → Plan → Coach, or /hm coach): say how long you have and whether you want gold, XP or an item, and get the best three hunts, with the trip there counted.
+- New Hunt shows the Coach's best suggestion above the goals, with the next ones behind the arrows. **Use** fills in the hunt and the timer.
+- **A better spot:** while another spot of yours pays at least 25% more than your last 15 minutes, the tracker's last line names it. Click it for a waypoint. One chat message says so too; each has a setting.
+- Every kill is timed, so the planner knows your real pace for each mob instead of one average for all.
+- HuntMaster remembers the mobs you were fighting when you died, and warns you in their tooltip and in the Coach.
+- Ready for Hardcore and Self-Found: vendor prices on Self-Found characters, one dungeon a day below level 60, and your last hunt is saved when you die on Hardcore.
+
+### Changed
+- Find item, Best farms and chase times use your pace for that mob. Times for elites you have not fought are longer, as they should be.
+- New Hunt is a little taller to fit the Coach line.
+
+### Removed
+- The "Spot dried up" alert and its setting: the better spot message replaces it.
+
+Restart the client after updating.
+
+## [4.3.2] - 2026-12-18
+
+### Fixed
+- Two of your characters with the same first name but different surnames are kept apart in the account-wide mob data and in chases.
+- The planner's dungeon hover shows your character's name without a stray dash.
+
 ## [4.3.1] - 2026-12-18
 
 ### Fixed

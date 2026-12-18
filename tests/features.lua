@@ -159,7 +159,7 @@ local legacy={
 }
 boot({})
 boot(H.copy(legacy))
-assert(d.version==10 and d.state=="paused" and d.mobs[1].n==2 and d.mobs[2].id=="2831")
+assert(d.version==11 and d.state=="paused" and d.mobs[1].n==2 and d.mobs[2].id=="2831")
 assert(d.elapsed==305.8 and d.x==13.4 and d.y==14.9 and d.settings.lock==false and d.settings.sound==false and d.expanded)
 assert(d.lock==nil and d.mute==nil and d.noGold==nil and d.scale==nil and d.settings.showGold and d.settings.scale==100)
 local id=d.session.id
@@ -973,7 +973,7 @@ reload()
 J,S=HuntMasterJournal,HuntMasterSetup
 assert(J.pages.History.list.count==26 and S.mobs.count==6,"window sizes survive reload")
 SlashCmdList.HUNTMASTER("reset layout")
-assert(next(d.layout)==nil and J.pages.History.list.count==15 and S.mobs.count==3)
+assert(next(d.layout)==nil and J.pages.History.list.count==15 and S.mobs.count==4,"no Coach line during a hunt: the lists get its room")
 pass("resizable tracker, journal and setup; rows follow height; lock; persistence; reset layout")
 
 ---------------------------------------------------------------- 10. Settings, compartment and bindings
@@ -1132,7 +1132,7 @@ assert(d.session.ledger["2715"].n==3,"corrections keep the ledger in step")
 H.action("stop")
 assert(d.history[1].allKills==4 and d.history[1].kills==3)
 boot({mode="Unlimited",mobs={},state="setup",presets={x={mode="Unlimited",mobs={},items={}}}})
-assert(d.mode=="Free" and d.presets.x.mode=="Free" and d.version==10,"Unlimited saves become Free")
+assert(d.mode=="Free" and d.presets.x.mode=="Free" and d.version==11,"Unlimited saves become Free")
 pass("Free mode: auto-add, names, critters, top mobs, remove and ignore, quick start keeps setup, continue farming, ledger")
 
 ---------------------------------------------------------------- 12. Loot per mob
@@ -1409,7 +1409,7 @@ bags={}
 fresh({mobs={},items={},rule="All",mode="Free"})
 d.settings.idleMinutes=0
 assert(registered and registered.added and registered.name=="HuntMaster","listed in Options → AddOns")
-assert(H.sharedCount()==0 and HuntMasterShared.version==4)
+assert(H.sharedCount()==0 and HuntMasterShared.version==5)
 H.learn("3100","Defias Bandit") H.learn("3101","Defias Wizard")
 -- Hunt 1: bandits drop one Linen Cloth on 4 of 10 corpses, wizards two on 3 of 5.
 H.action("start")
@@ -2201,7 +2201,7 @@ TooltipDataProcessor=nil
 pass("4.0: LibForeverData reader, sliced index, search, drop prior and its fade, open-world best mob, database tooltips")
 end
 
----------------------------------------------------------------- 24. Atlas: spots, planner, waypoints, map pins, spot alert, Plan tab (4.0)
+---------------------------------------------------------------- 24. Atlas: spots, planner, waypoints, map pins, Plan tab (4.0)
 do
 local lib,fakeNpcs=atlas.lib,atlas.npcs
 LibForeverData=lib
@@ -2312,7 +2312,7 @@ assert(#rows==2)
 for _,x in ipairs(rows) do assert(x.level=="50-51" and x.zone=="Felwood" and x.kills==math.ceil(10/x.per-1e-9) and x.dist) end
 local own,dbRow
 for _,x in ipairs(rows) do if x.id=="7106" then own=x else dbRow=x end end
-assert(own.src=="you" and dbRow.src=="db" and dbRow.elite and dbRow.time==dbRow.kills*3600/pace)
+assert(own.src=="you" and dbRow.src=="db" and dbRow.elite and dbRow.time==dbRow.kills*3600/dbRow.pace and dbRow.pace<own.pace,"an elite you never fought takes longer")
 assert(rows[1].time<=rows[2].time,"fastest to the goal first")
 rows=H.findItem(2589,5)
 local deadmines
@@ -2419,34 +2419,9 @@ assert(waypoint and waypoint.x==.6)
 H.showOnMap("7107","Jadefire Felsworn")
 assert(opened==1448 and H.preview.id=="7107")
 
--- Spot alert: off by default; once when kills slow down, waiting for the end of combat.
-assert(d.settings.alertSpot==false)
-d.mobs,d.items,d.mode={},{},"Free"
-local function count(text) local k=0 for _,p in ipairs(printed) do if p:find(text,1,true) then k=k+1 end end return k end
-local function slowHunt()
-    H.action("start")
-    for _=1,60 do killOf("7106") tick(5) end
-    for _=1,16 do tick(60) end
-end
-slowHunt()
-assert(count("Kills slowed")==0,"off by default")
-H.action("stop")
-d.settings.alertSpot=true
-H.spotCheckReset()
-local combat=true
-function InCombatLockdown() return combat end
-slowHunt()
-assert(count("Kills slowed")==0,"waits for the fight to end")
-combat=false
-event("PLAYER_REGEN_ENABLED")
-assert(count("Kills slowed")==1 and said("Your spot Jadefire Rogue here made"),"names a better spot here")
-for _=1,5 do tick(60) end
-assert(count("Kills slowed")==1,"once per crossing")
-H.action("stop")
-InCombatLockdown=nil
-d.settings.alertSpot=false
-
 -- The Plan tab: Find item, picking, Hunt, Go and Map; Best farms; My spots.
+d.mobs,d.items,d.mode={},{},"Free"
+tick(2400)
 local J=HuntMasterJournal
 local pl=J.pages.Plan
 SlashCmdList.HUNTMASTER("plan")
@@ -2472,13 +2447,13 @@ assert(#d.items==1 and d.items[1].id==14256 and d.items[1].goal==20 and H.find(c
 assert(HuntMasterSetup.shown)
 SlashCmdList.HUNTMASTER("plan item:2589")
 assert(pl.sub.text:find("Linen Cloth",1,true) and pl.sub.text:find("×5",1,true)==nil)
-click(pl.views.buttons[2])
+click(pl.views.buttons[3])
 assert(pl.farms.shown and #pl.farms.data>0 and pl.bandSeg.shown and not pl.input.shown)
 click(pl.soloCheck)
 for _,x in ipairs(pl.farms.data) do assert(not x.elite) end
 click(pl.soloCheck)
 SlashCmdList.HUNTMASTER("spots")
-assert(pl.spots.shown and #pl.spots.data==3 and pl.hunt.text=="Load","the slow hunts at 35, 35 made a third spot")
+assert(pl.spots.shown and #pl.spots.data==2 and pl.hunt.text=="Load")
 click(pl.spots.rows[1])
 d.mobs={}
 click(pl.hunt)
@@ -2530,12 +2505,12 @@ local old=H.copy(HuntMasterDB)
 old.session.cells,old.version=nil,6
 HuntMasterShared={version=1,mobs={},seeded={["Brute-Realm"]=true},nodes={},nodeNames={}}
 boot(old)
-assert(d.version==10 and d.session.cells and next(d.session.cells)==nil and HuntMasterShared.version==4 and HuntMasterShared.spots)
+assert(d.version==11 and d.session.cells and next(d.session.cells)==nil and HuntMasterShared.version==5 and HuntMasterShared.spots)
 H.action("stop")
 LibForeverData,C_Map,UiMapPoint,C_SuperTrack,CreateVector2D,OpenWorldMap=nil,nil,nil,nil,nil,nil
 CreateFromMixins,MapCanvasDataProviderMixin,WorldMapFrame,UnitLevel,IsInInstance=nil,nil,nil,nil,nil
 lootSlots={}
-pass("4.0: positions, spots and merging, usual pace, Find item, Best farms, camps and waypoints, map pins, spot alert, Plan tab, New Hunt suggestion, Planner settings, upgrade")
+pass("4.0: positions, spots and merging, usual pace, Find item, Best farms, camps and waypoints, map pins, Plan tab, New Hunt suggestion, Planner settings, upgrade")
 end
 
 ---------------------------------------------------------------- 25. Dungeon farming: runs, hidden kills and loot, ETAs in runs, dungeons in Plan (4.1)
@@ -2694,14 +2669,6 @@ assert(t==run.active and v==H.value({coins=run.coins,loot=run.loot},true).total 
 local sum=H.runsSummary(s)
 assert(sum.n==5 and sum.main=="The Deadmines" and math.abs(sum.perRun*5-sum.value)<1e-6 and sum.bosses==1 and sum.hidden==1)
 assert(math.abs(sum.between-(d.elapsed-sum.inside)/5)<1e-6 and sum.perHour)
--- Kills stop while you reset: no "spot dried up" alert in a hunt with runs.
-d.settings.alertSpot=true
-H.spotCheckReset()
-local before=#printed
-for _=1,40 do tick(60) end
-for i=before+1,#printed do assert(not printed[i]:find("Kills slowed",1,true),"no spot alert while farming dungeons") end
-d.settings.alertSpot=false
-
 -- The Runs view in the Journal, and the history label.
 H.book("Current")
 local C_=J.pages.Current
@@ -2794,7 +2761,7 @@ H.action("free")
 local old=H.copy(HuntMasterDB)
 old.session.runs,old.session.hidden,old.version=nil,nil,7
 boot(old)
-assert(d.version==10 and d.session.runs and #d.session.runs==0 and d.session.hidden==0)
+assert(d.version==11 and d.session.runs and #d.session.runs==0 and d.session.hidden==0)
 H.action("stop")
 GetInstanceInfo,IsInInstance,C_Map,GetMoney,GetLootSlotInfo,OpenWorldMap,LibForeverData=nil,nil,nil,nil,nil,nil,nil
 lootSlots={}
@@ -3082,7 +3049,7 @@ local old=H.copy(HuntMasterDB)
 old.version=8
 HuntMasterShared.chases,HuntMasterShared.version=nil,3
 boot(old)
-assert(d.version==10 and d.savings==nil and HuntMasterShared.version==4 and next(HuntMasterShared.chases)==nil)
+assert(d.version==11 and d.savings==nil and HuntMasterShared.version==5 and next(HuntMasterShared.chases)==nil)
 GetMoney,GetLootSlotInfo,LibForeverData=nil,nil,nil
 function InCombatLockdown() return false end
 lootSlots={}
@@ -3414,7 +3381,7 @@ HuntMasterShared={version=4,seeded={["Brute-Realm"]=true},mobs={["2736"]={n=10,l
 boot(old)
 local k=d.history[1].ledger["2736"]
 local h=d.history[1]
-assert(d.version==10 and not h.nodes.m2736 and not h.nodes.m2737 and h.nodes.m3110 and h.nodes.m3120,"leather from empty corpses stays")
+assert(d.version==11 and not h.nodes.m2736 and not h.nodes.m2737 and h.nodes.m3110 and h.nodes.m3120,"leather from empty corpses stays")
 assert(k.looted==10 and k.items["8150:0"]==2 and k.items["7912:0"]==5 and k.drops[8150]==2 and k.drops[7912]==5)
 assert(h.ledger["2737"].looted==4 and h.ledger["2737"].items["7912:0"]==2 and h.ledger["3120"].looted==4)
 local Sh=HuntMasterShared
@@ -3462,4 +3429,350 @@ assert(J.pages.Current.sub.text:find("rep Timbermaw Hold +25, +1 more",1,true),"
 H.closeBook()
 d.layout.journal=nil
 pass("4.3.1: Settings fit the smallest Journal, reputation on the Journal line")
+end
+
+---------------------------------------------------------------- 29. Character names (4.3.2)
+do
+-- Forever has no realms: the realm reads "" and UnitName gives first name and surname.
+local names,realm=UnitName,GetNormalizedRealmName
+local surname="Skullsplit"
+UnitName=function(u) if u=="player" then return "Brute",surname end return names(u) end
+GetNormalizedRealmName=function() return "" end
+local function hunt(id,n) return {id=id,start=1,finish=2,seconds=600,loot={},coins=0,xp=0,kills=n,
+    ledger={["4400"]={id="4400",name="Bone Chewer",n=n,looted=n,xp=0,rested=0,coins=0,items={["9300:0"]=2},drops={[9300]=2}}},value={total=0,lines={}}} end
+-- 4.3.1 filed this character as "Brute-": its hunts are in the account data already.
+HuntMasterShared={version=4,seeded={["Brute-"]=true},mobs={["4400"]={n=5,looted=5,xp=0,coins=0,hunts=1,items={[9300]={q=2,d=2}}}},
+    nodes={},nodeNames={},spots={},dungeons={},chases={[9300]={id=9300,tries=3,total=3,miss=0,unknown=0,chars={["Brute-"]=3},from={},found={},goal=1}}}
+boot({history={hunt(1,5)},serial=1})
+local Sh=HuntMasterShared
+assert(Sh.mobs["4400"].n==5,"not added a second time after the update")
+assert(H.me()=="Brute Skullsplit",H.me())
+-- Tries move to the full name; a namesake is a second character.
+H.chaseTry("Creature-0-1-2-3-4400-95001","4400")
+local c=Sh.chases[9300]
+assert(c.tries==4 and c.chars["Brute Skullsplit"]==4 and c.chars["Brute-"]==nil)
+-- After a rebuild, the namesake's hunts are added at its own login.
+H.rebuildShared()
+assert(Sh.mobs["4400"].n==5)
+surname="Axehand"
+boot({history={hunt(1,7)},serial=1})
+assert(Sh.mobs["4400"].n==12,"a namesake's hunts count too")
+H.chaseTry("Creature-0-1-2-3-4400-95002","4400")
+assert(c.tries==5 and c.chars["Brute Axehand"]==1 and c.chars["Brute Skullsplit"]==4)
+reload()
+assert(Sh.mobs["4400"].n==12,"once each")
+-- The complete name in one piece is the same character.
+UnitName=function(u) if u=="player" then return "Brute Axehand" end return names(u) end
+assert(H.me()=="Brute Axehand")
+-- No surname known: filed as before.
+UnitName=function(u) if u=="player" then return "Brute" end return names(u) end
+assert(H.me()=="Brute-")
+assert(H.charName("Brute-")=="Brute" and H.charName("Brute-Realm")=="Brute" and H.charName("Brute Axehand")=="Brute Axehand")
+UnitName,GetNormalizedRealmName=names,realm
+pass("4.3.2: characters with the same first name are kept apart")
+end
+
+---------------------------------------------------------------- 30. Coach (5.0)
+do
+local near=function(a,b) return math.abs(a-b)<1e-6 end
+local level,maxed=50,false
+UnitLevel=function() return level end
+local lib,fakeNpcs=atlas.lib,atlas.npcs
+fakeNpcs[7150]={name="Felwood Wolf",minLevel=50,maxLevel=50,rank=0,spawns={[1448]={40,40,41,40,40,41}}}
+fakeNpcs[7151]={name="Felwood Bear",minLevel=50,maxLevel=51,rank=0,spawns={[1448]={42,40}}}
+fakeNpcs[7152]={name="Felwood Giant",minLevel=50,maxLevel=50,rank=1,spawns={[1448]={44,40}}}
+local where={map=1448,x=40,y=40}
+IsInInstance=function() return false,"none" end
+C_Map={GetMapInfo=function(m) return ({[1448]={name="Felwood",mapType=3},[1429]={name="Elwynn Forest",mapType=3},[1500]={name="Far Isle",mapType=3}})[m] end,
+    GetBestMapForUnit=function() return where.map end,GetPlayerMapPosition=function() return {x=where.x/100,y=where.y/100} end,
+    CanSetUserWaypointOnMap=function() return true end,SetUserWaypoint=function(p) where.way=p end,
+    GetWorldPosFromMapPos=function(map,v) return map==1500 and 2 or 1,{x=v.x*1000+(map==1429 and 5000 or 0),y=v.y*1000} end}
+UiMapPoint={CreateFromCoordinates=function(m,x,y) return {m=m,x=x,y=y} end}
+C_SuperTrack={SetSuperTrackedUserWaypoint=function() end}
+CreateVector2D=function(x,y) return {x=x,y=y} end
+LibForeverData=lib
+HuntMasterShared=nil
+bags={}
+
+-- Every kill is timed: active seconds since the last one, a break counts for 2 minutes.
+fresh({mobs={},items={},rule="All",mode="Free"})
+d.settings.idleMinutes,d.settings.skipShort=0,false
+H.action("start")
+local n=0
+local function slay(npc) n=n+1 event("PARTY_KILL",units.player,"Creature-0-1-2-3-"..npc.."-"..(500000+n)) end
+tick(30) slay("7150") tick(20) slay("7150") tick(60) slay("7151") tick(500) slay("7151")
+H.action("pause") tick(300) H.action("resume") tick(10) slay("7150")
+local L=d.session.ledger
+assert(L["7150"].tn==3 and near(L["7150"].ts,60) and L["7151"].tn==2 and near(L["7151"].ts,180),"capped, and paused time is free")
+H.action("stop")
+assert(d.history[1].lastKill==nil and d.pace["7150"].n==3 and d.pace["7150"].s==60 and d.pace["7150"].lv==50)
+
+-- The estimate: this mob, then mobs like it, then your usual pace; an elite takes longer.
+d.history={}
+d.pace={["7150"]={n=20,s=600,lv=50}}
+H.farmsReset()
+local pace,src=H.mobPace("7150")
+assert(near(pace,120) and src=="you")
+pace,src=H.mobPace("7151")
+assert(near(pace,120) and src=="usual","20 kills of a similar mob are too few")
+d.pace["7150"]={n=40,s=800,lv=50}
+H.farmsReset()
+pace,src=H.mobPace("7151")
+assert(near(pace,180) and src=="like","a mob like one you know")
+pace,src=H.mobPace("7152")
+assert(near(pace,40) and src=="usual","an elite never fought: three times as long")
+level=58
+pace,src=H.mobPace("7150")
+assert(src~="you","8 levels later the old pace is gone")
+H.absorbPace({ledger={["7150"]={n=2,tn=2,ts=10}}},58)
+assert(d.pace["7150"].n==2 and d.pace["7150"].lv==58,"and starts over")
+level=50
+d.pace={["7150"]={n=300,s=6000,lv=50}}
+H.absorbPace({ledger={["7150"]={n=100,tn=100,ts=1000}}},50)
+assert(d.pace["7150"].n==300 and near(d.pace["7150"].s,5250),"about 300 kills are remembered: new hunts weigh more")
+
+-- A version 10 save: old hunts split their time by share of kills.
+local function old(id,kills,secs,extra)
+    local r={id=id,start=1,finish=server,seconds=secs,loot={},coins=0,xp=0,kills=0,ledger={},value={total=0,lines={}},offset=0}
+    for k,v in pairs(kills) do r.kills=r.kills+v r.ledger[k]={id=k,name="N"..k,n=v,looted=v,xp=0,rested=0,coins=0,items={},drops={}} end
+    for k,v in pairs(extra or {}) do r[k]=v end
+    return r
+end
+boot({version=10,serial=3,settings={alertSpot=true},history={old(1,{["7150"]=30,["7151"]=10},1200),old(2,{["7150"]=5},300),old(3,{["7150"]=50},1500,{runs={{name="X",start=1}}})}})
+assert(d.version==11 and d.pace["7150"].n==30 and near(d.pace["7150"].s,900) and d.pace["7151"].n==10,"short hunts and dungeons are left out")
+assert(d.settings.alertSpot==nil and d.settings.alertMove==true and d.settings.moveLine=="Auto" and d.coach.minutes==60 and d.coach.want=="Gold")
+assert(next(HuntMasterShared.deaths)==nil)
+
+-- The Coach ranks by what the time allows, the trip included.
+local function spot(map,x,y,seconds,gold,mobs,extra)
+    local e={map=map,x=x,y=y,w=50,hunts=2,seconds=seconds,value=gold*10000*seconds/3600,xp=0,kills=100,last=server,zone=C_Map.GetMapInfo(map).name,mobs=mobs,rate=gold*10000}
+    for k,v in pairs(extra or {}) do e[k]=v end
+    table.insert(HuntMasterShared.spots,e)
+    return e
+end
+HuntMasterShared=nil
+LibForeverData=nil
+fresh({mobs={},items={},rule="All",mode="Free"})
+assert(#H.coach({minutes=60,want="Gold"})==0,"nothing known, nothing suggested")
+level=45
+local here=spot(1448,41,40,7200,20,{["7150"]=50})
+local far=spot(1429,50,50,7200,24,{["7151"]=50})
+H.farmsReset()
+local rows=H.coach({minutes=30,want="Gold"})
+assert(#rows==2 and rows[1].spot==here and rows[1].rate==200000 and rows[1].src=="you" and rows[1].travel<60,"a near spot beats a slightly better one far away")
+local trip=H.travel(1429,50,50)
+assert(near(rows[2].travel,trip) and trip>400 and near(rows[2].total,rows[2].rate*(1800-trip)/3600))
+assert(H.coach({minutes=120,want="Gold"})[1].spot==far,"two hours are worth the trip")
+assert(H.coach({minutes=0,want="Gold"})[1].spot==far,"with no limit the better rate wins")
+level=39
+assert(H.travel(1429,50,50)>trip*1.5,"slower on foot")
+level=45
+local isle=spot(1500,50,50,7200,90,{["7150"]=50})
+H.farmsReset()
+rows=H.coach({minutes=60,want="Gold"})
+assert(rows[1].spot==isle and rows[1].travel==nil and rows[1].far and H.travelText(rows[1])=="another continent" and near(rows[1].total,900000*3000/3600),"no guessed time, 10 minutes assumed")
+table.remove(HuntMasterShared.spots)
+-- A short visit is worth less than it looks; under 10 minutes it is not suggested.
+local lucky=spot(1448,42,40,1200,90,{["7151"]=5})
+HuntMasterShared.mobs["7151"]={n=40,looted=40,xp=4000,coins=40000,hunts=1,items={},name="Felwood Bear"}
+H.farmsReset()
+assert(near(H.spotRate(lucky,"Gold"),900000/3+2/3*1000*(H.mobPace("7151"))),"blended with what its mob is worth")
+lucky.seconds=300 H.farmsReset()
+for _,x in ipairs(H.coach({minutes=60,want="Gold"})) do assert(x.spot~=lucky) end
+table.remove(HuntMasterShared.spots)
+-- XP wants XP; an item its drop rate.
+here.xp,far.xp=20000,90000
+H.farmsReset()
+assert(H.coach({minutes=120,want="XP"})[1].spot==far)
+HuntMasterShared.mobs["7151"].items[2589]={q=20,d=20}
+H.byItem=nil H.farmsReset() H.dropReset()
+rows=H.coach({minutes=60,want="Item",item=2589,goal=30})
+assert(rows[1] and rows[1].kind=="mob" and rows[1].id=="7151" and rows[1].basis:find("your loot",1,true) and rows[1].goalTime)
+
+-- Using one fills New Hunt; the timer is your time. Never over a running hunt.
+d.coach={minutes=60,want="Item",item={id=2589,name="Linen Cloth"},goal=30}
+assert(H.coachUse(rows[1])==nil)
+assert(d.items[1].id==2589 and d.items[1].goal==30 and d.minutes==60 and d.rule=="Loot" and d.mobs[1].id=="7151" and not H.validate())
+H.action("start")
+assert(H.coachUse(rows[1]):find("Stop the running hunt",1,true))
+H.action("stop")
+d.coach={minutes=30,want="Gold"}
+here.config={mobs={{id="7150",name="Felwood Wolf",goal=10,n=0}},items={},mode="Free",goal=10,rule="All",minutes=0}
+H.farmsReset()
+assert(H.coachUse(H.coach(H.coachAsk())[1])==nil and d.mobs[1].id=="7150" and d.minutes==30 and d.rule=="Time" and here.config.minutes==0)
+
+-- Plan → Coach and the line in New Hunt.
+d.mobs,d.items,d.minutes,d.rule={},{},0,"All"
+SlashCmdList.HUNTMASTER("coach")
+local pl=HuntMasterJournal.pages.Plan
+assert(pl.view=="Coach" and pl.cards[1].shown and pl.cards[2].shown and not pl.hunt.shown and not pl.find.shown and not pl.input.shown)
+assert(pl.cards[1].total.text:find("~",1,true) and pl.cards[1].per.text=="in 30m",pl.cards[1].per.text)
+click(pl.timeSeg.buttons[4])
+assert(d.coach.minutes==0 and pl.cards[1].per.text=="an hour" and pl.cards[1].value.spot==far)
+where.way=nil
+click(pl.cards[1].go) assert(where.way.m==1429)
+assert(tipOf(pl.cards[1]):find("Distance=",1,true))
+click(pl.wantSeg.buttons[3])
+assert(pl.input.shown and pl.none.shown and not pl.cards[1].shown and pl.none.text:find("Drag an item",1,true))
+H.planSearch("item:2589")
+assert(pl.view=="Coach" and d.coach.item.id==2589 and pl.cards[1].shown and pl.cards[1].value.id=="7151")
+click(pl.views.buttons[2])
+assert(pl.find.shown and pl.hunt.shown and not pl.cards[1].shown and not pl.timeSeg.shown)
+click(pl.views.buttons[1]) click(pl.wantSeg.buttons[1]) click(pl.timeSeg.buttons[1])
+click(pl.cards[1].use)
+local Su=HuntMasterSetup
+assert(Su.shown and d.mobs[1].id=="7150" and d.minutes==30)
+H.refresh()
+assert(Su.coach.shown and Su.coach.count.text=="1/2" and Su.coach.text.text:find("Coach",1,true) and Su.mobs.count==3)
+local first=Su.coach.value
+click(Su.coach.next) assert(Su.coach.count.text=="2/2" and Su.coach.value~=first)
+click(Su.coach.next) assert(Su.coach.value==first)
+click(Su.coach.prev) assert(Su.coach.count.text=="2/2")
+d.settings.coachLine=false H.applySettings()
+assert(not Su.coach.shown and Su.mobs.count==4,"off: the lists get the room")
+d.settings.coachLine=true H.applySettings()
+assert(Su.coach.shown and Su.mobs.count==3)
+H.closeBook()
+
+-- Stay or move: 15 minutes at 4g/h here, 24g/h over there.
+d.mobs,d.items,d.minutes,d.rule,d.mode={},{},0,"All","Free"
+d.coach={minutes=60,want="Gold"}
+d.settings.idleMinutes=0
+level=45
+where.x,where.y=41,40
+here.value=40000*2 H.farmsReset() H.moveReset()
+local fight=true
+InCombatLockdown=function() return fight end
+local function count(text) local k=0 for _,p in ipairs(printed) do if p:find(text,1,true) then k=k+1 end end return k end
+H.action("start")
+local T=HuntMasterTracker
+local function farm(minutes,copper) for _=1,minutes do tick(60) slay("7150") if copper>0 then chat("CHAT_MSG_MONEY","You loot "..copper.." Copper") end end end
+farm(18,700)
+assert(not H.moveShown(),"not in the first 20 minutes")
+farm(5,700)
+assert(H.moveShown() and T.mini.move.hit.shown and T.mini.move.left.text:find("→",1,true) and T.mini.move.right.text:find("24g/h",1,true),T.mini.move.right.text)
+assert(count("Your spot")==0,"the message waits for the end of the fight")
+fight=false event("PLAYER_REGEN_ENABLED")
+assert(count("Your spot Felwood Bear")==1 or count("Your spot")==1)
+farm(5,700)
+assert(count("Your spot")==1,"said once")
+assert(tipOf(T.mini.move.hit):find("Here, last 15 minutes=",1,true))
+assert(tipOf(T.mini.stats.earned.hit):find("Better spot=",1,true),"also in the value hover")
+where.way=nil
+T.mini.move.hit.scripts.OnClick(T.mini.move.hit,"LeftButton")
+assert(where.way.m==1429)
+d.expanded=true H.refresh()
+assert(T.move.hit.shown and T.move.left.shown)
+d.expanded=nil H.refresh()
+d.settings.moveLine="Off" H.refresh()
+assert(not T.mini.move.hit.shown)
+d.settings.moveLine="Auto" H.refresh()
+-- 24g/h less the trip is about 21g/h: from 20g/h here the line goes, and says nothing new.
+farm(20,3300)
+assert(not H.moveShown() and not T.mini.move.hit.shown,"gone once here is as good")
+farm(20,700)
+assert(H.moveShown() and count("Your spot")==2,"a new crossing says it again")
+T.mini.move.hit.scripts.OnClick(T.mini.move.hit,"RightButton")
+assert(not H.moveShown() and not T.mini.move.hit.shown)
+farm(3,700)
+assert(not H.moveShown(),"hidden for this hunt")
+H.action("stop")
+-- Not while an item goal or a kill goal is open, nor for a spot known for under 30 minutes.
+H.moveReset()
+d.items={item(2589,500)}
+H.action("start") farm(25,700)
+assert(not H.moveShown(),"you are here for the item")
+H.action("stop")
+d.items={} far.seconds=1500 far.value=240000*1500/3600
+H.farmsReset()
+H.action("start") farm(25,700)
+assert(not H.moveShown())
+far.seconds,far.value=7200,480000
+H.action("stop")
+InCombatLockdown=nil
+
+-- Self-Found: vendor prices only, spots valued again from their mobs.
+local self,hard=false,false
+C_PlayerInfo={IsSelfFoundActive=function() return self end}
+C_GameRules={IsHardcoreActive=function() return hard end}
+tick(11)
+local a=H.spotRates(far)
+assert(a==240000)
+self=true tick(11)
+assert(H.selfFound() and near(H.spotRates(far),50*H.mobPerKill("7151")/2),"not the saved total")
+C_PlayerInfo.IsSelfFoundActive=function() error("boom") end
+tick(11)
+assert(not H.selfFound(),"a failing call means no")
+self=false C_PlayerInfo=nil
+
+-- Where you died fighting: the mobs on you, once each; not the one you only looked at.
+units.target="Creature-0-1-2-3-7151-900001"
+UnitAffectingCombat=function() return true end
+H.learn("7151","Felwood Bear")
+tick(1)
+units.target=nil
+tick(1)
+event("PLAYER_DEAD")
+assert(HuntMasterShared.deaths["7151"].n==1 and H.deathsTo("7151")==1 and H.deathsTo("7150")==0)
+tick(20)
+event("PLAYER_DEAD")
+assert(H.deathsTo("7151")==1,"nothing on you: nothing is blamed")
+tipLines,tipText=0,""
+assert(H.deathTip(GameTooltip,"7151"))
+H.farmsReset()
+local seen
+for _,x in ipairs(H.coach({minutes=120,want="Gold"})) do if x.spot==far then seen=x end end
+assert(seen and seen.deaths==1)
+d.settings.deaths=false
+assert(H.deathsTo("7151")==0)
+d.settings.deaths=true
+-- Hardcore: such a spot is not suggested, a dungeon once a day, and the hunt is saved at death.
+hard=true H.farmsReset()
+for _,x in ipairs(H.coach({minutes=120,want="Gold"})) do assert(x.spot~=far and x.id~="7151") end
+table.insert(d.history,1,old(90,{},1000,{runs={{name="The Deadmines",start=server-3600}}}))
+assert(H.dungeonLocked("The Deadmines") and not H.dungeonLocked("Elsewhere"))
+d.history[1].runs[1].start,d.history[1].finish=server-90000,server-90000
+assert(not H.dungeonLocked("The Deadmines"),"a day later")
+table.remove(d.history,1)
+H.action("start") tick(60) slay("7150")
+local saved=#d.history
+event("PLAYER_DEAD")
+assert(d.state=="setup" and #d.history==saved+1 and d.history[1].outcome=="Died" and said("Your last hunt is saved"))
+hard=false
+H.rebuildShared()
+assert(H.deathsTo("7151")==1,"a rebuild keeps them") 
+H.clearShared()
+assert(H.deathsTo("7151")==0)
+
+-- Dungeons: as many runs as the time allows, at least one; one a day on Hardcore.
+HuntMasterShared.spots={}
+HuntMasterShared.dungeons["Stone Vault"]={name="Stone Vault",kind="party",runs=10,seconds=18000,value=1200000,xp=0,kills=500,bosses=20,drops={},last=server,uiMap=1448}
+H.farmsReset()
+local dun=H.coach({minutes=60,want="Gold"})[1]
+assert(dun.kind=="dungeon" and dun.runs==2 and near(dun.total,240000) and dun.place==nil and dun.basis:find("your 10 runs",1,true),dun and dun.basis)
+tipLines,tipText=0,"" H.coachTip(GameTooltip,dun)
+assert(tipText:find("Runs=2",1,true))
+assert(H.coach({minutes=120,want="Gold"})[1].runs==4 and #H.coach({minutes=10,want="Gold"})==0,"no time for a run")
+d.coach={minutes=60,want="Gold"}
+SlashCmdList.HUNTMASTER("coach")
+assert(pl.cards[1].name.text:find("×2",1,true) and pl.cards[1].go.text=="Map")
+H.closeBook()
+hard=true H.farmsReset()
+assert(H.coach({minutes=120,want="Gold"})[1].runs==1)
+hard=false H.farmsReset()
+
+-- Settings: each has its control, and Defaults restores it.
+H.book("Settings")
+local St=HuntMasterJournal.pages.Settings
+for page,keys in pairs({Tracker={"moveLine"},Alerts={"alertMove"},Planner={"coachLine"},Tooltips={"deaths"}}) do
+    for _,k in ipairs(keys) do
+        d.settings[k]=k=="moveLine" and "Off" or false
+        click(St.catButtons[page]) click(St.sections[page].defaults)
+        assert(d.settings[k]==H.DEFAULTS[k],k)
+    end
+end
+H.closeBook()
+fakeNpcs[7150],fakeNpcs[7151],fakeNpcs[7152]=nil,nil,nil
+UnitLevel,IsInInstance,C_Map,UiMapPoint,C_SuperTrack,CreateVector2D,LibForeverData,C_GameRules,UnitAffectingCombat=nil,nil,nil,nil,nil,nil,nil,nil,nil
+pass("5.0: pace per mob, its estimates and upgrade; Coach ranking, page and New Hunt line; stay or move; Self-Found, deaths, Hardcore; settings")
 end

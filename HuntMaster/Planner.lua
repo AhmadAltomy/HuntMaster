@@ -3,28 +3,10 @@ local _,H=...
 -- pace, and which mobs near your level pay best. Your own data counts first; the
 -- database (LibForeverData) fills in for mobs you have not killed. Each row says which.
 local OWN=20 -- looted corpses before a mob's value per kill is yours alone
-local PACE=120 -- kills/h assumed before any saved hunt of 10 minutes
-local PACE_MIN=600
 local ROWS=30
 local FARMS=50
 local CACHE=5
 local EMPTY={}
-
--- Your usual kills per hour: the median of your last 20 hunts of 10 minutes or more.
--- Returns pace, assumed (true when no hunt is long enough yet).
-function H.usualPace()
-    local list={}
-    for _,r in ipairs(H.db.history) do
-        local k=r.allKills or r.kills or 0
-        if (r.seconds or 0)>=PACE_MIN and k>0 then list[#list+1]=k*3600/r.seconds end
-        if #list>=20 then break end
-    end
-    if #list==0 then return PACE,true end
-    table.sort(list)
-    local n=#list
-    if n%2==1 then return list[(n+1)/2],false end
-    return (list[n/2]+list[n/2+1])/2,false
-end
 
 -- Expected loot value per kill and where it comes from ("you", "db" or "mixed").
 function H.mobPerKill(id)
@@ -57,7 +39,7 @@ end
 H.mobAbout=about
 
 -- Every mob that drops an item, fastest to the goal first. Rows:
--- {id,name,per,chance,src,level,zone,map,rare,elite,dungeon,kills,time,valueHour,dist}.
+-- {id,name,per,chance,src,level,zone,map,rare,elite,dungeon,kills,time,pace,paceSrc,valueHour,dist}.
 -- Kept for a moment: the Plan tab redraws on every kill.
 local found
 function H.findItem(iid,goal)
@@ -82,9 +64,10 @@ function H.findItem(iid,goal)
             local row={id=x.id,name=x.name,per=x.per,chance=x.chance,src=x.src,level=a.level,zone=a.zone,map=a.map,
                 rare=a.rare,elite=a.elite,dungeon=a.dungeon}
             row.kills=math.ceil(goal/x.per-1e-9)
-            row.time=row.kills*3600/pace
+            row.pace,row.paceSrc=H.mobPace(x.id)
+            row.time=row.kills*3600/row.pace
             local v=H.mobPerKill(x.id)
-            row.valueHour=v and v*pace or nil
+            row.valueHour=v and v*row.pace or nil
             rows[#rows+1]=row
         end
     end
@@ -148,8 +131,9 @@ function H.bestFarms(f)
         local info=H.mobInfo(id)
         local xp=info and info.n>0 and info.xp>0 and info.xp/info.n or nil
         local name=(info and info.name and not info.name:find("^NPC #") and info.name) or H.dbName(id) or H.nameOf(id)
+        local mine,from=H.mobPace(id)
         rows[#rows+1]={id=id,name=name,level=a.level,zone=a.zone,map=a.map,elite=a.elite,rare=a.rare,perKill=v,src=src,
-            valueHour=v*pace,xpHour=xp and xp*pace or nil,top=H.topDrops(id,2)}
+            pace=mine,paceSrc=from,valueHour=v*mine,xpHour=xp and xp*mine or nil,top=H.topDrops(id,2)}
     end
     for id in pairs(H.shared and H.shared.mobs or EMPTY) do consider(id) end
     for _,id in ipairs(H.dbMobs()) do if H.dbFarmable(id) then consider(id) end end
@@ -177,7 +161,11 @@ function H.bestFarms(f)
     return rows,pace,assumed
 end
 -- New prices, settings or saved hunts: compute again on the next draw.
-function H.farmsReset() cache,found=nil,nil end
+function H.farmsReset()
+    cache,found=nil,nil
+    H.paceReset()
+    H.coachReset()
+end
 
 -- A mob's most valuable drops per kill: { {id,chance,src}, ... }.
 function H.topDrops(id,n)

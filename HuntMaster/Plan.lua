@@ -1,15 +1,19 @@
 local _,H=...
 local U=H.U
--- Journal → Plan: Find item (which mobs drop it and how long your goal takes), Best farms
+-- Journal → Plan: Coach (the best three hunts for your time), Find item (which mobs drop it and how long your goal takes), Best farms
 -- (what pays most near your level) and My spots (where you hunted, best first). The
 -- buttons below act on the selected row: Hunt, Go (waypoint) and Map.
-local VIEWS={"Find item","Best farms","My spots"}
-local VIEW_TIP={["Find item"]={"Find item","Which mobs drop an item, how often, and how long your goal takes at your pace."},
+local VIEWS={"Coach","Find item","Best farms","My spots"}
+local VIEW_TIP={Coach={"Coach","The best three hunts for the time you have, the trip included."},
+    ["Find item"]={"Find item","Which mobs drop an item, how often, and how long your goal takes at your pace."},
     ["Best farms"]={"Best farms","Mobs near your level by loot value per hour, at your prices and pace."},
     ["My spots"]={"My spots","Where your saved hunts happened, best value per hour first."}}
 local SRC_TIP={you="From your own kills.",mixed="Your kills blended with the database.",db="From the database (LibForeverData): no drops of yours yet."}
 local GOAL=20
 local LIST_Y=126
+local X=310 -- where each view's controls start, right of the views
+local CARD_Y,CARD_H=142,74
+local TIMES={["30m"]=30,["1h"]=60,["2h"]=120,Open=0}
 local ROW=20
 
 local function tag(src)
@@ -23,12 +27,12 @@ end
 
 function H.buildPlan(pl,open)
     local d=H.db
-    pl.view,pl.goal="Find item",GOAL
+    pl.view,pl.goal,pl.item="Coach",d.coach.goal or GOAL,d.coach.item
     pl.band,pl.solo,pl.sort="near",false,"value"
     local draw
     local function redraw() if H.redraw then H.redraw() end end
 
-    pl.views=U.at(U.segment(pl,90,22,VIEWS,function() return pl.view end,function(v)
+    pl.views=U.at(U.segment(pl,74,22,VIEWS,function() return pl.view end,function(v)
         pl.view,pl.sel=v,nil
         for _,l in ipairs({pl.find,pl.farms,pl.spots,pl.pick}) do l:top() end
         redraw()
@@ -38,14 +42,16 @@ function H.buildPlan(pl,open)
     ------------------------------------------------------------ Find item controls
     local input=U.input(pl,200,22,false)
     pl.input=input
-    pl.amount=U.input(pl,50,22,true,function(v) if v>=1 then pl.goal=v redraw() end end)
+    pl.amount=U.input(pl,50,22,true,function(v) if v>=1 then pl.goal,d.coach.goal=v,v redraw() end end)
     pl.amount.tip={"Amount","How many you want. Kills and time are for this amount."}
     local function choose(id,name,link)
         pl.item={id=id,name=name,link=link}
+        d.coach.item=pl.item
         pl.picks,pl.sel=nil,nil
         for _,g in ipairs(d.items) do
             if g.id==id and not H.isTypeGoal(g) then pl.goal=math.max(1,g.goal-(g.n or 0)) end
         end
+        d.coach.goal=pl.goal
         pl.find:top()
         H.setPreview(nil)
         redraw()
@@ -112,15 +118,93 @@ function H.buildPlan(pl,open)
     pl.findButton=U.button(pl,60,22,"Find",search,{"Find","Drag an item here, shift-click one, or type part of its name or its ID."},"primary")
 
     ------------------------------------------------------------ Best farms controls
-    pl.bandSeg=U.segment(pl,88,22,{"Near me","All levels"},function() return pl.band=="all" and "All levels" or "Near me" end,
+    pl.bandSeg=U.segment(pl,80,22,{"Near me","All levels"},function() return pl.band=="all" and "All levels" or "Near me" end,
         function(v) pl.band=v=="All levels" and "all" or "near" pl.sel=nil pl.farms:top() redraw() end,
         {["Near me"]={"Near your level","Mobs from 3 levels below you to 2 above."},["All levels"]={"All levels","Every mob with loot you or the database know."}})
     pl.soloCheck=U.check(pl,"Solo",function() return pl.solo end,function(v) pl.solo=v pl.sel=nil redraw() end,
         {"Solo","Normal mobs only: no elites or rares."})
-    pl.sortSeg=U.segment(pl,62,22,{"Value/h","XP/h"},function() return pl.sort=="xp" and "XP/h" or "Value/h" end,
+    pl.sortSeg=U.segment(pl,56,22,{"Value/h","XP/h"},function() return pl.sort=="xp" and "XP/h" or "Value/h" end,
         function(v) pl.sort=v=="XP/h" and "xp" or "value" pl.sel=nil redraw() end,
-        {["Value/h"]={"Value per hour","Loot value per kill times your usual kills per hour."},
-         ["XP/h"]={"XP per hour","Only for mobs you have killed: XP per kill times your usual kills per hour."}})
+        {["Value/h"]={"Value per hour","Loot value per kill times your kills per hour of that mob."},
+         ["XP/h"]={"XP per hour","Only for mobs you have killed: XP per kill times your kills per hour of that mob."}})
+
+    ------------------------------------------------------------ Coach: what you have, then three cards
+    local function ask(k,v) d.coach[k]=v redraw() if H.drawSetup then H.drawSetup() end end
+    pl.timeLabel=U.text(pl,"small","dim")
+    pl.timeLabel:SetText("I have")
+    pl.timeSeg=U.segment(pl,46,22,{"30m","1h","2h","Open"},function()
+        for k,v in pairs(TIMES) do if v==d.coach.minutes then return k end end
+    end,function(v) ask("minutes",TIMES[v]) end,{["30m"]={"30 minutes","A short trip counts more than a better rate far away."},
+        ["1h"]={"1 hour"},["2h"]={"2 hours"},Open={"Open","No time limit: shown per hour, and no timer is set."}})
+    pl.wantLabel=U.text(pl,"small","dim")
+    pl.wantLabel:SetText("I want")
+    pl.wantSeg=U.segment(pl,50,22,{"Gold","XP","Item"},function()
+        return d.coach.want=="XP" and H.maxLevel() and "Gold" or d.coach.want
+    end,function(v) ask("want",v) end,{Gold={"Gold","The most loot value, at your prices."},XP={"XP","The most experience. Only for mobs and places you know."},
+        Item={"Item","The most of one item. Pick it in the box above."}})
+    pl.cards={}
+    for i=1,3 do
+        local c=CreateFrame("Button",nil,pl,"BackdropTemplate")
+        c:SetHeight(CARD_H)
+        U.skin(c,"raised","line")
+        c.rank=U.at(U.text(c,"title","accent","CENTER",20),c,8,11)
+        c.rank:SetText(i)
+        c.name=U.at(U.text(c,"normal","text"),c,34,10)
+        c.where=U.at(U.text(c,"small","dim"),c,34,30)
+        c.basis=U.at(U.text(c,"small","dim"),c,34,48)
+        c.total=U.right(U.text(c,"number","gold","RIGHT",130),c,158,16)
+        c.per=U.right(U.text(c,"small","dim","RIGHT",130),c,158,38)
+        c.use=U.right(U.button(c,66,22,"Use",function()
+            local err=c.value and H.coachUse(c.value)
+            if err then H.say(err) return end
+            H.refresh()
+            open("Goals")
+        end,{"Use","Fills New Hunt with this hunt, and your time as the timer. Nothing starts until you click Start Hunt."},"primary"),c,78,26)
+        c.go=U.right(U.button(c,60,22,"Go",function()
+            local x=c.value
+            if not x then return end
+            if x.place then H.waypoint(x.place.map,x.place.x,x.place.y,x.name) elseif x.uiMap then H.openMap(x.uiMap) end
+        end),c,12,26)
+        c:SetScript("OnEnter",function(self)
+            U.skin(self,"raised","accentDim")
+            if self.value then U.tooltip(self,function(tip) H.coachTip(tip,self.value) end) end
+        end)
+        c:SetScript("OnLeave",function(self) U.skin(self,"raised","line") U.leave() end)
+        pl.cards[i]=c
+    end
+    pl.none=U.text(pl,"small","dim")
+    pl.none:SetWordWrap(true)
+    local GOALS={Gold="loot value",XP="XP"}
+    local function drawCoach()
+        local want=pl.wantSeg.buttons[2].selected and "XP" or d.coach.want=="Item" and "Item" or "Gold"
+        local rows=(want~="Item" or pl.item) and H.coach(H.coachAsk()) or {}
+        for i,c in ipairs(pl.cards) do
+            local x=rows[i]
+            c.value=x
+            c:SetShown(x~=nil)
+            if x then
+                c.name:SetText(x.name..(x.kind=="dungeon" and U.paint("dim","  ×"..x.runs) or ""))
+                local trip=H.travelText(x)
+                local where=x.zone~=x.name and x.zone or nil
+                c.where:SetText(x.kind=="dungeon" and (H.shortTime(x.runLength).." a run") or (where or "")..(where and trip and "  •  " or "")..(trip or ""))
+                c.basis:SetText(((x.deaths or 0)>0 and U.paint("bad",H.deathText(x.deaths)).."  •  " or "")..x.basis)
+                local total,per=H.coachTotal(x,d.coach.minutes)
+                c.total:SetText(total)
+                c.per:SetText(per)
+                c.go:SetText(x.kind=="dungeon" and "Map" or "Go")
+                c.go.tip=x.kind=="dungeon" and {"Map","Opens the dungeon's map."} or {"Go","Sets the waypoint arrow to it."}
+                U.enable(c.go,x.place~=nil or x.uiMap~=nil)
+            end
+        end
+        pl.sub:SetText(#rows==0 and "" or want=="Item" and ("Most %s%s, trips included."):format(H.itemLabel(pl.item.id,pl.item.name),d.coach.minutes>0 and " for your time" or "")
+            or ("Best by %s%s, trips included."):format(GOALS[want],d.coach.minutes>0 and " for your time" or "")
+                ..(want=="Gold" and H.selfFound() and "  Self-Found: vendor prices." or ""))
+        pl.none:SetShown(#rows==0)
+        pl.none:SetText(want=="Item" and (pl.item and "Nothing to suggest for "..H.itemLabel(pl.item.id,pl.item.name).." yet. Find item lists every known source."
+                or "Drag an item into the box above, shift-click one, or type its name, then Find.")
+            or H.lfd() and not H.dbReady() and "Reading the database…"
+            or "Nothing to suggest yet. Save a few hunts of 10 minutes or more, or install LibForeverData (Polestar) for mobs you have not killed.")
+    end
 
     ------------------------------------------------------------ Lists
     local function selectable(r)
@@ -216,7 +300,7 @@ function H.buildPlan(pl,open)
             end
         end
         if not dungeon and not H.find(x.id) then
-            local pace=H.usualPace()
+            local pace=H.mobPace(x.id)
             local goal=x.kills or math.max(10,math.floor(pace/10+.5)*10)
             local err=H.add(x.id,x.name,math.min(999999,goal))
             if err then H.say(err) return end
@@ -264,7 +348,11 @@ function H.buildPlan(pl,open)
         pl.status:SetText(table.concat(parts,"  •  "))
     end
     H.planProgress=function() if pl:IsShown() then status() end end
-    H.planReady=function() H.farmsReset() if pl:IsShown() then draw() end end
+    H.planReady=function()
+        H.farmsReset()
+        if pl:IsShown() then draw() end
+        if H.drawSetup then H.drawSetup() end
+    end
     local function dungeonTip(r,x)
         U.tooltip(r,function(tip)
             local e=x.dungeonInfo
@@ -286,7 +374,7 @@ function H.buildPlan(pl,open)
                 if vh>0 then tip:AddDoubleLine("Per hour",H.short(vh).."  (resets included)",.8,.8,.8,1,.84,.3) end
                 if xh>0 then tip:AddDoubleLine("XP per hour",H.num(xh),.8,.8,.8,1,1,1) end
                 if e.best then tip:AddDoubleLine("Best run",H.short(e.best.value).."  in "..H.duration(e.best.seconds),.8,.8,.8,1,1,1) end
-                if e.config then tip:AddLine("Load: your best hunt here, from "..(e.char or "this account")..".",.56,.6,.66,true) end
+                if e.config then tip:AddLine("Load: your best hunt here, from "..(e.char and H.charName(e.char) or "this account")..".",.56,.6,.66,true) end
             end
             local src=x.src
             if src and SRC_TIP[src] then tip:AddLine(SRC_TIP[src],.56,.6,.66,true) end
@@ -307,6 +395,9 @@ function H.buildPlan(pl,open)
             for _,t in ipairs(H.topDrops(x.id,4)) do
                 tip:AddDoubleLine(H.itemLabel(t.id),H.pct(t.chance)..(t.src=="db" and "  db" or ""),.7,.7,.7,.8,.8,.8)
             end
+            local pace,from=H.mobPace(x.id)
+            tip:AddDoubleLine("Pace",H.num(pace).." kills/h",.8,.8,.8,1,1,1)
+            tip:AddLine("Pace from "..H.PACE_FROM[from]..".",.56,.6,.66,true)
             local s=x.src or src
             if s and SRC_TIP[s] then tip:AddLine(SRC_TIP[s],.56,.6,.66,true) end
             if x.dungeon then tip:AddLine("Lives in a dungeon.",.95,.6,.3) end
@@ -332,11 +423,10 @@ function H.buildPlan(pl,open)
             pl.find:set({},function() end,"Pick an item to see every mob that drops it, its drop rate and the time your goal takes.")
             return
         end
-        local rows,pace,assumed=H.findItem(pl.item.id,pl.goal)
+        local rows=H.findItem(pl.item.id,pl.goal)
         for _,x in ipairs(rows) do x.key=x.id end
         local name=H.itemLabel(pl.item.id,pl.item.name)
-        pl.sub:SetText(("%s  ×%s  •  %d mob%s drop it  •  at %s kills/h%s"):format(name,H.group(pl.goal),#rows,#rows==1 and "" or "s",
-            H.num(pace),assumed and " (assumed)" or ""))
+        pl.sub:SetText(("%s  ×%s  •  %d mob%s drop it  •  at your pace for each"):format(name,H.group(pl.goal),#rows,#rows==1 and "" or "s"))
         pl.find:set(rows,function(r,x)
             local dungeon=x.kind=="dungeon"
             r.name:SetText(x.name..((x.rare and U.paint("warn","  rare")) or (x.elite and U.paint("warn","  elite")) or "")
@@ -352,10 +442,10 @@ function H.buildPlan(pl,open)
         end,"Nothing you or the database know drops "..name.." yet.")
     end
     local function drawFarms()
-        local rows,pace,assumed=H.bestFarms({band=pl.band,solo=pl.solo,sort=pl.sort})
+        local rows=H.bestFarms({band=pl.band,solo=pl.solo,sort=pl.sort})
         for _,x in ipairs(rows) do x.key=x.id end
         local level=UnitLevel and UnitLevel("player")
-        pl.sub:SetText(("%d mob%s  •  value per kill × %s kills/h%s"):format(#rows,#rows==1 and "" or "s",H.num(pace),assumed and " (assumed)" or "")
+        pl.sub:SetText(("%d mob%s  •  value per kill × your pace for each"):format(#rows,#rows==1 and "" or "s")
             ..(pl.band=="near" and type(level)=="number" and ("  •  levels "..math.max(1,level-3).."-"..(level+2)) or ""))
         pl.farms:set(rows,function(r,x)
             r.name:SetText(x.name..(x.elite and U.paint("warn","  elite") or ""))
@@ -411,13 +501,20 @@ function H.buildPlan(pl,open)
     draw=function()
         H.dbStart()
         local v=pl.view
-        local find,farms,spots=v=="Find item",v=="Best farms",v=="My spots"
-        for _,w in ipairs({input,pl.amount,pl.findButton}) do w:SetShown(find) end
+        local find,farms,spots,coach=v=="Find item",v=="Best farms",v=="My spots",v=="Coach"
+        local box=find or (coach and d.coach.want=="Item")
+        local cards=coach and not (box and pl.picks)
+        for _,w in ipairs({input,pl.amount,pl.findButton}) do w:SetShown(box) end
+        for _,w in ipairs({pl.timeLabel,pl.timeSeg,pl.wantLabel,pl.wantSeg}) do w:SetShown(cards) end
+        for _,w in ipairs({pl.map,pl.go,pl.hunt}) do w:SetShown(not coach) end
+        pl.none:Hide()
+        if not cards then for _,c in ipairs(pl.cards) do c:Hide() end end
+        U.at(pl.sub,pl,10,cards and 124 or 96)
         for _,w in ipairs({pl.bandSeg,pl.soloCheck,pl.sortSeg}) do w:SetShown(farms) end
         pl.find:SetShown(find and not pl.picks)
         for _,c in ipairs(pl.findHead) do c:SetShown(find and not pl.picks) end
-        pl.pick:SetShown(find and pl.picks~=nil)
-        for _,c in ipairs(pl.pickHead) do c:SetShown(find and pl.picks~=nil) end
+        pl.pick:SetShown(box and pl.picks~=nil)
+        for _,c in ipairs(pl.pickHead) do c:SetShown(box and pl.picks~=nil) end
         pl.farms:SetShown(farms)
         for _,c in ipairs(pl.farmHead) do c:SetShown(farms) end
         pl.spots:SetShown(spots)
@@ -427,7 +524,12 @@ function H.buildPlan(pl,open)
         pl.sortSeg:refresh()
         pl.soloCheck:refresh()
         U.number(pl.amount,pl.goal)
-        if find then drawFind() elseif farms then drawFarms() else drawSpots() end
+        if cards then
+            pl.timeSeg:refresh()
+            pl.wantSeg:refresh()
+            U.enable(pl.wantSeg.buttons[2],not H.maxLevel())
+            drawCoach()
+        elseif box then drawFind() elseif farms then drawFarms() else drawSpots() end
         local x=selected()
         local dungeon=x and x.kind=="dungeon"
         U.enable(pl.hunt,x~=nil)
@@ -453,19 +555,30 @@ function H.buildPlan(pl,open)
     end
     function H.planView(v) pl.view,pl.sel=v,nil end
     function H.planSearch(text)
-        pl.view="Find item"
+        if pl.view~="Coach" or d.coach.want~="Item" then pl.view="Find item" end
         input:SetText(text or "")
         search()
     end
     local function layout(w,h)
         local iw=w-20
-        U.at(input,pl,290,66)
-        input:SetWidth(math.max(120,iw-290-130))
+        U.at(input,pl,X,66)
+        input:SetWidth(math.max(120,iw-X-130))
         U.right(pl.amount,pl,80,66)
         U.right(pl.findButton,pl,10,66)
-        U.at(pl.bandSeg,pl,290,66)
-        U.at(pl.soloCheck,pl,474,68)
-        pl.soloCheck:SetWidth(60)
+        U.at(pl.bandSeg,pl,X,66)
+        U.at(pl.soloCheck,pl,X+166,68)
+        pl.soloCheck:SetWidth(46)
+        U.at(pl.timeLabel,pl,10,100)
+        U.at(pl.timeSeg,pl,50,95)
+        U.at(pl.wantLabel,pl,252,100)
+        U.at(pl.wantSeg,pl,294,95)
+        for i,c in ipairs(pl.cards) do
+            U.at(c,pl,10,CARD_Y+(i-1)*(CARD_H+6))
+            c:SetWidth(iw)
+            for _,t in ipairs({c.name,c.where,c.basis}) do t:SetWidth(iw-34-158-136) end
+        end
+        U.at(pl.none,pl,10,CARD_Y+4)
+        pl.none:SetWidth(iw)
         U.right(pl.sortSeg,pl,10,66)
         pl.sub:SetWidth(iw)
         pl.status:SetWidth(iw-290)

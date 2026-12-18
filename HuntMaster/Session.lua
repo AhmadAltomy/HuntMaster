@@ -67,7 +67,11 @@ function H.migrate(d)
         for _,r in ipairs(d.history) do H.repairNodes(r,moves) end
         if #moves>0 then H.repairs=moves end
     end
-    d.version=10
+    -- 5.0.0: the pace of each mob, and what the Coach was last asked.
+    if not d.pace then H.seedPace(d) end
+    d.coach=d.coach or {minutes=60,want="Gold"}
+    d.settings.alertSpot=nil
+    d.version=11
 end
 -- A corpse node "m<id>" whose corpses were never looted first (looted + nodes <= kills)
 -- and that is no plain skinning: ore or herbs from a corpse, or items the mob also drops
@@ -128,13 +132,15 @@ H.DEFAULTS={opacity=94,scale=100,density="Comfortable",showRate=true,showXP=true
     -- 3.4.0
     trackSpending=true,netValue=false,questGold=true,alertDrop=true,dropWarn=10,lootJunk=false,
     -- 4.0.0
-    useDatabase=true,tipDatabase=true,mapSpots=true,mapTargets=true,mapPreview=true,alertSpot=false,
+    useDatabase=true,tipDatabase=true,mapSpots=true,mapTargets=true,mapPreview=true,
     -- 4.1.0
     runs=true,runLine="Auto",
     -- 4.2.0
     chase=true,chaseLine="Auto",chaseTips=true,alertChase=true,alertSavings=true,
     -- 4.3.0
-    autoResume=true,skipShort=true}
+    autoResume=true,skipShort=true,
+    -- 5.0.0
+    coachLine=true,moveLine="Auto",alertMove=true,deaths=true}
 local keys={"mobs","items","mode","goal","rule","minutes","valueGoal"}
 function H.config()
     local out={}
@@ -240,13 +246,13 @@ function H.archive(skipEmpty)
     local r=H.copy(s)
     local left=d.continued and 0 or H.remaining()
     r.finish,r.seconds,r.kills=H.now(),d.elapsed,H.stats().total
-    r.outcome=d.state=="complete" and "Complete" or d.state=="timeout" and "Incomplete" or "Stopped"
+    r.outcome=s.died and "Died" or d.state=="complete" and "Complete" or d.state=="timeout" and "Incomplete" or "Stopped"
     r.left=left
     r.rule,r.continued=d.rule,d.continued
     r.mobs,r.items,r.config=H.copy(d.mobs),H.copy(d.items),H.config()
     r.mode=H.mode()
     r.allKills=H.allKills(s)
-    r.skip=nil
+    r.skip,r.lastKill=nil,nil
     -- Only the hunt's spot is kept, not every position.
     r.spot=H.spotOf and H.spotOf(s) or nil
     r.cells=nil
@@ -255,6 +261,7 @@ function H.archive(skipEmpty)
     while #d.history>(d.settings.historySize or 200) do table.remove(d.history) end
     d.saved=s.id
     H.rank(r)
+    H.absorbPace(r,H.level())
     if H.absorb then H.absorb(r) H.dropReset() end
     if H.farmsReset then H.farmsReset() end
 end

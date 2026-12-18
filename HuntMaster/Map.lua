@@ -110,7 +110,7 @@ function H.pinTip(tip,data)
         tip:AddDoubleLine("Kills",H.num(k).."/h",.8,.8,.8,1,1,1)
         tip:AddDoubleLine("Hunts",H.group(spot.hunts).."  •  "..H.duration(spot.seconds),.8,.8,.8,1,1,1)
         if spot.last then tip:AddDoubleLine("Last",H.ago(H.now()-spot.last),.8,.8,.8,1,1,1) end
-        if spot.char then tip:AddDoubleLine("Best by",spot.char:match("^[^-]+") or spot.char,.8,.8,.8,1,1,1) end
+        if spot.char then tip:AddDoubleLine("Best by",H.charName(spot.char),.8,.8,.8,1,1,1) end
         tip:AddLine(" ")
         tip:AddLine((spot.config and "Click: load this spot's best hunt into New Hunt. " or "").."Right-click: waypoint.",dim[1],dim[2],dim[3],true)
     else

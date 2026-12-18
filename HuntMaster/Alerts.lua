@@ -175,12 +175,16 @@ function H.flushAlerts()
             if active() then show(msg) end
         end
     end
-    -- Big drops, spot and savings alerts: every one shows, in the order they came.
-    for _,kind in ipairs({"drop","spot","savings"}) do
+    -- Big drops and savings alerts: every one shows, in the order they came.
+    for _,kind in ipairs({"drop","savings"}) do
         local list=queued[kind]
         queued[kind]=nil
         for _,msg in ipairs(list or {}) do show(msg) end
     end
+    -- A better spot: a plain chat line, only the latest, and only while it still holds.
+    local move=queued.move
+    queued.move=nil
+    if move and H.moveHint() then H.say(move[#move]) end
     -- A chase drop is rare: always a sound and a message on screen.
     local list=queued.chase
     queued.chase=nil

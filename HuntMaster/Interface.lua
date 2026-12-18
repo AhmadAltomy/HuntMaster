@@ -325,6 +325,8 @@ local function earnTip()
         tip:SetText("Estimated value",1,.84,.3)
         line(tip,"This hunt",H.coins(v.total),"gold")
         if secs>=60 then line(tip,"Per active hour",H.coins(perHour(v.total,secs)),"gold") end
+        local move=H.moveHint()
+        if move then line(tip,"Better spot",move.name.."  "..select(2,H.moveText()),"gold") end
         if S.netValue then tip:AddLine("The line shows net: this estimate plus quest gold, minus spending.",.56,.6,.66,true) end
         if H.paceReady() then line(tip,"Last 15 minutes",H.short(H.valuePace() or 0).."/h","gold") end
         tip:AddLine(" ")
@@ -527,6 +529,35 @@ local function placeLine(x,parent,y,W,rightW)
     x.hit:SetPoint("TOPLEFT",parent,"TOPLEFT",4,-y+2)
     x.hit:SetSize(W-8,15)
 end
+-- A better spot of yours: the last line of the tracker, on its own amber strip, because it
+-- is the one line to act on. Click it for a waypoint, right-click to hide it for this hunt.
+local MOVE_H=19
+local function makeMove(parent)
+    -- The text belongs to the strip, so the tint stays behind it.
+    local x={hit=rowFrame(parent)}
+    x.left=U.at(U.text(x.hit,"small","accent"),x.hit,7,3)
+    x.right=U.right(U.text(x.hit,"small","gold","RIGHT",116),x.hit,6,3)
+    x.hit.sep:Hide()
+    x.hit:RegisterForClicks("LeftButtonUp","RightButtonUp")
+    x.hit.tip=function() if H.moveHint() then return H.moveTip end end
+    x.hit:SetScript("OnClick",function(_,button) U.leave() H.moveClick(button) end)
+    local strip=x.hit:CreateTexture(nil,"BACKGROUND")
+    strip:SetAllPoints()
+    strip:SetColorTexture(1,.76,.3,.08)
+    local edge=x.hit:CreateTexture(nil,"BORDER")
+    edge:SetPoint("TOPLEFT",x.hit,"TOPLEFT",0,0)
+    edge:SetPoint("BOTTOMLEFT",x.hit,"BOTTOMLEFT",0,0)
+    edge:SetWidth(2)
+    edge:SetColorTexture(1,.76,.3,.9)
+    x.hit:HookScript("OnEnter",function() strip:SetColorTexture(1,.76,.3,.18) end)
+    x.hit:HookScript("OnLeave",function() strip:SetColorTexture(1,.76,.3,.08) end)
+    return x
+end
+local function placeMove(x,parent,y,W)
+    x.left:SetWidth(W-8-13-120)
+    U.at(x.hit,parent,4,y)
+    x.hit:SetSize(W-8,MOVE_H-2)
+end
 local function showLine(x,on)
     x.left:SetShown(on) x.right:SetShown(on) x.hit:SetShown(on)
 end
@@ -571,6 +602,7 @@ local function buildTracker()
     mini.overflow=U.text(mini,"small","dim","RIGHT")
     mini.stats=makeLines(mini,130)
     mini.lines={mini.stats.kills,mini.stats.xp,mini.stats.earned}
+    mini.move=makeMove(mini)
     mini.footer,mini.timer=mini.stats.kills.left,mini.stats.kills.right
     mini.gold,mini.rate=mini.stats.earned.left,mini.stats.earned.right
 
@@ -606,6 +638,7 @@ local function buildTracker()
     track.earn,track.coins=track.stats.earned.left,track.stats.earned.right
     U.color(track.coins,"dim")
     U.color(track.stats.gather.right,"dim")
+    track.move=makeMove(full)
     track.reset=U.button(full,90,22,"Reset",function() confirm("reset") end,{"Reset","Save this hunt and restart the same goals at zero."})
     track.stop=U.button(full,90,22,"Stop",function() confirm("stop") end,{"Stop","Save this hunt to history and return to setup."},"danger")
     track.finish=U.button(full,70,22,"Finish",function() run("stop") end,{"Finish","Save this hunt to history once."},"primary")
@@ -746,6 +779,13 @@ function H.timer()
     track.stats.chase.left:SetText(chaseLeft)
     track.stats.chase.right:SetText(chaseRight)
     if H.chaseShown(session)~=(track.chaseOn or false) then H.dirty=H.dirty or GetTime() end
+    -- A better spot: shown only while there is one.
+    local moveLeft,moveRight=H.moveText()
+    for _,x in ipairs({mini.move,track.move}) do
+        x.left:SetText(moveLeft)
+        x.right:SetText(moveRight)
+    end
+    if H.moveShown()~=(track.moveOn or false) then H.dirty=H.dirty or GetTime() end
     for _,r in ipairs(mini.rows) do
         if r:IsShown() and r.mob and r.mob.item then itemCount(r,r.mob) end
     end
@@ -886,6 +926,13 @@ local function drawMini(c,s,W,maxRows)
             placeLine(x,mini,y,W,130)
             y=y+15
         end
+    end
+    track.moveOn=H.moveShown()
+    showLine(mini.move,track.moveOn)
+    if track.moveOn then
+        y=y+3
+        placeMove(mini.move,mini,y,W)
+        y=y+MOVE_H
     end
     return y+11,goalShown,ov
 end
@@ -1047,6 +1094,12 @@ local function drawFull(list,s,done,W,maxRows)
         track.supplyHit:ClearAllPoints()
         track.supplyHit:SetPoint("TOPLEFT",full,"TOPLEFT",6,-y+2)
         track.supplyHit:SetSize(W-12,15)
+    end
+    track.moveOn=H.moveShown()
+    showLine(track.move,track.moveOn)
+    if track.moveOn then
+        y=y+18
+        placeMove(track.move,full,y,W)
     end
     y=y+20
     local row=done and {track.finish,track.more,track.again} or {track.reset,track.stop}
@@ -1306,6 +1359,7 @@ SlashCmdList.HUNTMASTER=function(msg)
         local id=tonumber(arg:match("item:(%d+)") or arg:match("^(%d+)$"))
         H.book("Plan",id)
         if not id and arg~="" then H.planSearch(arg) end
+    elseif cmd=="coach" then H.planView("Coach") H.book("Plan")
     elseif cmd=="spots" then H.planView("My spots") H.book("Plan")
     elseif cmd=="goals" or cmd=="chases" then H.book("Chases")
     elseif cmd=="chase" then
@@ -1339,5 +1393,5 @@ SlashCmdList.HUNTMASTER=function(msg)
     elseif cmd=="discard" then if d.state~="setup" then confirm("stop") end
     elseif cmd=="start" or cmd=="pause" or cmd=="resume" then run(cmd)
     elseif cmd=="debug" then H.debug=not H.debug say(H.debug and "Kill diagnostics on" or "Kill diagnostics off")
-    else say("/hm  go (free hunt), plan [item], spots, chase [item], goals, edit, journal, history, records, presets, settings (or config), compact, gold, xp, scale [50-200], reset layout, add [goal], start, pause, resume, stop, reset, lock, hide, stats, report [party|raid|guild|instance|say|whisper name], diag, debug") end
+    else say("/hm  go (free hunt), coach, plan [item], spots, chase [item], goals, edit, journal, history, records, presets, settings (or config), compact, gold, xp, scale [50-200], reset layout, add [goal], start, pause, resume, stop, reset, lock, hide, stats, report [party|raid|guild|instance|say|whisper name], diag, debug") end
 end

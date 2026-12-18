@@ -197,6 +197,7 @@ function H.credit(guid)
         local k=H.kill(id)
         k.n=k.n+1
     end
+    H.timeKill(id)
     return true
 end
 

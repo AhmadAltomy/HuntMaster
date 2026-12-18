@@ -9,7 +9,7 @@ The TOC loads files in this order, and each file may use what the files before i
 | File | Lines | Role |
 | --- | ---: | --- |
 | `Hunt.lua` | ~240 | Hunt state machine (`setup` → `running` ⇄ `paused` → `complete`/`timeout`), goals, crediting kills (`H.credit`), adding mobs and items, `H.action(cmd)` |
-| `Session.lua` | ~210 | Saved data: `H.newSession`, `H.migrate` (DB `version` 9), `H.DEFAULTS` settings, presets (`H.config`/`H.loadPreset`), validation, archiving to history |
+| `Session.lua` | ~210 | Saved data: `H.newSession`, `H.migrate` (DB `version` 11), `H.DEFAULTS` settings, presets (`H.config`/`H.loadPreset`), validation, archiving to history |
 | `Market.lua` | ~260 | Item prices: Auction House scans, NaowhForever and Auctionator quotes, valuation with the 5% AH cut, `H.value(session)`, formatting (`H.short`, `H.group`) |
 | `Gains.lua` | ~160 | Personal gains from chat: looted items, the player's coin share, XP. Global strings become anchored patterns. |
 | `Ledger.lua` | ~390 | Kill ledger (every kill, XP, coins and items per mob), loot-window attribution (`H.lootReady`), names, critters, recent rates, auto-pause |
@@ -19,15 +19,18 @@ The TOC loads files in this order, and each file may use what the files before i
 | `Alerts.lua` | ~230 | Bag space forecast, durability, quiet alerts, auto-start and auto-finish |
 | `Profit.lua` | ~140 | Spending and quest gold from money changes by window (merchant, flight master, quest reward), net value (`H.net`, `H.shownValue`), big-drop alerts, the value goal (`H.valueTarget`), the savings goal (`H.setSavings`, `H.savings`, `H.checkSavings`) |
 | `Gather.lua` | ~270 | Gathering nodes (herb, ore, skinning, fishing), type goals, node tooltips |
-| `Spots.lua` | ~270 | Player position (`H.here`, none in instances), positions per hunt on a 4% grid, spots (`H.spotOf`, `H.absorbSpot`, `H.spots`), spawn camps (`H.camp`), distance, waypoints (`H.goTo`), the spot dried-up alert |
+| `Spots.lua` | ~270 | Player position (`H.here`, none in instances), positions per hunt on a 4% grid, spots (`H.spotOf`, `H.absorbSpot`, `H.spots`), spawn camps (`H.camp`), distance, waypoints (`H.goTo`) |
 | `Chase.lua` | ~320 | Chases: tries from the loot window (`H.chaseTry`, called by `H.lootReady` before its hunt check), finds (`H.chaseLoot`), luck (`H.chaseLuck`: Σ −ln(1−p) per try), the chase line, item and mob tooltip lines |
 | `Runs.lua` | ~360 | Dungeon farming: runs inside a hunt (`H.runCheck`, `H.runCopy`, `H.runKill`, `H.encounterEnd`, `H.runGain`), run values (`H.runStats`, `H.runsSummary`), account-wide dungeons (`H.absorbRuns`, `H.dungeons`), drops per run (`H.runDrops`), the run line |
-| `Planner.lua` | ~160 | Planner logic: usual pace, value per kill blended with the database, Find item (`H.findItem`), Best farms (`H.bestFarms`) |
+| `Pace.lua` | ~140 | Seconds per kill for each mob (`H.timeKill`, `H.absorbPace`), kept in `d.pace`; the estimate (`H.mobPace`: this mob, mobs like it, `H.usualPace`) |
+| `Hardcore.lua` | ~125 | Self-Found (`H.selfFound`: vendor prices), Hardcore lockouts (`H.dungeonLocked`), deaths and the mobs fought (`H.foeTick`, `H.died`, `H.deathsTo`) |
+| `Planner.lua` | ~190 | Planner logic: value per kill blended with the database, Find item (`H.findItem`), Best farms (`H.bestFarms`) |
+| `Coach.lua` | ~310 | The Coach (`H.coach`: ranked suggestions, `H.coachUse`), trips (`H.travel`), and stay or move (`H.moveCheck`, `H.moveHint`, the tracker's last line) |
 | `UI.lua` | ~450 | Widget kit `H.U`: windows, buttons, segments, lists, sliders, checks, tooltips, colors, resizing |
 | `Map.lua`, `Map.xml` | ~200 | World map pins: a data provider, the `HuntMasterPinTemplate` button, pins for spots, targets and the planner preview (`H.mapPins`) |
-| `Setup.lua` | ~440 | New Hunt / Edit Hunt window, the gathering picker, the item-goal suggestion |
+| `Setup.lua` | ~440 | New Hunt / Edit Hunt window, the Coach line, the gathering picker, the item-goal suggestion |
 | `Goals.lua` | ~240 | Journal → Goals page: the savings card and the chases list |
-| `Plan.lua` | ~420 | Journal → Plan page: Find item, Best farms, My spots |
+| `Plan.lua` | ~590 | Journal → Plan page: Coach, Find item, Best farms, My spots |
 | `Journal.lua` | ~950 | Journal: Current hunt (Items, Mobs, Gathering), Plan, History, Records, Presets, Settings pages, Options → AddOns panel |
 | `Interface.lua` | ~1100 | Tracker (compact and Details with Mobs/Items tabs), stat lines and hovers, minimap button, slash commands, key bindings |
 | `Events.lua` | ~175 | The event frame: login, migration, routing game events, the 1-second tick |
@@ -42,8 +45,9 @@ When you add a file, add it to `HuntMaster.toc` in the right place. `scripts/hm.
   - `session`: the running hunt: `loot`, `coins`, `xp`, `ledger` (per npcID), `nodes` (per node key), `spent` (`repair`, `vendor`, `travel`), `quest`, `big` (big drops), `chased` (`{id,link,try}` chase finds), `cells` (positions, `"map:gx:gy"` → `{n,sumX,sumY}`), `runs` (`{name,kind,map,uiMap,start,enter,active,out,reset,copy,bosses,kills,hidden,coins,xp,loot}`), `hidden` (kills with a secret GUID), `zone`, `start`, `offset`. A saved hunt keeps `spot` (`{map,x,y,n,mob}`) instead of `cells`.
   - `valueGoal`: the value goal in whole gold (0 = none)
   - `savings`: `{name,goal,set,reached}` with `goal` in copper, or nil
+  - `pace`: `{[npcID]={n,s,lv}}`, timed kills, their seconds and the level they were made at; `coach`: what the Coach was last asked (`{minutes,want,item,goal}`)
   - `history`, `records`, `presets`, `quotes`, `names`, `critters`, `ignore`, `layout`, `serial`, `version`
-- **`HuntMasterShared`** (account): `{version=4, mobs, seeded, nodes, nodeNames, spots, dungeons, chases}`. A chase is `{id,name,link,added,goal,tries,total,miss,unknown,chars,from,found}`, keyed by item ID. Chases are the one part written live, as you loot, because they are not derived from saved hunts; `H.rebuildShared` and `H.clearShared` leave them alone. A dungeon is `{name,kind,uiMap,runs,seconds,value,xp,kills,bosses,best,last,drops,rate,config,char}`, keyed by instance name; its `seconds` include the time between runs, capped at 10 minutes. A spot is `{map,x,y,w,hunts,seconds,value,xp,kills,last,zone,mobs,rate,config,char}`, merged within 4% on the same map. It is filled only when a hunt is saved (`H.absorb`), so the running hunt is added on top (`H.liveSession`) and nothing is counted twice.
+- **`HuntMasterShared`** (account): `{version=5, mobs, seeded, nodes, nodeNames, spots, dungeons, chases, deaths}`. `deaths` is `{[npcID]={n,last,lv,name}}`, also written live. A chase is `{id,name,link,added,goal,tries,total,miss,unknown,chars,from,found}`, keyed by item ID. Chases are the one part written live, as you loot, because they are not derived from saved hunts; `H.rebuildShared` and `H.clearShared` leave them alone. A dungeon is `{name,kind,uiMap,runs,seconds,value,xp,kills,bosses,best,last,drops,rate,config,char}`, keyed by instance name; its `seconds` include the time between runs, capped at 10 minutes. A spot is `{map,x,y,w,hunts,seconds,value,xp,kills,last,zone,mobs,rate,config,char}`, merged within 4% on the same map. It is filled only when a hunt is saved (`H.absorb`), so the running hunt is added on top (`H.liveSession`) and nothing is counted twice.
 
 To change the saved format, bump `d.version` in `H.migrate` and convert old data there. Old saves must keep loading: the tests include real 1.1.0 save shapes.
 

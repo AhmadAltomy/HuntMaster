@@ -18,6 +18,8 @@ description: How to work on the HuntMaster WoW addon in this repo. Covers where 
   | Loot window, loot per mob, auto-pause | `Ledger.lua` (`H.lootReady`, `H.attributeItem`) |
   | Prices and value | `Market.lua` (`H.value`, `H.itemWorth`) |
   | Drop-rate ETA | `Drops.lua` |
+  | Pace per mob, the Coach, stay or move | `Pace.lua`, `Coach.lua`, `Planner.lua` |
+  | Deaths, Hardcore, Self-Found | `Hardcore.lua` |
   | Account-wide mob and node data, tooltips | `Bestiary.lua`, `Gather.lua` |
   | Bags, durability, alerts, auto-start | `Alerts.lua` |
   | Tracker (compact and Details), slash commands | `Interface.lua` |
