@@ -10,6 +10,18 @@ The Lua simulations in `tests/` run the whole addon against stubbed game APIs, b
 
 ## Pending checks by version
 
+### 5.1.0
+
+**Restart the client** (new files). Turn on `/console scriptErrors 1`. The 5.0.0 list below still applies.
+
+- log in: no Lua error; your hunts, settings and spots are still there
+- **Recap:** stop a hunt of 3+ minutes: it opens where New Hunt was, nothing overlaps or is cut off, the arrows show, and **Hunt again**, **Details** and **New Hunt** work. Stop during a fight: it opens after the fight
+- **My spots and the map:** older hunts are listed after a few seconds; "Place estimated" in the pin's hover; the places make sense
+- **Trial:** /hm try, pause once and /reload once in the middle: the strip keeps its time; after 15 active minutes the result, its color and check mark show, and one chat message comes, not in combat
+- **Try** fits between Reset and Stop in Details at the smallest width; **Try 15m** fits in New Hunt's footer
+- **Herbs and ore:** Find item for an ore or herb you gathered before: name, nodes, time; **Go** and **Map** point at real nodes. The same in the Coach's Item mode
+- **Delete** a short test hunt: its kills leave the mob's tooltip
+
 ### 5.0.0
 
 **Restart the client** (new files). Turn on `/console scriptErrors 1`.

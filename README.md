@@ -18,7 +18,9 @@ HuntMaster turns farming into a goal with a finish line. Tell it what you are af
 ## Features
 
 - **Coach.** Say how long you have and whether you want gold, XP or an item: HuntMaster suggests the best three hunts from your own numbers, the trip included. While you farm, it tells you when another spot of yours pays better.
-- **Farm planner.** Journal → Plan: find every mob that drops an item, ranked by the time your amount takes at your own pace for each mob; the best farms near your level by value per hour; and your own best spots. One click adds the hunt, sets a waypoint or shows the spawns on the world map.
+- **Try a spot.** `/hm try` measures a place for 15 minutes and tells you to stay, or to go to a better spot of yours.
+- **Hunt recap.** After each hunt: what you made, how that compares with your usual there, and the best drop.
+- **Farm planner.** Journal → Plan: find every mob that drops an item, and the herbs and veins you gathered it from, ranked by the time your amount takes at your own pace for each mob; the best farms near your level by value per hour; and your own best spots. One click adds the hunt, sets a waypoint or shows the spawns on the world map.
 - **Spots and map pins.** Every saved hunt remembers where it happened. Your spots, your targets' spawns and the planner's pick show on the world map.
 - **Chase rare drops.** Count every try at a rare item across hunts and characters, see how lucky you are and how many tries it takes, and get a celebration on the drop. A savings goal shows the hours of hunting left at your own net per hour.
 - **Dungeon farming.** A hunt keeps counting inside dungeons, run after run: bosses, kills and loot the game hides, value per run and per hour with resets, item goals in runs, and your dungeons ranked next to your open-world spots.
@@ -89,6 +91,7 @@ To find the folder, open Battle.net → WoW Forever → the gear icon → **Show
 | --- | --- |
 | *(none)* / `hide` | Show or hide the tracker |
 | `go` | Start a Free hunt |
+| `try` | Measure this place for 15 minutes |
 | `plan [item]`, `spots` | Open the planner, on an item (name, link or ID), or on your spots |
 | `start`, `pause`, `resume`, `stop`, `reset` | Control the hunt |
 | `edit` | Edit the running hunt |

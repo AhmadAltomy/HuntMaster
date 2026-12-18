@@ -1,6 +1,6 @@
 ## Interface: 16001
 ## Title: |cffffcc66HuntMaster|r
-## Version: 5.0.0
+## Version: 5.1.0
 ## Notes: Farming goals, drop-rate ETA and live hunting statistics
 ## Author: AhmadAltomy
 ## X-Website: https://github.com/AhmadAltomy/HuntMaster
@@ -30,10 +30,12 @@ Pace.lua
 Hardcore.lua
 Planner.lua
 Coach.lua
+Trial.lua
 UI.lua
 Map.lua
 Map.xml
 Setup.lua
+Recap.lua
 Plan.lua
 Goals.lua
 Journal.lua

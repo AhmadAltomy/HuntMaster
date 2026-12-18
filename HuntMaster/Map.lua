@@ -40,7 +40,7 @@ function H.mapPins(map)
     local out={}
     local function full() return #out>=MAX_PINS end
     local function spawns(kind,id,name,size)
-        local m=H.dbMob(id)
+        local m=H.spawnsOf(id)
         local points=m and m.spawns[map]
         if not points then return end
         for i=1,#points-1,2 do
@@ -111,6 +111,7 @@ function H.pinTip(tip,data)
         tip:AddDoubleLine("Hunts",H.group(spot.hunts).."  •  "..H.duration(spot.seconds),.8,.8,.8,1,1,1)
         if spot.last then tip:AddDoubleLine("Last",H.ago(H.now()-spot.last),.8,.8,.8,1,1,1) end
         if spot.char then tip:AddDoubleLine("Best by",H.charName(spot.char),.8,.8,.8,1,1,1) end
+        if spot.guess then tip:AddLine("Place estimated from its main mob: these hunts noted no position.",dim[1],dim[2],dim[3],true) end
         tip:AddLine(" ")
         tip:AddLine((spot.config and "Click: load this spot's best hunt into New Hunt. " or "").."Right-click: waypoint.",dim[1],dim[2],dim[3],true)
     else
@@ -212,12 +213,14 @@ end
 function H.mapAfterCombat()
     if after then H.openMap(after) end
 end
--- Opens the world map on a mob's main map with its spawns shown.
+-- Opens the world map on a mob's (or node's) main map with its spawns shown.
 function H.showOnMap(id,name)
-    local m=H.dbMob(id)
+    -- A corpse you skin lives where its mob does.
+    id=tostring(id):match("^m(%d+)$") or id
+    local m=H.spawnsOf(id)
     local c=H.camp(id)
     local map=(c and c.map) or (m and m.map)
-    if not map then H.say("No known place for "..(name or "that mob")..".") return end
+    if not map then H.say("No known place for "..(name or "that")..".") return end
     H.setPreview(id,name)
     H.openMap(map)
 end

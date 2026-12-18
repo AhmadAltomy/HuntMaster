@@ -71,7 +71,8 @@ function H.migrate(d)
     if not d.pace then H.seedPace(d) end
     d.coach=d.coach or {minutes=60,want="Gold"}
     d.settings.alertSpot=nil
-    d.version=11
+    -- 5.1.0: session.trial (a spot trial) starts unset.
+    d.version=12
 end
 -- A corpse node "m<id>" whose corpses were never looted first (looted + nodes <= kills)
 -- and that is no plain skinning: ore or herbs from a corpse, or items the mob also drops
@@ -140,7 +141,9 @@ H.DEFAULTS={opacity=94,scale=100,density="Comfortable",showRate=true,showXP=true
     -- 4.3.0
     autoResume=true,skipShort=true,
     -- 5.0.0
-    coachLine=true,moveLine="Auto",alertMove=true,deaths=true}
+    coachLine=true,moveLine="Auto",alertMove=true,deaths=true,
+    -- 5.1.0
+    recap=true,alertTrial=true}
 local keys={"mobs","items","mode","goal","rule","minutes","valueGoal"}
 function H.config()
     local out={}
@@ -256,6 +259,10 @@ function H.archive(skipEmpty)
     -- Only the hunt's spot is kept, not every position.
     r.spot=H.spotOf and H.spotOf(s) or nil
     r.cells=nil
+    -- An unfinished trial is no result.
+    if r.trial and not r.trial.verdict then r.trial=nil end
+    -- A quick Free hunt: Hunt again starts another one and leaves the New Hunt setup alone.
+    r.quick=d.stash~=nil or nil
     r.value=H.value(r,true)
     table.insert(d.history,1,r)
     while #d.history>(d.settings.historySize or 200) do table.remove(d.history) end
@@ -285,11 +292,21 @@ function H.rank(r)
         best("Kills/hour",(r.allKills or r.kills)*factor)
     end
 end
--- Deleting a saved hunt rebuilds records from what is left.
+-- Deleting a saved hunt takes it out of the account data too (mobs, nodes, spots, dungeons)
+-- and rebuilds records from what is left. The learned pace is an average and stays.
 function H.forget(r)
     local d=H.db
     for i,x in ipairs(d.history) do
-        if x==r then table.remove(d.history,i) break end
+        if x==r then
+            table.remove(d.history,i)
+            if H.counted(r) then
+                H.absorb(r,-1)
+                H.dropReset()
+                H.farmsReset()
+                H.mapRefresh()
+            end
+            break
+        end
     end
     d.records={}
     for i=#d.history,1,-1 do H.rank(d.history[i]) end

@@ -189,8 +189,8 @@ function H.runsSummary(s)
     out.single=count[out.main]==out.n
     return out
 end
--- "Stratholme ×3" for a hunt with runs.
-function H.runsLabel(s)
+-- The dungeon most of a hunt's runs were in, and how many runs there were.
+function H.runsMain(s)
     local runs=s and s.runs
     if type(runs)~="table" or #runs==0 then return end
     local count,main={},nil
@@ -198,15 +198,23 @@ function H.runsLabel(s)
         count[run.name]=(count[run.name] or 0)+1
         if not main or count[run.name]>count[main] then main=run.name end
     end
-    return main.." ×"..#runs
+    return main,#runs
+end
+-- "Stratholme ×3" for a hunt with runs.
+function H.runsLabel(s)
+    local main,n=H.runsMain(s)
+    return main and (main.." ×"..n)
 end
 
 ---------------------------------------------------------------- Account-wide dungeons
 -- Adds a saved hunt's runs to HuntMasterShared.dungeons (called from H.absorb). A run's
 -- time runs from its start to the next run's start, with at most GAP_CAP between runs,
 -- so value and runs per hour include resets.
-function H.absorbRuns(r)
+-- sign -1 takes a deleted hunt out again.
+function H.absorbRuns(r,sign)
     local Sh=H.shared
+    sign=sign or 1
+    if sign<0 then return H.dropRuns(r) end
     local runs=type(r)=="table" and r.runs
     if not Sh or type(runs)~="table" or #runs==0 then return end
     Sh.dungeons=Sh.dungeons or {}
@@ -221,6 +229,7 @@ function H.absorbRuns(r)
         local nextRun=runs[i+1]
         local gap=nextRun and math.max(0,(nextRun.start or 0)-(run.start or 0)-active) or 0
         local value=worth(run).total
+        run.worth=value -- what is counted here, to take the same out again
         e.runs=e.runs+1
         e.seconds=e.seconds+active+math.min(gap,GAP_CAP)
         e.value=e.value+value
@@ -245,6 +254,52 @@ function H.absorbRuns(r)
         local rate=value*3600/secs
         if not e.rate or rate>e.rate then
             e.rate,e.config,e.char=rate,H.copy(r.config),H.me and H.me() or nil
+        end
+    end
+end
+function H.dropRuns(r)
+    local Sh=H.shared
+    local runs=type(r)=="table" and r.runs
+    if not Sh or type(runs)~="table" then return end
+    local touched={}
+    for i,run in ipairs(runs) do
+        local e=Sh.dungeons and Sh.dungeons[run.name]
+        if e then
+            local active=run.active or 0
+            local nextRun=runs[i+1]
+            local gap=nextRun and math.max(0,(nextRun.start or 0)-(run.start or 0)-active) or 0
+            local value=run.worth or worth(run).total
+            for f,v in pairs({runs=1,seconds=active+math.min(gap,GAP_CAP),value=value,xp=run.xp or 0,kills=run.kills or 0,bosses=#(run.bosses or EMPTY)}) do
+                e[f]=math.max(0,(e[f] or 0)-v)
+            end
+            for _,item in pairs(run.loot or EMPTY) do
+                local left=item.id and (e.drops[item.id] or 0)-item.n
+                if left then e.drops[item.id]=left>0 and left or nil end
+            end
+            touched[run.name]=e
+            if e.best and math.abs(e.best.value-value)<1 then e.best=nil end
+        end
+    end
+    local secs=r.seconds or 0
+    local rate=type(r.value)=="table" and secs>0 and (r.value.total or 0)*3600/secs
+    for name,e in pairs(touched) do
+        if e.runs<=0 then Sh.dungeons[name]=nil
+        else
+            -- Its best run and preset may have been this hunt's: pick again from your history.
+            local again=e.rate and rate and math.abs(e.rate-rate)<1
+            if again then e.rate,e.config,e.char=nil,nil,nil end
+            local lost=e.best==nil
+            for _,h in ipairs(H.db.history) do
+                for _,run in ipairs(h.runs or EMPTY) do
+                    local v=lost and run.name==name and (run.worth or worth(run).total)
+                    if v and (not e.best or v>e.best.value) then e.best={value=v,seconds=run.active or 0} end
+                end
+                local s=h.seconds or 0
+                local v=type(h.value)=="table" and h.value.total or 0
+                if again and s>=HOURLY and type(h.config)=="table" and H.runsMain(h)==name and (not e.rate or v*3600/s>e.rate) then
+                    e.rate,e.config,e.char=v*3600/s,H.copy(h.config),H.me and H.me() or nil
+                end
+            end
         end
     end
 end

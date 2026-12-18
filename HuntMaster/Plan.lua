@@ -1,11 +1,11 @@
 local _,H=...
 local U=H.U
--- Journal → Plan: Coach (the best three hunts for your time), Find item (which mobs drop it and how long your goal takes), Best farms
+-- Journal → Plan: Coach (the best three hunts for your time), Find item (what yields it and how long your goal takes), Best farms
 -- (what pays most near your level) and My spots (where you hunted, best first). The
 -- buttons below act on the selected row: Hunt, Go (waypoint) and Map.
 local VIEWS={"Coach","Find item","Best farms","My spots"}
 local VIEW_TIP={Coach={"Coach","The best three hunts for the time you have, the trip included."},
-    ["Find item"]={"Find item","Which mobs drop an item, how often, and how long your goal takes at your pace."},
+    ["Find item"]={"Find item","What yields an item (mobs, dungeons, and the nodes you have gathered), how often, and how long your goal takes at your pace."},
     ["Best farms"]={"Best farms","Mobs near your level by loot value per hour, at your prices and pace."},
     ["My spots"]={"My spots","Where your saved hunts happened, best value per hour first."}}
 local SRC_TIP={you="From your own kills.",mixed="Your kills blended with the database.",db="From the database (LibForeverData): no drops of yours yet."}
@@ -77,6 +77,11 @@ function H.buildPlan(pl,open)
             end
             local name=H.itemLabel(iid,nm)
             if name:lower():find(low,1,true) then seen[iid]=true out[#out+1]={id=iid,name=name} end
+        end
+        -- Herbs, ore, leather and fish you have gathered.
+        for iid in pairs(H.nodeIndex()) do
+            local name=H.itemLabel(iid)
+            if not seen[iid] and name:lower():find(low,1,true) then seen[iid]=true out[#out+1]={id=iid,name=name} end
         end
         for _,x in ipairs(H.dbSearch(text,40)) do
             if not seen[x.id] then seen[x.id]=true out[#out+1]=x end
@@ -231,7 +236,7 @@ function H.buildPlan(pl,open)
         r.time=U.rcell(r,72,56)
         r.vh=U.rcell(r,4,64,"RIGHT","small","gold")
     end)
-    pl.findHead=U.columns(pl.find,{{6,200,"LEFT","Mob"},{388,44,"RIGHT","Level",true},{254,130,"LEFT","Where",true},
+    pl.findHead=U.columns(pl.find,{{6,200,"LEFT","Source"},{388,44,"RIGHT","Level",true},{254,130,"LEFT","Where",true},
         {186,64,"RIGHT","Drop",true},{132,50,"RIGHT","Kills",true},{72,56,"RIGHT","Time",true},{4,64,"RIGHT","Value/h",true}})
     -- Several items match the text: pick one.
     pl.pick=list(function(r)
@@ -299,7 +304,7 @@ function H.buildPlan(pl,open)
                 if err then H.say(err) return end
             end
         end
-        if not dungeon and not H.find(x.id) then
+        if not dungeon and x.kind~="node" and not H.find(x.id) then
             local pace=H.mobPace(x.id)
             local goal=x.kills or math.max(10,math.floor(pace/10+.5)*10)
             local err=H.add(x.id,x.name,math.min(999999,goal))
@@ -403,6 +408,21 @@ function H.buildPlan(pl,open)
             if x.dungeon then tip:AddLine("Lives in a dungeon.",.95,.6,.3) end
         end)
     end
+    local function nodeTip(r,x)
+        U.tooltip(r,function(tip)
+            local function line(k,v,g) tip:AddDoubleLine(k,v,.8,.8,.8,1,g and .84 or 1,g and .3 or 1) end
+            tip:SetText(x.name,1,1,1)
+            if x.zone then tip:AddLine(x.zone..(x.dist and ("  •  "..H.group(math.floor(x.dist+.5)).." yd") or ""),.56,.6,.66) end
+            line("You gathered",H.group(x.gathered).." node"..(x.gathered==1 and "" or "s"))
+            line("Yields",H.perNodeText(x.per))
+            line("For "..H.group(pl.goal),H.group(x.kills).." nodes"..(x.time and ("  •  "..H.shortTime(x.time)) or ""))
+            if x.pace then line("Pace",H.num(x.pace).." nodes/h") end
+            if x.valueHour then line("Value",H.short(x.valueHour).."/h",true) end
+            tip:AddLine(x.pace and "Pace over every hunt in which you gathered it, fighting included."
+                or "The time shows once you have gathered 5 of them.",.56,.6,.66,true)
+            if not x.place then tip:AddLine("No known place for it.",.56,.6,.66,true) end
+        end)
+    end
     local function mark(r,x) r.sel:SetShown(x.key==pl.sel) end
     local function drawFind()
         if pl.picks then
@@ -412,6 +432,7 @@ function H.buildPlan(pl,open)
                 r.name:SetText(x.name)
                 local n=0
                 for _ in pairs(H.dropIndex()[x.id] or {}) do n=n+1 end
+                for _ in pairs(H.nodeIndex()[x.id] or {}) do n=n+1 end
                 local db=#H.dbDrops(x.id)
                 r.info:SetText((n>0 and (n.." yours") or "")..(n>0 and db>0 and ", " or "")..(db>0 and (db.." db") or ""))
                 r.sel:Hide()
@@ -420,26 +441,26 @@ function H.buildPlan(pl,open)
         end
         if not pl.item then
             pl.sub:SetText("Drag an item here, shift-click one, or type its name, then Find.")
-            pl.find:set({},function() end,"Pick an item to see every mob that drops it, its drop rate and the time your goal takes.")
+            pl.find:set({},function() end,"Pick an item to see what yields it, how often, and the time your goal takes.")
             return
         end
         local rows=H.findItem(pl.item.id,pl.goal)
         for _,x in ipairs(rows) do x.key=x.id end
         local name=H.itemLabel(pl.item.id,pl.item.name)
-        pl.sub:SetText(("%s  ×%s  •  %d mob%s drop it  •  at your pace for each"):format(name,H.group(pl.goal),#rows,#rows==1 and "" or "s"))
+        pl.sub:SetText(("%s  ×%s  •  %d source%s  •  at your pace for each"):format(name,H.group(pl.goal),#rows,#rows==1 and "" or "s"))
         pl.find:set(rows,function(r,x)
-            local dungeon=x.kind=="dungeon"
+            local dungeon,node=x.kind=="dungeon",x.kind=="node"
             r.name:SetText(x.name..((x.rare and U.paint("warn","  rare")) or (x.elite and U.paint("warn","  elite")) or "")
                 ..(x.dungeon and U.paint("dim","  dungeon") or ""))
             r.level:SetText(x.level or "—")
             r.where:SetText(dungeon and U.paint("dim","inside") or ((x.zone or "—")..(x.dist and ("  "..H.group(math.floor(x.dist/10+.5)*10).." yd") or "")))
-            r.drop:SetText((dungeon and (x.perRun>=1 and ("%.1f/run"):format(x.perRun) or ("1/%.1f runs"):format(1/x.perRun)) or H.pct(x.chance))..tag(x.src))
-            r.kills:SetText(dungeon and (H.group(x.runs).." run"..(x.runs==1 and "" or "s")) or H.group(x.kills))
-            r.time:SetText(H.shortTime(x.time))
+            r.drop:SetText((node and (("%.1f"):format(x.per):gsub("%.0$","").." each") or dungeon and (x.perRun>=1 and ("%.1f/run"):format(x.perRun) or ("1/%.1f runs"):format(1/x.perRun)) or H.pct(x.chance))..tag(x.src))
+            r.kills:SetText(node and (H.group(x.kills)..(x.kills<1000 and " node"..(x.kills==1 and "" or "s") or "")) or dungeon and (H.group(x.runs).." run"..(x.runs==1 and "" or "s")) or H.group(x.kills))
+            r.time:SetText(x.time and H.shortTime(x.time) or "—")
             r.vh:SetText(x.valueHour and H.short(x.valueHour) or "—")
-            r.enter=function(self) tipRow(self,x) end
+            r.enter=function(self) if node then nodeTip(self,x) else tipRow(self,x) end end
             mark(r,x)
-        end,"Nothing you or the database know drops "..name.." yet.")
+        end,"Nothing you or the database know yields "..name.." yet. Herbs and ore show once you have gathered one.")
     end
     local function drawFarms()
         local rows=H.bestFarms({band=pl.band,solo=pl.solo,sort=pl.sort})
@@ -479,7 +500,7 @@ function H.buildPlan(pl,open)
         local dungeons=#rows-spots
         pl.sub:SetText(#rows>0 and ("%d spot%s and %d dungeon%s from your saved hunts on all characters. Coins on the world map mark the spots."):format(
             spots,spots==1 and "" or "s",dungeons,dungeons==1 and "" or "s")
-            or "Spots and dungeons come from hunts saved from 4.0 and 4.1 on.")
+            or "Spots and dungeons come from your saved hunts.")
         pl.spots:set(rows,function(r,x)
             local spot,e=x.spot,x.dungeonInfo
             r.name:SetText(x.name..(e and U.paint("dim",e.kind=="raid" and "  raid" or "  dungeon") or ""))
@@ -533,14 +554,16 @@ function H.buildPlan(pl,open)
         local x=selected()
         local dungeon=x and x.kind=="dungeon"
         U.enable(pl.hunt,x~=nil)
-        U.enable(pl.go,x~=nil and not dungeon)
-        U.enable(pl.map,x~=nil and (not dungeon or x.uiMap~=nil))
+        local nowhere=x and x.kind=="node" and not x.place
+        U.enable(pl.go,x~=nil and not dungeon and not nowhere)
+        U.enable(pl.map,x~=nil and (not dungeon or x.uiMap~=nil) and not nowhere)
         pl.chase:SetShown(find and pl.item~=nil and not pl.picks)
         local chased=pl.item and H.chase(pl.item.id)
         U.enable(pl.chase,pl.item~=nil and not (chased and not chased.done))
         local load=spots or (farms and dungeon)
         pl.hunt:SetText(load and "Load" or "Hunt")
         pl.hunt.tip=load and {"Load","Loads the best hunt here into New Hunt."}
+            or x and x.kind=="node" and {"Hunt","Adds the item goal to New Hunt, or to the running hunt."}
             or {"Hunt","Adds it to New Hunt (or the running hunt) with a kill goal for your amount."}
         status()
     end

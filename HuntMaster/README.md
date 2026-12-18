@@ -1,4 +1,4 @@
-# HuntMaster 5.0.0
+# HuntMaster 5.1.0
 
 For WoW Forever 1.60.1 (16001). Extract HuntMaster into _forever_/Interface/AddOns so HuntMaster.toc sits directly inside HuntMaster. Restart the client after installing or updating (a /reload is not enough when a release adds files). What changed in each version is in CHANGELOG.md on the project page: https://github.com/AhmadAltomy/HuntMaster. Saved hunts, presets and settings from 1.1.0 onward load unchanged; Unlimited hunts and presets become Free. Optional: LibForeverData (installed with Polestar) for the drops and spawns of mobs you have not killed.
 
@@ -87,6 +87,14 @@ Hover a mob to see what you know about it: kills, loot value per kill, XP per ki
 
 A mob you have never killed shows its drops from LibForeverData, when it is installed: `~1.2g/kill • not killed yet` and its most valuable drops marked **db**. Settings → Tooltips → Mobs you have not killed.
 
+## Hunt recap
+
+When a hunt is saved, the **recap** opens in New Hunt's place: the value, kills and XP with their rates, the best drop, where the value came from, goals reached, and the result of a spot trial.
+
+- **Your usual:** each rate is compared with the middle of your other hunts in the same dungeon or at the same spot, else in the same zone, else your last 20. The **Usual** line says which. Only hunts of 10 active minutes or more count, and it needs two of them.
+- **Hunt again** starts the same setup, **Details** opens the hunt in the Journal, **New Hunt** opens the setup window.
+- It waits until the fight ends. Discarded, reset and unsaved hunts have no recap. Settings → Hunting → **Recap after a hunt** turns it off, and New Hunt opens instead.
+
 ## Coach: what to hunt now
 
 Journal → **Plan** → **Coach** (or /hm coach) answers "I have an hour, what should I do?". Set the time you have (30m, 1h, 2h or Open) and what you want (Gold, XP or an Item), and it shows the best three hunts from your spots, mobs near your level and your dungeons.
@@ -104,7 +112,7 @@ Journal → **Plan** → **Coach** (or /hm coach) answers "I have an hour, what 
 
 Journal → **Plan** (or /hm plan, or a key binding) answers "where do I get this?" and "what should I farm?" from your own hunts at your own prices and pace. With LibForeverData installed it also knows mobs you have never killed. Each number says where it came from: nothing for your own kills, **~** for your kills blended with the database, **db** for the database alone.
 
-- **Find item**: drag an item onto the box, shift-click one, or type part of its name or its ID, then **Find**. Set the amount you want. Every mob that drops it is listed with its level, zone and distance, drop chance, the kills and time your amount takes at your pace for that mob, and its loot value per hour. The fastest comes first; rares and dungeon mobs come last. `/hm plan Felcloth` opens it on an item.
+- **Find item**: drag an item onto the box, shift-click one, or type part of its name or its ID, then **Find**. Set the amount you want. Every mob that drops it is listed with its level, zone and distance, drop chance, the kills and time your amount takes at your pace for that mob, and its loot value per hour. The fastest comes first; rares and dungeon mobs come last. Herbs, ore and leather list the nodes you have gathered before, with nodes for your amount and the time at your own nodes per hour (from 5 nodes); **Go** and **Map** use the nodes' spawns from LibForeverData. **Hunt** adds only the item goal there. `/hm plan Felcloth` opens it on an item.
 - **Best farms**: mobs from 3 levels below you to 2 above (or All levels), ranked by loot value per kill times your kills per hour of that mob. **Solo** leaves out elites and rares. **XP/h** sorts by XP, known only for mobs you have killed.
 - **My spots**: where your saved hunts happened, best value per hour first (see below).
 - Select a row, then:
@@ -154,7 +162,9 @@ Journal → **Goals** → **Savings goal**: name it, type the gold and click **S
 
 ## Spots and the world map
 
-Each kill and gather notes where you stood (not in dungeons). When a hunt is saved, its densest patch becomes a **spot**; hunts within a few yards of each other on the same map share one. A spot keeps hunts, time, value, XP and kills, its main mob and the hunt with the best value per hour as a preset. Spots are shared by all your characters. Hunts saved before 4.0 have no spot.
+Each kill and gather notes where you stood (not in dungeons). When a hunt is saved, its densest patch becomes a **spot**; hunts within a few yards of each other on the same map share one. A spot keeps hunts, time, value, XP and kills, its main mob and the hunt with the best value per hour as a preset. Spots are shared by all your characters, and their value follows today's prices.
+
+Hunts without a position (saved before 4.0) are placed where their main mob lives, when LibForeverData is installed, that mob made at least 40% of the kills and it spawns in the hunt's zone. Their hover says the place is estimated, until you save another hunt there. Deleting a hunt in the Journal also takes it out of your spots, mobs, nodes and dungeons.
 
 The world map shows (Settings → Planner, each on or off):
 
@@ -165,6 +175,14 @@ The world map shows (Settings → Planner, each on or off):
 Pins show on zone maps, at most 300 at a time.
 
 **A better spot.** After 20 active minutes, HuntMaster compares your last 15 minutes with your other spots on this continent, the trip included. While one pays at least 25% more, the tracker's last line names it on an amber strip: `→ Jadefire Satyr   31g/h • 6m`. Hover it for the comparison, click it for a waypoint, right-click to hide it for this hunt. One chat message says so too, after combat, and again only after the spot stopped being better. Only spots with 30 minutes of your own hunting count, and there is no hint while a kill goal or an item goal is open, or in a dungeon. It compares XP when the Coach is set to XP. Settings → Tracker and Settings → Alerts turn the line and the message off.
+
+**Try a spot.** Not sure about a place? **Try** in Details, **Try 15m** in New Hunt (starts a Free hunt) or /hm try measures it for 15 active minutes. The tracker's last line counts down, then says:
+
+- **Stay:** it beats your best other spot on this continent, the trip there included, or nothing pays at least 10% more.
+- **→ a spot's name:** that spot pays at least 10% more, even with the trip. Click for a waypoint.
+- **First spot here:** there is nothing to compare with yet.
+
+The hover lists both rates and the trip, and warns when one drop made most of the value. Pauses do not count, and a trial survives /reload. Right-click ends it or hides the result; the hunt goes on. It compares XP when the Coach is set to XP, and does not work in dungeons. Settings → Alerts → **Trial result message** turns the chat line off.
 
 ## Gathering
 
@@ -228,16 +246,16 @@ Open it with the book icon, a right-click on the minimap icon or /hm journal. Dr
 - **Current hunt**: cards for value, coins, vendor value, auction value and XP with hourly rates. The **Items** view lists every item with quantity, counted price each, total and price source; the **Mobs** view lists every mob; **Gathering** and **Runs** show when the hunt has them. **Timeline** (from 5 active minutes) lists the hunt in 5-minute blocks of active time with kills, XP and value, and a bar for the one you pick: hover a block for its coins and top items. Saved hunts have it too. The line under the title shows reputation gained. Refresh prices works at the Auction House.
 - **Plan**: Coach, Find item, Best farms and My spots (see Coach and Plan above).
 - **Goals**: the savings goal and your chases (see above). Also /hm goals.
-- **History**: every saved hunt with date, name or zone, active time, all kills, XP per hour, result, value at finish and value now. Click a hunt to open it (Items and Mobs), Rename or Delete it.
+- **History**: every saved hunt with date, name or zone, active time, all kills, XP per hour, result, value at finish and value now. Click a hunt to open it (Items and Mobs), Rename or Delete it (its numbers leave your mob, spot, node and dungeon data too).
 - **Records**: your personal bests.
 - **Presets**: save, Load, Rename, Copy or Delete setups.
 - **Settings** (also /hm settings, /hm config, or Esc → Options → AddOns → HuntMaster): pick a category on the left. Each page has a **Defaults** button for its own settings.
   - **General**: opacity, scale, row spacing, minimap button, lock, window sizes
   - **Tracker**: the three stat lines, item goals, time left on item goals, row flashes, top mobs and top loot, the run line, the chase line, the better spot line
-  - **Hunting**: auto-pause (town, flight, dead, idle), save after a long auto-pause, resume after a reload, auto-start, dungeon runs, ignore critters, ignored mobs one by one, chase tries
+  - **Hunting**: auto-pause (town, flight, dead, idle), save after a long auto-pause, recap after a hunt, resume after a reload, auto-start, dungeon runs, ignore critters, ignored mobs one by one, chase tries
   - **Gathering**: count gathering, the tracker line, skinning, fishing, node tooltips
   - **Planner**: use LibForeverData, the Coach line in New Hunt, and the world map pins (your spots, target spawns, Planner preview)
-  - **Alerts**: goal reached message, sound when a hunt ends, bag space and durability alerts, chase drops, savings goal reached, better spot message, how alerts show
+  - **Alerts**: goal reached message, sound when a hunt ends, bag space and durability alerts, chase drops, savings goal reached, better spot message, trial result message, how alerts show
   - **Tooltips**: mob tooltips, chases in item and mob tooltips, where you died fighting, and database drops for mobs you have not killed
   - **Prices**: item value, oldest auction quote (1, 3 or 7 days), price sources on or off
   - **Data**: mob database (rebuild from history, clear), saved hunts kept, skip short empty hunts, reset all settings
@@ -254,7 +272,7 @@ History keeps each hunt's items, prices, kill ledger and loot per mob as they we
 
 Options → Keybindings → AddOns → HuntMaster: show or hide the tracker, pause or resume, open the journal, edit the hunt and open the Planner.
 
-Use /hm or /huntmaster: go (Free hunt), coach, plan [item name, link or ID], spots, chase [item link or ID], goals, edit, journal, history, records, presets, settings (or config), compact, gold, xp, scale [50-200], reset layout, add [goal], start, pause, resume, stop, reset, lock, hide, stats, report, diag and debug.
+Use /hm or /huntmaster: go (Free hunt), try (15-minute spot trial), coach, plan [item name, link or ID], spots, chase [item link or ID], goals, edit, journal, history, records, presets, settings (or config), compact, gold, xp, scale [50-200], reset layout, add [goal], start, pause, resume, stop, reset, lock, hide, stats, report, diag and debug.
 
 **/hm report** prints a one-line summary of the hunt (or of your last saved hunt): time, kills, XP and value with their rates, reputation and zone. Add party, raid, guild, instance, say or whisper and a name to send it there. **/hm diag** prints what your client supports, for bug reports.
 

@@ -6,6 +6,7 @@ local _,H=...
 local GRID=4
 local MERGE=4
 local HOURLY=300 -- shorter hunts cannot become a spot's preset
+local PRICED=10   -- seconds a spot's value is kept before it is priced again
 local function readable(v) return v~=nil and (not issecretvalue or not issecretvalue(v)) end
 local function round(v) return math.floor(v*10+.5)/10 end
 
@@ -78,33 +79,125 @@ function H.spotOf(s)
 end
 
 ---------------------------------------------------------------- Spots
+-- A spot's totals: hunts, seconds, xp, kills, mobs, coins and loot ({[itemID]=n}, valued at
+-- today's prices). value is the old value of hunts whose loot is not known (before 5.1).
+-- guess: no hunt there noted a position, so the place is its main mob's camp.
+local worths=setmetatable({},{__mode="k"})
+function H.spotsReset() worths=setmetatable({},{__mode="k"}) end
 local function mobName(id)
     if not id then return end
     local m=H.shared and H.shared.mobs[id]
     return (m and m.name) or H.db.names[id] or H.dbName(id) or ("NPC #"..id)
 end
--- Adds one saved hunt to its spot (called from H.absorb).
-function H.absorbSpot(r)
+-- The spot a hunt belongs to: within MERGE percent, or the nearest within reach.
+local function spotAt(p,reach)
+    local best,bd
+    for _,x in ipairs(H.shared.spots or {}) do
+        local dist=x.map==p.map and (x.x-p.x)^2+(x.y-p.y)^2
+        if dist and dist<=reach*reach then
+            if reach==MERGE then return x end
+            if not bd or dist<bd then best,bd=x,dist end
+        end
+    end
+    return best
+end
+-- A spot moves as hunts join it: one already counted there may be a little further off.
+function H.spotOfHunt(r) return type(r.spot)=="table" and r.spot.map and H.shared and spotAt(r.spot,MERGE*2) or nil end
+-- What a hunt earned goes to its spot as coins and item counts, or as its value when its
+-- loot is not known.
+local function earn(spot,r,sign)
+    if type(r.loot)~="table" then
+        spot.value=math.max(0,spot.value+sign*(type(r.value)=="table" and r.value.total or 0))
+        return
+    end
+    spot.coins=math.max(0,(spot.coins or 0)+sign*(r.coins or 0))
+    spot.loot=spot.loot or {}
+    for _,item in pairs(r.loot) do
+        if item.id then
+            local n=(spot.loot[item.id] or 0)+sign*(item.n or 0)
+            spot.loot[item.id]=n>0 and n or nil
+        end
+    end
+end
+-- The hunt with the best value per hour here is the spot's preset.
+local function preset(spot,r)
+    local secs=r.seconds or 0
+    if secs<HOURLY or type(r.config)~="table" then return end
+    local rate=(type(r.value)=="table" and r.value.total or 0)*3600/secs
+    if not spot.rate or rate>spot.rate then
+        spot.rate,spot.config,spot.char=rate,H.copy(r.config),H.me and H.me() or nil
+    end
+end
+-- 5.1.0: a hunt counted by its value on the day, counted by its loot from now on.
+function H.priceSpot(r)
+    if r.partial or type(r.loot)~="table" or type(r.value)~="table" then return end
+    local spot=H.spotOfHunt(r)
+    local value=r.value.total or 0
+    if not spot or value<=0 or spot.value+1<value or (r.finish or 0)>(spot.last or 0) then return end
+    spot.value=spot.value-value
+    if spot.value<1 then spot.value=0 end
+    earn(spot,r,1)
+end
+-- Takes a deleted hunt out of its spot.
+local function dropSpot(r)
+    local spot=H.spotOfHunt(r)
+    if not spot or r.partial then return end
+    local p=r.spot
+    earn(spot,r,-1)
+    spot.hunts=spot.hunts-1
+    spot.seconds=math.max(0,spot.seconds-(r.seconds or 0))
+    spot.xp=math.max(0,spot.xp-(r.xp or 0))
+    spot.kills=math.max(0,spot.kills-(r.allKills or r.kills or 0))
+    for id,k in pairs(r.ledger or {}) do
+        local n=(spot.mobs[id] or 0)-(k.n or 0)
+        spot.mobs[id]=n>0 and n or nil
+    end
+    if spot.hunts<=0 then
+        for i,x in ipairs(H.shared.spots) do if x==spot then table.remove(H.shared.spots,i) break end end
+        return
+    end
+    local w=math.max(1,p.n or 1)
+    if not p.guess and not spot.guess and spot.w>w then
+        spot.x,spot.y=round((spot.x*spot.w-p.x*w)/(spot.w-w)),round((spot.y*spot.w-p.y*w)/(spot.w-w))
+        spot.w=spot.w-w
+    end
+    -- Its last visit and its preset may have been this hunt's: look at your other hunts here.
+    local rate=(type(r.value)=="table" and r.value.total or 0)*3600/math.max(1,r.seconds or 0)
+    local again=spot.rate and math.abs(spot.rate-rate)<1
+    if again then spot.rate,spot.config,spot.char=nil,nil,nil end
+    local last
+    for _,h in ipairs(H.db.history) do
+        if h~=r and not h.partial and H.spotOfHunt(h)==spot then
+            last=math.max(last or 0,h.finish or h.start or 0)
+            if again then preset(spot,h) end
+        end
+    end
+    if last and spot.last==(r.finish or r.start) then spot.last=last end
+end
+-- Adds one saved hunt to its spot (called from H.absorb); sign -1 takes it out.
+function H.absorbSpot(r,sign)
     local Sh=H.shared
     local p=type(r)=="table" and r.spot
     if not Sh or type(p)~="table" or not p.map or r.partial then return end
     Sh.spots=Sh.spots or {}
-    local spot
-    for _,x in ipairs(Sh.spots) do
-        if x.map==p.map and (x.x-p.x)^2+(x.y-p.y)^2<=MERGE*MERGE then spot=x break end
-    end
+    if (sign or 1)<0 then return dropSpot(r) end
+    local spot=spotAt(p,MERGE)
     if not spot then
-        spot={map=p.map,x=p.x,y=p.y,w=0,hunts=0,seconds=0,value=0,xp=0,kills=0,mobs={}}
+        spot={map=p.map,x=p.x,y=p.y,w=0,hunts=0,seconds=0,value=0,coins=0,loot={},xp=0,kills=0,mobs={},guess=p.guess}
         table.insert(Sh.spots,spot)
     end
-    local w=math.max(1,p.n or 1)
-    spot.x,spot.y=round((spot.x*spot.w+p.x*w)/(spot.w+w)),round((spot.y*spot.w+p.y*w)/(spot.w+w))
-    spot.w=spot.w+w
-    local secs=r.seconds or 0
-    local value=type(r.value)=="table" and r.value.total or 0
+    if p.guess then
+        -- An estimated place never moves a spot.
+    elseif spot.guess then
+        spot.x,spot.y,spot.w,spot.guess=p.x,p.y,math.max(1,p.n or 1),nil
+    else
+        local w=math.max(1,p.n or 1)
+        spot.x,spot.y=round((spot.x*spot.w+p.x*w)/(spot.w+w)),round((spot.y*spot.w+p.y*w)/(spot.w+w))
+        spot.w=spot.w+w
+    end
     spot.hunts=spot.hunts+1
-    spot.seconds=spot.seconds+secs
-    spot.value=spot.value+value
+    spot.seconds=spot.seconds+(r.seconds or 0)
+    earn(spot,r,1)
     spot.xp=spot.xp+(r.xp or 0)
     spot.kills=spot.kills+(r.allKills or r.kills or 0)
     spot.last=math.max(spot.last or 0,r.finish or r.start or 0)
@@ -112,13 +205,7 @@ function H.absorbSpot(r)
     for id,k in pairs(r.ledger or {}) do
         if (k.n or 0)>0 then spot.mobs[id]=(spot.mobs[id] or 0)+k.n end
     end
-    -- The hunt with the best value per hour here is the spot's preset.
-    if secs>=HOURLY and type(r.config)=="table" then
-        local rate=value*3600/secs
-        if not spot.rate or rate>spot.rate then
-            spot.rate,spot.config,spot.char=rate,H.copy(r.config),H.me and H.me() or nil
-        end
-    end
+    preset(spot,r)
 end
 -- A spot's main mob (most kills) and display name.
 function H.spotName(spot)
@@ -131,13 +218,21 @@ end
 function H.spotRates(spot)
     local h=(spot.seconds or 0)/3600
     if h<=0 then return 0,0,0 end
-    -- Self-Found: its saved value may hold auction prices, so its kills are valued again.
-    if H.selfFound() then
-        local v=0
-        for id,n in pairs(spot.mobs or {}) do v=v+n*(H.mobPerKill(id) or 0) end
-        return v/h,spot.xp/h,spot.kills/h
+    local now,c=GetTime(),worths[spot]
+    if not c or now-c.t>=PRICED or c.n~=spot.hunts or c.old~=spot.value then
+        local v=spot.value or 0
+        if v>0 and H.selfFound() then
+            -- Self-Found: an old saved value may hold auction prices, so its kills are valued again.
+            v=0
+            for id,n in pairs(spot.mobs or {}) do v=v+n*(H.mobPerKill(id) or 0) end
+        else
+            v=v+(spot.coins or 0)
+            for iid,n in pairs(spot.loot or {}) do v=v+n*(H.itemWorth(iid) or 0) end
+        end
+        c={t=now,n=spot.hunts,old=spot.value,v=v}
+        worths[spot]=c
     end
-    return spot.value/h,spot.xp/h,spot.kills/h
+    return c.v/h,spot.xp/h,spot.kills/h
 end
 -- Spots by value per hour; on one map when map is given.
 function H.spots(map)
@@ -154,14 +249,13 @@ function H.spots(map)
 end
 
 ---------------------------------------------------------------- Camps and waypoints
--- The densest group of a mob's spawns: on the player's map when it lives there, else on
--- the map with the most spawns. Without the database, the best saved spot for it.
-function H.camp(id)
-    local m=H.dbMob(id)
+-- The densest group of spawns: on map when given, else on the player's map when it lives
+-- there, else on the map with the most spawns.
+local function densest(m,only)
     local spawns=m and m.spawns
     if spawns and next(spawns) then
-        local here=H.here()
-        local map=(here and spawns[here] and here) or m.map
+        local here=not only and H.here()
+        local map=only or (here and spawns[here] and here) or m.map
         local points=map and spawns[map]
         if points and #points>=2 then
             local cells={}
@@ -187,8 +281,62 @@ function H.camp(id)
             return {map=map,x=round(sx/n),y=round(sy/n),n=n,total=#points/2}
         end
     end
+end
+-- Where to find a mob, or a node by its key ("o<objectID>", "m<npcID>" for a corpse you
+-- skin). Without the database, the best saved spot for a mob. With map, only there.
+function H.camp(id,map)
+    local npc=tostring(id):match("^m(%d+)$")
+    if npc then id=npc end
+    local m=H.spawnsOf(id)
+    local c=densest(m,map)
+    if c or map then return c end
     for _,spot in ipairs(H.spots()) do
         if spot.mobs and spot.mobs[id] then return {map=spot.map,x=spot.x,y=spot.y,spot=spot} end
+    end
+end
+-- 5.1.0: hunts saved without a position (before 4.0) become spots at their main mob's camp,
+-- when the database knows one in the zone they were in. A few hunts a second after login.
+local SHARE,A_SECOND=.4,3
+local placed,at
+local function place(r)
+    r.placed=true
+    if r.spot or r.partial or (type(r.runs)=="table" and #r.runs>0) or type(r.ledger)~="table" or not r.zone then return end
+    if (r.seconds or 0)<HOURLY then return end
+    local top,most,all=nil,0,0
+    for id,k in pairs(r.ledger) do
+        local n=k.n or 0
+        all=all+n
+        if n>most or (n==most and top and id<top) then top,most=id,n end
+    end
+    local m=top and most>=all*SHARE and H.dbMob(top)
+    if not m then return end
+    local map
+    for id,points in pairs(m.spawns) do
+        if H.mapName(id)==r.zone and not H.isDungeonMap(id) and (not map or #points>#m.spawns[map]) then map=id end
+    end
+    local c=map and H.camp(top,map)
+    if not c then return end
+    r.spot={map=c.map,x=c.x,y=c.y,n=1,mob=top,guess=true}
+    if H.counted(r) then H.absorbSpot(r) return true end
+end
+function H.placeHunts()
+    if at==0 or not H.lfd() then return end
+    local h=H.db.history
+    at=at or #h
+    local done=0
+    while at>0 and done<A_SECOND do
+        local r=h[at]
+        at=at-1
+        if r and not r.spot and not r.placed then
+            done=done+1
+            placed=place(r) or placed
+        end
+    end
+    if at==0 and placed then
+        placed=nil
+        H.farmsReset()
+        H.mapRefresh()
+        H.soon()
     end
 end
 -- Yards from the player to a map point on the same continent; nil, true for another one.
@@ -229,6 +377,6 @@ end
 -- Waypoint to where a mob lives.
 function H.goTo(id,name)
     local c=H.camp(id)
-    if not c then H.say("No known place for "..(name or mobName(id) or "that mob")..".") return end
+    if not c then H.say("No known place for "..(name or mobName(id) or "that")..".") return end
     return H.waypoint(c.map,c.x,c.y,name or mobName(id))
 end

@@ -38,8 +38,10 @@ local function about(id)
 end
 H.mobAbout=about
 
--- Every mob that drops an item, fastest to the goal first. Rows:
+-- Every source of an item, fastest to the goal first: mobs, dungeons, and the herbs, veins,
+-- pools and skinned corpses you have gathered it from. Rows:
 -- {id,name,per,chance,src,level,zone,map,rare,elite,dungeon,kills,time,pace,paceSrc,valueHour,dist}.
+-- A node (kind "node", id its key) has no time until you have gathered a few of them.
 -- Kept for a moment: the Plan tab redraws on every kill.
 local found
 function H.findItem(iid,goal)
@@ -90,7 +92,21 @@ function H.findItem(iid,goal)
             rows[#rows+1]=row
         end
     end
-    local function late(r) return r.rare and 1 or 0 end
+    for _,x in ipairs(info.nodes) do
+        local npc=x.key:match("^m(%d+)$")
+        local a=npc and about(npc) or EMPTY
+        local known=H.nodeInfo(x.key)
+        local row={kind="node",id=x.key,name=x.name,per=x.per,src="you",level=a.level,zone=a.zone,map=a.map,min=a.min,max=a.max,npc=npc}
+        row.kills=math.ceil(goal/x.per-1e-9)
+        row.gathered=known and known.n or 0
+        row.pace=H.nodeRate(x.key)
+        if row.pace then
+            row.time=row.kills*3600/row.pace
+            row.valueHour=H.nodeWorth(known)*row.pace
+        end
+        rows[#rows+1]=row
+    end
+    local function late(r) return not r.time and 2 or r.rare and 1 or 0 end
     table.sort(rows,function(a,b)
         if late(a)~=late(b) then return late(a)<late(b) end
         if a.time~=b.time then return a.time<b.time end
@@ -99,7 +115,10 @@ function H.findItem(iid,goal)
     while #rows>ROWS do table.remove(rows) end
     for _,r in ipairs(rows) do
         local c=r.kind~="dungeon" and H.camp(r.id)
-        if c then r.dist=H.distance(c.map,c.x,c.y) end
+        if c then
+            r.dist=H.distance(c.map,c.x,c.y)
+            if r.kind=="node" then r.place,r.zone=c,H.mapName(c.map) end
+        end
     end
     found={iid=iid,goal=goal,db=db,t=now,rows=rows,pace=pace,assumed=assumed}
     return rows,pace,assumed
@@ -165,6 +184,7 @@ function H.farmsReset()
     cache,found=nil,nil
     H.paceReset()
     H.coachReset()
+    H.spotsReset()
 end
 
 -- A mob's most valuable drops per kill: { {id,chance,src}, ... }.

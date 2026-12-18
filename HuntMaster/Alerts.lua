@@ -185,6 +185,10 @@ function H.flushAlerts()
     local move=queued.move
     queued.move=nil
     if move and H.moveHint() then H.say(move[#move]) end
+    -- The result of a spot trial: a plain chat line, the latest.
+    local tried=queued.trial
+    queued.trial=nil
+    if tried then H.say("Spot trial: "..tried[#tried]) end
     -- A chase drop is rare: always a sound and a message on screen.
     local list=queued.chase
     queued.chase=nil
@@ -243,11 +247,13 @@ function H.autoFinish()
         if limit>0 and GetTime()-H.autoSince>=limit then
             local why=d.auto
             H.autoSince=nil
+            local before=d.history[1]
             H.action("stop")
             H.stoppedAt=nil
             if H.setup then H.setup:Hide() end
             H.refresh()
             H.say(("Hunt saved after %d minutes paused (%s)."):format(S.autoFinish,why))
+            if d.history[1]~=before then H.recap(d.history[1]) end
         end
     else H.autoSince=nil end
 end

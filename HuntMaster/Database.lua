@@ -108,6 +108,24 @@ function H.dbMob(id)
     end
     return c or nil
 end
+-- An herb, vein or pool by its node key "o<objectID>": spawns per map and its main map.
+-- The database does not say which items it yields; only what you gathered does.
+local objects={}
+function H.dbObject(key)
+    local L=lib()
+    local n=tonumber(type(key)=="string" and key:match("^o(%d+)$"))
+    if not L or not n then return end
+    local c=objects[n]
+    if c==nil then
+        local ok,o=pcall(L.Get,"object",n)
+        c=ok and type(o)=="table" and {name=o.name,spawns=o.spawns or {}} or false
+        if c then c.map=mainMap(c.spawns) end
+        objects[n]=c
+    end
+    return c or nil
+end
+-- What has spawns under this ID: a mob, or a node by its key.
+function H.spawnsOf(id) return H.dbObject(id) or H.dbMob(id) end
 function H.dbName(id)
     local m=H.dbMob(id)
     return m and m.name
@@ -215,7 +233,7 @@ function H.dbSearch(text,limit)
 end
 -- For tests and when the setting changes: forget every cached answer.
 function H.dbReset()
-    drops,mobs,index,build={},{},nil,nil
+    drops,mobs,objects,index,build={},{},{},nil,nil
     delay=AUTO_DELAY
 end
 

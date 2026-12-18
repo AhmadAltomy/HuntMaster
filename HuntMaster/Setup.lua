@@ -349,14 +349,17 @@ function H.buildSetup()
     f.ruleHelp=U.text(f,"small","dim")
 
     -- Footer
-    f.sound=U.button(f,84,24,"",function() d.settings.sound=not d.settings.sound draw() end,"Play a sound when a hunt ends")
+    f.sound=U.button(f,80,24,"",function() d.settings.sound=not d.settings.sound draw() end,"Play a sound when a hunt ends")
     f.ready=U.text(f,"small","dim")
     f.start=U.button(f,140,24,"Start Hunt",function()
         if f.editing then commit() f:Hide() else H.run("start") end
     end,nil,"primary")
     f.free=U.button(f,100,24,"Free Hunt",function() H.run("free") end,
         {"Free Hunt","Start now and count every mob you kill, with no goals. Your setup above is kept for next time. Also /hm go."})
+    f.try=U.button(f,72,24,"Try 15m",function() H.try() end,
+        {"Try a spot","Starts a Free hunt and measures this place for 15 active minutes, then says whether it beats your best other spot here, the trip included. Also /hm try."})
     f.sound:SetPoint("BOTTOMLEFT",f,"BOTTOMLEFT",10,10)
+    f.try:SetPoint("BOTTOMRIGHT",f,"BOTTOMRIGHT",-272,10)
     f.ready:SetPoint("BOTTOMLEFT",f,"BOTTOMLEFT",10,42)
     f.start:SetPoint("BOTTOMRIGHT",f,"BOTTOMRIGHT",-22,10)
     f.free:SetPoint("BOTTOMRIGHT",f,"BOTTOMRIGHT",-168,10)
@@ -465,6 +468,7 @@ function H.buildSetup()
         f.start:SetText(editing and "Done" or "Start Hunt")
         f.sound:SetShown(not editing)
         f.free:SetShown(not editing)
+        f.try:SetShown(not editing)
         f.presets:SetShown(not editing)
         -- The Coach suggests what to start: not while editing, and only when it is on.
         local on=d.settings.coachLine and d.state=="setup"
@@ -532,7 +536,7 @@ function H.buildSetup()
         f:Show()
         draw()
     end
-    f:SetScript("OnShow",function() f:Raise() draw() end)
+    f:SetScript("OnShow",function() H.recapHide() f:Raise() draw() end)
     f:SetScript("OnHide",function() commit() f.editing=nil picker:Hide() end)
     draw()
 end

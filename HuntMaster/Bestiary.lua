@@ -20,7 +20,9 @@ function H.initShared(t)
     t.chases=t.chases or {}
     -- 5.0.0: mobs you died fighting, by NPC ID. Written as it happens.
     t.deaths=t.deaths or {}
-    t.version=5
+    -- 5.1.0: which characters' hunts are in the spots and nodes the new way (H.priceShared).
+    t.priced=t.priced or {}
+    t.version=6
     H.shared,H.byItem,H.byNode=t,nil,nil
     return t
 end
@@ -47,9 +49,12 @@ local function slot(m,id)
     if not x then x={q=0,d=0} m.items[id]=x end
     return x
 end
--- Adds one saved hunt's kill ledger.
-function H.absorb(r)
+-- Adds one saved hunt's kill ledger. sign -1 takes it out again (a deleted hunt): nothing
+-- falls below zero, and what reaches zero is removed.
+local function less(v) return v and v>1e-6 and v or nil end
+function H.absorb(r,sign)
     local Sh=H.shared
+    sign=sign or 1
     if not Sh or type(r)~="table" or type(r.ledger)~="table" then return end
     local names={}
     for _,item in pairs(r.loot or {}) do
@@ -58,46 +63,68 @@ function H.absorb(r)
     for id,k in pairs(r.ledger) do
         if (k.n or 0)>0 or (k.looted or 0)>0 then
             local m=Sh.mobs[id]
-            if not m then
+            if not m and sign>0 then
                 m={n=0,looted=0,xp=0,coins=0,hunts=0,items={}}
                 Sh.mobs[id]=m
             end
-            if type(k.name)=="string" and not k.name:find("^NPC #") then m.name=k.name end
-            m.n,m.looted=m.n+(k.n or 0),m.looted+(k.looted or 0)
-            m.xp,m.coins=m.xp+(k.xp or 0),m.coins+(k.coins or 0)
-            m.hunts=m.hunts+1
-            m.last=math.max(m.last or 0,r.finish or r.start or 0)
-            for key,q in pairs(k.items or {}) do
-                local iid=itemOf(key)
-                if iid then
-                    local x=slot(m,iid)
-                    x.q=x.q+q
-                    x.nm=x.nm or names[iid]
+            if m then
+                if sign>0 then
+                    if type(k.name)=="string" and not k.name:find("^NPC #") then m.name=k.name end
+                    m.last=math.max(m.last or 0,r.finish or r.start or 0)
                 end
-            end
-            for iid,c in pairs(k.drops or {}) do
-                iid=tonumber(iid)
-                if iid then local x=slot(m,iid) x.d=x.d+c end
+                for f,v in pairs({n=k.n or 0,looted=k.looted or 0,xp=k.xp or 0,coins=k.coins or 0,hunts=1}) do
+                    m[f]=math.max(0,m[f]+sign*v)
+                end
+                for key,q in pairs(k.items or {}) do
+                    local iid=itemOf(key)
+                    if iid then
+                        local x=slot(m,iid)
+                        x.q=x.q+sign*q
+                        x.nm=x.nm or names[iid]
+                    end
+                end
+                for iid,c in pairs(k.drops or {}) do
+                    iid=tonumber(iid)
+                    if iid then local x=slot(m,iid) x.d=x.d+sign*c end
+                end
+                if sign<0 then
+                    for iid,x in pairs(m.items) do
+                        x.q,x.d=math.max(0,x.q),math.max(0,x.d)
+                        if x.q==0 and x.d==0 then m.items[iid]=nil end
+                    end
+                    if m.n==0 and m.looted==0 then Sh.mobs[id]=nil end
+                end
             end
         end
     end
+    local secs=r.partial and 0 or math.max(0,(r.seconds or 0)-(r.offset or 0))
     for key,x in pairs(r.nodes or {}) do
         if (x.n or 0)>0 then
             local m=Sh.nodes[key]
-            if not m then
+            if not m and sign>0 then
                 m={kind=x.kind,n=0,hunts=0,items={}}
                 Sh.nodes[key]=m
             end
-            m.n,m.hunts=m.n+x.n,m.hunts+1
-            for k,q in pairs(x.items or {}) do
-                local iid=itemOf(k)
-                if iid then m.items[iid]=(m.items[iid] or 0)+q end
+            if m then
+                m.n,m.hunts=m.n+sign*x.n,math.max(0,m.hunts+sign)
+                -- tn nodes in secs active seconds: how many an hour you gather.
+                if secs>0 then m.tn,m.secs=math.max(0,(m.tn or 0)+sign*x.n),math.max(0,(m.secs or 0)+sign*secs) end
+                for k,q in pairs(x.items or {}) do
+                    local iid=itemOf(k)
+                    if iid then m.items[iid]=less((m.items[iid] or 0)+sign*q) end
+                end
+                if m.n<=0 then Sh.nodes[key]=nil end
             end
         end
     end
     H.byItem,H.byNode=nil,nil
-    if H.absorbSpot then H.absorbSpot(r) end
-    if H.absorbRuns then H.absorbRuns(r) end
+    if H.absorbSpot then H.absorbSpot(r,sign) end
+    if H.absorbRuns then H.absorbRuns(r,sign) end
+end
+-- Whether a saved hunt of this character is in the account data.
+function H.counted(r)
+    local Sh,key,old=H.shared,me()
+    return Sh and key and isSeeded(Sh,key,old) and (r.finish or r.start or 0)>(Sh.cleared or 0) and true or false
 end
 -- Each character adds its own saved hunts once.
 function H.seedShared()
@@ -105,7 +132,25 @@ function H.seedShared()
     if not Sh or not key or isSeeded(Sh,key,old) or not H.db then return end
     local list=H.db.history or {}
     for i=#list,1,-1 do H.absorb(list[i]) end
-    Sh.seeded[key]=true
+    Sh.seeded[key],Sh.priced[key]=true,true
+end
+-- 5.1.0: spots keep what was looted there instead of its value on the day, and nodes the
+-- time spent. Hunts that are in the account data already are converted once: their old value
+-- leaves the spot and their loot goes in. What no saved hunt explains keeps its old value.
+function H.priceShared()
+    local Sh,key,old=H.shared,me()
+    if not Sh or not key or Sh.priced[key] or not isSeeded(Sh,key,old) then return end
+    Sh.priced[key]=true
+    for _,r in ipairs(H.db.history or {}) do
+        H.priceSpot(r)
+        local secs=(r.seconds or 0)-(r.offset or 0)
+        for k,x in pairs(type(r.nodes)=="table" and r.nodes or {}) do
+            local m=Sh.nodes[k]
+            if m and not r.partial and secs>0 and (m.tn or 0)+(x.n or 0)<=m.n then
+                m.tn,m.secs=(m.tn or 0)+x.n,(m.secs or 0)+secs
+            end
+        end
+    end
 end
 -- 4.3.0: corpse "nodes" moved back to their mobs in this character's saved hunts
 -- (H.repairNodes) are moved the same way in the account data, when those hunts are in it.
@@ -139,7 +184,7 @@ end
 function H.rebuildShared()
     local Sh=H.shared
     if not Sh then return end
-    Sh.mobs,Sh.seeded,Sh.nodes,Sh.spots,Sh.dungeons={},{},{},{},{}
+    Sh.mobs,Sh.seeded,Sh.nodes,Sh.spots,Sh.dungeons,Sh.priced,Sh.cleared={},{},{},{},{},{},nil
     H.byItem,H.byNode=nil,nil
     H.seedShared()
 end
@@ -150,6 +195,9 @@ function H.clearShared()
     H.byItem,H.byNode=nil,nil
     local key=me()
     if key then Sh.seeded[key]=true end
+    -- Hunts saved before this are in no account data any more.
+    Sh.cleared=H.now()
+    for k in pairs(Sh.seeded) do Sh.priced[k]=true end
 end
 function H.sharedCount()
     local n,nodes=0,0

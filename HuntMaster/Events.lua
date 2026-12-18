@@ -93,6 +93,7 @@ f:SetScript("OnEvent",function(self,event,a,b,...)
         HuntMasterShared=H.initShared(HuntMasterShared)
         if H.repairs then H.repairShared(H.repairs) H.repairs=nil end
         H.seedShared()
+        H.priceShared()
         H.pruneQuotes()
         H.moneyBaseline()
         H.resetRates()
@@ -120,7 +121,7 @@ f:SetScript("OnEvent",function(self,event,a,b,...)
     if event=="ENCOUNTER_END" then H.encounterEnd(a,b,...) return end
     if event:sub(1,15)=="UNIT_SPELLCAST_" then H.spellcast(event,a,b) return end
     if event=="PARTY_KILL" then H.corpseAt(b) end
-    if event=="PLAYER_REGEN_ENABLED" then H.mapAfterCombat() end
+    if event=="PLAYER_REGEN_ENABLED" then H.mapAfterCombat() H.recapAfterCombat() end
     if event=="CHAT_MSG_SYSTEM" then H.runSystem(a) return end
     if event=="LOOT_SLOT_CLEARED" then H.lootSlotCleared(a) return end
     if H.interactionEvents[event] then H.interaction(event,a) end
@@ -193,6 +194,8 @@ f:SetScript("OnUpdate",function(_,dt)
         H.checkAlerts()
         H.foeTick()
         H.moveCheck()
+        H.trialTick()
+        H.placeHunts()
         H.mapTick()
     end
     if d.state~="running" then

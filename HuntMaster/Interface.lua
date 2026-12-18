@@ -22,6 +22,7 @@ H.clock=clock
 local function say(msg) print("|cffffcc66HuntMaster|r  "..msg) end
 H.say=say
 local function run(cmd)
+    local before=d.history[1]
     local err=H.action(cmd)
     if err then say(err) return end
     if cmd=="start" or cmd=="reset" or cmd=="free" then H.closeBook() end
@@ -30,7 +31,14 @@ local function run(cmd)
     d.hidden=nil
     offset=0
     refresh()
-    if d.state=="setup" then H.setup:Show() end
+    if d.state~="setup" then H.recapHide() return end
+    -- A hunt was saved: its recap opens in New Hunt's place.
+    if cmd=="stop" and d.history[1]~=before then
+        local shown,later=H.recap(d.history[1])
+        if later then say("Hunt saved. The recap opens after the fight.") end
+        if shown then return end
+    end
+    H.setup:Show()
 end
 H.run=run
 local function confirm(cmd)
@@ -39,6 +47,10 @@ local function confirm(cmd)
     StaticPopup_Show("HUNTMASTER_CONFIRM","Save this hunt to history and restart at zero?",nil,cmd)
 end
 H.confirm=confirm
+function H.try()
+    local err=H.trialStart()
+    if err then say(err) end
+end
 StaticPopupDialogs.HUNTMASTER_CONFIRM={
     text="%s",button1=YES,button2=NO,timeout=0,whileDead=true,hideOnEscape=true,
     OnAccept=function(_,cmd) run(cmd) end
@@ -529,8 +541,8 @@ local function placeLine(x,parent,y,W,rightW)
     x.hit:SetPoint("TOPLEFT",parent,"TOPLEFT",4,-y+2)
     x.hit:SetSize(W-8,15)
 end
--- A better spot of yours: the last line of the tracker, on its own amber strip, because it
--- is the one line to act on. Click it for a waypoint, right-click to hide it for this hunt.
+-- The last line of the tracker, on its own strip, because it is the one line to act on: a
+-- better spot of yours (click: waypoint, right-click: hide it for this hunt) or a spot trial.
 local MOVE_H=19
 local function makeMove(parent)
     -- The text belongs to the strip, so the tint stays behind it.
@@ -539,22 +551,39 @@ local function makeMove(parent)
     x.right=U.right(U.text(x.hit,"small","gold","RIGHT",116),x.hit,6,3)
     x.hit.sep:Hide()
     x.hit:RegisterForClicks("LeftButtonUp","RightButtonUp")
-    x.hit.tip=function() if H.moveHint() then return H.moveTip end end
-    x.hit:SetScript("OnClick",function(_,button) U.leave() H.moveClick(button) end)
+    x.hit.tip=function() return H.stripTip() end
+    x.hit:SetScript("OnClick",function(_,button) U.leave() H.stripClick(button) end)
+    -- A spot trial that says stay: a check mark in front.
+    x.check=x.hit:CreateTexture(nil,"ARTWORK")
+    x.check:SetTexture("Interface\\RaidFrame\\ReadyCheck-Ready")
+    x.check:SetSize(12,12)
+    x.check:SetPoint("LEFT",x.hit,"LEFT",6,0)
+    x.check:Hide()
     local strip=x.hit:CreateTexture(nil,"BACKGROUND")
     strip:SetAllPoints()
-    strip:SetColorTexture(1,.76,.3,.08)
     local edge=x.hit:CreateTexture(nil,"BORDER")
     edge:SetPoint("TOPLEFT",x.hit,"TOPLEFT",0,0)
     edge:SetPoint("BOTTOMLEFT",x.hit,"BOTTOMLEFT",0,0)
     edge:SetWidth(2)
-    edge:SetColorTexture(1,.76,.3,.9)
-    x.hit:HookScript("OnEnter",function() strip:SetColorTexture(1,.76,.3,.18) end)
-    x.hit:HookScript("OnLeave",function() strip:SetColorTexture(1,.76,.3,.08) end)
+    -- Amber for a better spot, green for stay, gray while a trial runs.
+    local c
+    local function tint(a) strip:SetColorTexture(c[1],c[2],c[3],a) end
+    function x.paint(name,check)
+        if x.color==name and x.checked==check then return end
+        x.color,x.checked,c=name,check,U.C[name]
+        tint(.08)
+        edge:SetColorTexture(c[1],c[2],c[3],.9)
+        U.color(x.left,name=="dim" and "text" or name)
+        x.check:SetShown(check and true or false)
+        U.at(x.left,x.hit,check and 21 or 7,3)
+    end
+    x.paint("accent")
+    x.hit:HookScript("OnEnter",function() tint(.18) end)
+    x.hit:HookScript("OnLeave",function() tint(.08) end)
     return x
 end
 local function placeMove(x,parent,y,W)
-    x.left:SetWidth(W-8-13-120)
+    x.left:SetWidth(W-8-13-120-(x.checked and 14 or 0))
     U.at(x.hit,parent,4,y)
     x.hit:SetSize(W-8,MOVE_H-2)
 end
@@ -640,7 +669,8 @@ local function buildTracker()
     U.color(track.stats.gather.right,"dim")
     track.move=makeMove(full)
     track.reset=U.button(full,90,22,"Reset",function() confirm("reset") end,{"Reset","Save this hunt and restart the same goals at zero."})
-    track.stop=U.button(full,90,22,"Stop",function() confirm("stop") end,{"Stop","Save this hunt to history and return to setup."},"danger")
+    track.try=U.button(full,60,22,"Try",function() if H.trialOn() then H.trialStop() else H.try() end end)
+    track.stop=U.button(full,90,22,"Stop",function() confirm("stop") end,{"Stop","Save this hunt to history and end it."},"danger")
     track.finish=U.button(full,70,22,"Finish",function() run("stop") end,{"Finish","Save this hunt to history once."},"primary")
     track.more=U.button(full,116,22,"Continue Farming",function() run("continue") end)
     track.again=U.button(full,86,22,"Hunt Again",function() run(d.state=="timeout" and "extend" or "reset") end)
@@ -779,13 +809,14 @@ function H.timer()
     track.stats.chase.left:SetText(chaseLeft)
     track.stats.chase.right:SetText(chaseRight)
     if H.chaseShown(session)~=(track.chaseOn or false) then H.dirty=H.dirty or GetTime() end
-    -- A better spot: shown only while there is one.
-    local moveLeft,moveRight=H.moveText()
+    -- A spot trial, or a better spot: shown only while there is one.
+    local moveLeft,moveRight,moveColor,moveCheck=H.stripText()
     for _,x in ipairs({mini.move,track.move}) do
+        x.paint(moveColor,moveCheck)
         x.left:SetText(moveLeft)
         x.right:SetText(moveRight)
     end
-    if H.moveShown()~=(track.moveOn or false) then H.dirty=H.dirty or GetTime() end
+    if H.stripShown()~=(track.moveOn or false) then H.dirty=H.dirty or GetTime() end
     for _,r in ipairs(mini.rows) do
         if r:IsShown() and r.mob and r.mob.item then itemCount(r,r.mob) end
     end
@@ -927,7 +958,7 @@ local function drawMini(c,s,W,maxRows)
             y=y+15
         end
     end
-    track.moveOn=H.moveShown()
+    track.moveOn=H.stripShown()
     showLine(mini.move,track.moveOn)
     if track.moveOn then
         y=y+3
@@ -1095,15 +1126,19 @@ local function drawFull(list,s,done,W,maxRows)
         track.supplyHit:SetPoint("TOPLEFT",full,"TOPLEFT",6,-y+2)
         track.supplyHit:SetSize(W-12,15)
     end
-    track.moveOn=H.moveShown()
+    track.moveOn=H.stripShown()
     showLine(track.move,track.moveOn)
     if track.moveOn then
         y=y+18
         placeMove(track.move,full,y,W)
     end
     y=y+20
-    local row=done and {track.finish,track.more,track.again} or {track.reset,track.stop}
-    local weights=done and {.26,.42,.32} or {.5,.5}
+    local row=done and {track.finish,track.more,track.again} or {track.reset,track.try,track.stop}
+    local weights=done and {.26,.42,.32} or {.33,.34,.33}
+    local trying=H.trialOn()
+    track.try:SetText(trying and "End try" or "Try")
+    track.try.tip=trying and {"End the trial","Stops measuring this place. The hunt goes on."}
+        or {"Try this spot","Measures this place for 15 active minutes, then says whether it beats your best other spot here, the trip included. The hunt goes on. Also /hm try."}
     local x,avail=10,W-20-8
     for i,w in ipairs(row) do
         local bw=math.floor(avail*weights[i])
@@ -1143,7 +1178,7 @@ refresh=function()
     for _,w in ipairs({track.title,track.progress,track.time,track.note}) do w:SetShown(not compact) end
     track.fold:SetShown(not compact and not done)
     track.edit:SetShown(not compact)
-    for _,w in ipairs({track.pause,track.reset,track.stop}) do w:SetShown(not compact and not done) end
+    for _,w in ipairs({track.pause,track.reset,track.try,track.stop}) do w:SetShown(not compact and not done) end
     for _,w in ipairs({track.finish,track.more,track.again}) do w:SetShown(done) end
     local s=H.stats()
     local h,shown,ov
@@ -1334,6 +1369,7 @@ function H.ui()
     d=H.db
     S=d.settings
     H.buildSetup()
+    H.buildRecap()
     buildTracker()
     buildMinimap()
     H.buildBook()
@@ -1369,6 +1405,7 @@ SlashCmdList.HUNTMASTER=function(msg)
         if not c then say(err) return end
         say("Chasing "..(c.link or c.name).."."..(H.chaseLuck(c).best and "" or " No known source yet: tries count once you loot one."))
         H.book("Chases")
+    elseif cmd=="try" then H.try()
     elseif cmd=="edit" then edit()
     elseif cmd=="go" or cmd=="free" then
         if d.state=="setup" then run("free") else say("A hunt is already running.") end
@@ -1393,5 +1430,5 @@ SlashCmdList.HUNTMASTER=function(msg)
     elseif cmd=="discard" then if d.state~="setup" then confirm("stop") end
     elseif cmd=="start" or cmd=="pause" or cmd=="resume" then run(cmd)
     elseif cmd=="debug" then H.debug=not H.debug say(H.debug and "Kill diagnostics on" or "Kill diagnostics off")
-    else say("/hm  go (free hunt), coach, plan [item], spots, chase [item], goals, edit, journal, history, records, presets, settings (or config), compact, gold, xp, scale [50-200], reset layout, add [goal], start, pause, resume, stop, reset, lock, hide, stats, report [party|raid|guild|instance|say|whisper name], diag, debug") end
+    else say("/hm  go (free hunt), try (15-minute spot trial), coach, plan [item], spots, chase [item], goals, edit, journal, history, records, presets, settings (or config), compact, gold, xp, scale [50-200], reset layout, add [goal], start, pause, resume, stop, reset, lock, hide, stats, report [party|raid|guild|instance|say|whisper name], diag, debug") end
 end

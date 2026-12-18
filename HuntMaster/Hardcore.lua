@@ -104,7 +104,10 @@ function H.died()
         local before=d.history[1]
         H.action("stop")
         H.refresh()
-        if d.history[1]~=before then H.say("Your last hunt is saved in Journal → History.") end
+        if d.history[1]~=before then
+            H.say("Your last hunt is saved in Journal → History.")
+            H.recap(d.history[1])
+        end
         return true
     end
 end

@@ -159,7 +159,7 @@ local legacy={
 }
 boot({})
 boot(H.copy(legacy))
-assert(d.version==11 and d.state=="paused" and d.mobs[1].n==2 and d.mobs[2].id=="2831")
+assert(d.version==12 and d.state=="paused" and d.mobs[1].n==2 and d.mobs[2].id=="2831")
 assert(d.elapsed==305.8 and d.x==13.4 and d.y==14.9 and d.settings.lock==false and d.settings.sound==false and d.expanded)
 assert(d.lock==nil and d.mute==nil and d.noGold==nil and d.scale==nil and d.settings.showGold and d.settings.scale==100)
 local id=d.session.id
@@ -1132,7 +1132,7 @@ assert(d.session.ledger["2715"].n==3,"corrections keep the ledger in step")
 H.action("stop")
 assert(d.history[1].allKills==4 and d.history[1].kills==3)
 boot({mode="Unlimited",mobs={},state="setup",presets={x={mode="Unlimited",mobs={},items={}}}})
-assert(d.mode=="Free" and d.presets.x.mode=="Free" and d.version==11,"Unlimited saves become Free")
+assert(d.mode=="Free" and d.presets.x.mode=="Free" and d.version==12,"Unlimited saves become Free")
 pass("Free mode: auto-add, names, critters, top mobs, remove and ignore, quick start keeps setup, continue farming, ledger")
 
 ---------------------------------------------------------------- 12. Loot per mob
@@ -1409,7 +1409,7 @@ bags={}
 fresh({mobs={},items={},rule="All",mode="Free"})
 d.settings.idleMinutes=0
 assert(registered and registered.added and registered.name=="HuntMaster","listed in Options → AddOns")
-assert(H.sharedCount()==0 and HuntMasterShared.version==5)
+assert(H.sharedCount()==0 and HuntMasterShared.version==6)
 H.learn("3100","Defias Bandit") H.learn("3101","Defias Wizard")
 -- Hunt 1: bandits drop one Linen Cloth on 4 of 10 corpses, wizards two on 3 of 5.
 H.action("start")
@@ -2505,7 +2505,7 @@ local old=H.copy(HuntMasterDB)
 old.session.cells,old.version=nil,6
 HuntMasterShared={version=1,mobs={},seeded={["Brute-Realm"]=true},nodes={},nodeNames={}}
 boot(old)
-assert(d.version==11 and d.session.cells and next(d.session.cells)==nil and HuntMasterShared.version==5 and HuntMasterShared.spots)
+assert(d.version==12 and d.session.cells and next(d.session.cells)==nil and HuntMasterShared.version==6 and HuntMasterShared.spots)
 H.action("stop")
 LibForeverData,C_Map,UiMapPoint,C_SuperTrack,CreateVector2D,OpenWorldMap=nil,nil,nil,nil,nil,nil
 CreateFromMixins,MapCanvasDataProviderMixin,WorldMapFrame,UnitLevel,IsInInstance=nil,nil,nil,nil,nil
@@ -2761,7 +2761,7 @@ H.action("free")
 local old=H.copy(HuntMasterDB)
 old.session.runs,old.session.hidden,old.version=nil,nil,7
 boot(old)
-assert(d.version==11 and d.session.runs and #d.session.runs==0 and d.session.hidden==0)
+assert(d.version==12 and d.session.runs and #d.session.runs==0 and d.session.hidden==0)
 H.action("stop")
 GetInstanceInfo,IsInInstance,C_Map,GetMoney,GetLootSlotInfo,OpenWorldMap,LibForeverData=nil,nil,nil,nil,nil,nil,nil
 lootSlots={}
@@ -3049,7 +3049,7 @@ local old=H.copy(HuntMasterDB)
 old.version=8
 HuntMasterShared.chases,HuntMasterShared.version=nil,3
 boot(old)
-assert(d.version==11 and d.savings==nil and HuntMasterShared.version==5 and next(HuntMasterShared.chases)==nil)
+assert(d.version==12 and d.savings==nil and HuntMasterShared.version==6 and next(HuntMasterShared.chases)==nil)
 GetMoney,GetLootSlotInfo,LibForeverData=nil,nil,nil
 function InCombatLockdown() return false end
 lootSlots={}
@@ -3381,7 +3381,7 @@ HuntMasterShared={version=4,seeded={["Brute-Realm"]=true},mobs={["2736"]={n=10,l
 boot(old)
 local k=d.history[1].ledger["2736"]
 local h=d.history[1]
-assert(d.version==11 and not h.nodes.m2736 and not h.nodes.m2737 and h.nodes.m3110 and h.nodes.m3120,"leather from empty corpses stays")
+assert(d.version==12 and not h.nodes.m2736 and not h.nodes.m2737 and h.nodes.m3110 and h.nodes.m3120,"leather from empty corpses stays")
 assert(k.looted==10 and k.items["8150:0"]==2 and k.items["7912:0"]==5 and k.drops[8150]==2 and k.drops[7912]==5)
 assert(h.ledger["2737"].looted==4 and h.ledger["2737"].items["7912:0"]==2 and h.ledger["3120"].looted==4)
 local Sh=HuntMasterShared
@@ -3539,7 +3539,7 @@ local function old(id,kills,secs,extra)
     return r
 end
 boot({version=10,serial=3,settings={alertSpot=true},history={old(1,{["7150"]=30,["7151"]=10},1200),old(2,{["7150"]=5},300),old(3,{["7150"]=50},1500,{runs={{name="X",start=1}}})}})
-assert(d.version==11 and d.pace["7150"].n==30 and near(d.pace["7150"].s,900) and d.pace["7151"].n==10,"short hunts and dungeons are left out")
+assert(d.version==12 and d.pace["7150"].n==30 and near(d.pace["7150"].s,900) and d.pace["7151"].n==10,"short hunts and dungeons are left out")
 assert(d.settings.alertSpot==nil and d.settings.alertMove==true and d.settings.moveLine=="Auto" and d.coach.minutes==60 and d.coach.want=="Gold")
 assert(next(HuntMasterShared.deaths)==nil)
 
@@ -3775,4 +3775,408 @@ H.closeBook()
 fakeNpcs[7150],fakeNpcs[7151],fakeNpcs[7152]=nil,nil,nil
 UnitLevel,IsInInstance,C_Map,UiMapPoint,C_SuperTrack,CreateVector2D,LibForeverData,C_GameRules,UnitAffectingCombat=nil,nil,nil,nil,nil,nil,nil,nil,nil
 pass("5.0: pace per mob, its estimates and upgrade; Coach ranking, page and New Hunt line; stay or move; Self-Found, deaths, Hardcore; settings")
+end
+
+---------------------------------------------------------------- 31. Better spots, herbs and ore, recap, spot trial (5.1)
+do
+local near=function(a,b,e) return math.abs(a-b)<(e or 1e-6) end
+local level=50
+UnitLevel=function() return level end
+local fakeNpcs=atlas.npcs
+fakeNpcs[7150]={name="Felwood Wolf",minLevel=50,maxLevel=50,rank=0,spawns={[1448]={40,40,41,40,40,41},[1429]={10,10,10,11,11,10,10,10}}}
+fakeNpcs[7151]={name="Felwood Bear",minLevel=50,maxLevel=51,rank=0,spawns={[1448]={60,60}}}
+local objects={[1731]={name="Copper Vein",spawns={[1448]={20,20,21,20,20,21}}}}
+local lib=setmetatable({Get=function(kind,id)
+    if kind=="object" then return objects[id] end
+    return atlas.lib.Get(kind,id)
+end},{__index=atlas.lib})
+local classes={[2770]={7,7},[2318]={7,6},[6303]={7,8}}
+items[2770]={"Copper Ore",100,0,20} items[2318]={"Light Leather",15,0,20}
+C_Item.GetItemInfoInstant=function(id) local c=classes[tonumber(id)] return id,nil,nil,nil,nil,c and c[1],c and c[2] end
+local where={map=1448,x=40,y=40}
+local inst
+IsInInstance=function() return inst~=nil,inst and "party" or "none" end
+C_Map={GetMapInfo=function(m) return ({[1448]={name="Felwood",mapType=3},[1429]={name="Elwynn Forest",mapType=3},[999]={name="The Deadmines",mapType=4}})[m] end,
+    GetBestMapForUnit=function() return where.map end,GetPlayerMapPosition=function() return {x=where.x/100,y=where.y/100} end,
+    CanSetUserWaypointOnMap=function() return true end,SetUserWaypoint=function(p) where.way=p end,
+    GetWorldPosFromMapPos=function(map,v) return 1,{x=v.x*1000+(map==1429 and 5000 or 0),y=v.y*1000} end}
+UiMapPoint={CreateFromCoordinates=function(m,x,y) return {m=m,x=x,y=y} end}
+C_SuperTrack={SetSuperTrackedUserWaypoint=function() end}
+CreateVector2D=function(x,y) return {x=x,y=y} end
+GetRealZoneText=function() return "Felwood" end
+LibForeverData=nil
+HuntMasterShared=nil
+bags={}
+local function count(text) local k=0 for _,p in ipairs(printed) do if p:find(text,1,true) then k=k+1 end end return k end
+local function lootOf(list)
+    local out={}
+    for id,q in pairs(list) do out[id..":0"]={id=id,key=id..":0",suffix=0,n=q,link=link(id)} end
+    return out
+end
+-- A saved hunt: kills {npc=n}, items {id=n}.
+local function saved(id,kills,drops,secs,extra)
+    local r={id=id,start=1,finish=server-id,seconds=secs,offset=0,loot=lootOf(drops),coins=1000,xp=500,kills=0,ledger={},nodes={},mode="Free",
+        zone="Felwood",config={mobs={},items={},mode="Free",rule="All",minutes=0,goal=10}}
+    for k,v in pairs(kills) do r.kills=r.kills+v r.ledger[k]={id=k,name="N"..k,n=v,looted=v,xp=10*v,rested=0,coins=0,items={},drops={}} end
+    local total=r.coins
+    for i,q in pairs(drops) do total=total+items[i][2]*q end
+    r.allKills=r.kills
+    r.value={total=total,lines={}}
+    for k,v in pairs(extra or {}) do r[k]=v end
+    return r
+end
+local function at(x,y) return {map=1448,x=x,y=y,n=50,mob="7150"} end
+
+-- A version 5 save: the spot's old value becomes its loot, once, and follows today's prices.
+local h1=saved(1,{["7150"]=30},{[2589]=100},3600,{spot=at(40,40)})
+local h2=saved(2,{["7150"]=20},{[2589]=50},3600,{spot=at(41,40),nodes={o1731={key="o1731",kind="ore",n=12,items={["2770:0"]=24}}}})
+local v5={version=5,mobs={},seeded={["Brute-Realm"]=true},nodes={o1731={kind="ore",n=12,hunts=1,items={[2770]=24}}},nodeNames={},dungeons={},chases={},deaths={},
+    spots={{map=1448,x=40.5,y=40,w=100,hunts=3,seconds=10800,value=h1.value.total+h2.value.total+7000,xp=0,kills=90,mobs={["7150"]=90},last=server,zone="Felwood"}}}
+HuntMasterShared=v5
+boot({version=11,serial=2,history={h1,h2},pace={}})
+local sp=HuntMasterShared.spots[1]
+assert(HuntMasterShared.version==6 and d.version==12 and d.settings.recap and d.settings.alertTrial)
+assert(near(sp.value,7000) and sp.coins==2000 and sp.loot[2589]==150,"what no saved hunt explains keeps its old value")
+local before=H.spotRates(sp)
+assert(near(before,(7000+2000+150*13)/3))
+assert(HuntMasterShared.nodes.o1731.tn==12 and HuntMasterShared.nodes.o1731.secs==3600)
+reload()
+sp=HuntMasterShared.spots[1]
+assert(near(sp.value,7000) and sp.loot[2589]==150 and HuntMasterShared.nodes.o1731.tn==12,"only once")
+items[2589][2]=113 H.worthReset() H.farmsReset()
+assert(near(H.spotRates(sp),(9000+150*113)/3),"a new price moves the spot")
+items[2589][2]=13 H.worthReset() H.farmsReset()
+-- A second character converts its own hunts only.
+UnitName=function() return "Other" end
+HuntMasterShared.seeded["Other-Realm"]=true
+HuntMasterShared.spots[1].value=HuntMasterShared.spots[1].value+h1.value.total
+boot({version=11,serial=1,history={saved(1,{["7150"]=30},{[2589]=100},3600,{spot=at(40,40)})},pace={}})
+assert(near(HuntMasterShared.spots[1].value,7000) and HuntMasterShared.spots[1].loot[2589]==250)
+UnitName=function() return "Brute" end
+
+-- Deleting a hunt leaves the account data as it was before the hunt.
+local function state()
+    local Sh=HuntMasterShared
+    local out={}
+    for id,m in pairs(Sh.mobs) do out["m"..id]=m.n..":"..m.looted..":"..m.xp..":"..m.hunts for i,x in pairs(m.items) do out["m"..id.."i"..i]=x.q..":"..x.d end end
+    for k,m in pairs(Sh.nodes) do out["n"..k]=m.n..":"..m.hunts..":"..(m.tn or 0)..":"..(m.secs or 0) for i,q in pairs(m.items) do out["n"..k.."i"..i]=q end end
+    for i,s in ipairs(Sh.spots) do
+        out["s"..i]=table.concat({s.map,s.x,s.y,s.hunts,s.seconds,s.value,s.coins or 0,s.xp,s.kills,s.last or 0,s.rate or 0},":")
+        for iid,q in pairs(s.loot or {}) do out["s"..i.."i"..iid]=q end
+        for id,q in pairs(s.mobs) do out["s"..i.."m"..id]=q end
+    end
+    for k,e in pairs(Sh.dungeons) do
+        out["d"..k]=table.concat({e.runs,e.seconds,e.value,e.xp,e.kills,e.bosses,e.best and e.best.value or 0,e.rate or 0},":")
+        for iid,q in pairs(e.drops) do out["d"..k.."i"..iid]=q end
+    end
+    return out
+end
+local function same(a,b)
+    for k,v in pairs(a) do if b[k]~=v then return false,k.." "..tostring(v).." became "..tostring(b[k]) end end
+    for k,v in pairs(b) do if a[k]==nil then return false,k.." is new: "..tostring(v) end end
+    return true
+end
+HuntMasterShared=nil
+local function run(value) return {name="The Deadmines",kind="party",uiMap=999,start=100,active=900,bosses={{name="X",at=5}},kills=40,hidden=0,coins=value,xp=50,loot=lootOf({[2589]=10})} end
+boot({version=12,serial=5,pace={},history={saved(2,{["7150"]=20},{[2589]=50},3600,{spot=at(40,40)}),
+    saved(3,{["3104"]=9},{},1800,{runs={run(5000)},zone="The Deadmines"})}})
+local was=state()
+for _,r in ipairs({
+    saved(1,{["7150"]=30,["7151"]=4},{[2589]=100,[2318]=3},3600,{spot=at(42,41),nodes={o1731={key="o1731",kind="ore",n=6,items={["2770:0"]=9}}}}),
+    saved(1,{["7151"]=30},{[2318]=3},3600,{spot={map=1448,x=80,y=80,n=9,mob="7151"}}),
+    saved(1,{["3104"]=12},{},1800,{runs={run(90000),run(100)},zone="The Deadmines"}),
+    saved(1,{["7150"]=3},{[2589]=1},200),
+}) do
+    r.ledger[next(r.ledger)].items["2589:0"],r.ledger[next(r.ledger)].drops[2589]=4,2
+    table.insert(d.history,1,r)
+    H.absorb(r)
+    assert(not same(was,state()))
+    H.forget(r)
+    local ok,why=same(was,state())
+    assert(ok,why)
+end
+-- The oldest hunt goes too, and the last one at a spot takes the spot along.
+H.forget(d.history[1])
+assert(#HuntMasterShared.spots==0 and HuntMasterShared.mobs["7150"]==nil and HuntMasterShared.dungeons["The Deadmines"].runs==1)
+H.forget(d.history[1])
+assert(next(HuntMasterShared.dungeons)==nil and next(HuntMasterShared.mobs)==nil)
+-- A hunt that was never counted takes nothing.
+d.history={saved(50,{["7150"]=5},{},600,{spot=at(40,40)})}
+H.rebuildShared()
+H.clearShared()
+wait(100)
+local r=saved(1,{["7150"]=5},{},600,{spot=at(40,40)})
+table.insert(d.history,1,r) H.absorb(r)
+H.forget(d.history[2])
+assert(HuntMasterShared.spots[1].hunts==1 and HuntMasterShared.mobs["7150"].n==5,"from before the data was cleared")
+
+-- Older hunts become spots at their main mob's camp, in the zone they were in.
+HuntMasterShared=nil
+local function olds()
+    return {saved(1,{["7150"]=50,["7151"]=20},{[2589]=100},3600),       -- most kills: wolves
+        saved(2,{["7150"]=10,["7151"]=9,["1"]=9},{},3600),              -- no mob with 40%
+        saved(3,{["7150"]=50},{},3600,{zone="Elsewhere"}),               -- not a zone it lives in
+        saved(4,{["7150"]=50},{},100),saved(5,{["7150"]=50},{},3600,{partial=true}),
+        saved(6,{["7150"]=50},{},3600,{zone="Elwynn Forest"})}
+end
+boot({version=12,serial=6,pace={},history=olds()})
+tick(1) tick(1) tick(1)
+assert(#HuntMasterShared.spots==0 and d.history[1].placed==nil,"nothing without the database")
+LibForeverData=lib
+H.dbReset()
+tick(1) tick(1) tick(1) tick(1)
+local spots=HuntMasterShared.spots
+assert(#spots==2,#spots)
+local fel=spots[1].map==1448 and spots[1] or spots[2]
+assert(fel.guess and fel.hunts==1 and near(fel.x,40.3,.06) and near(fel.y,40.3,.06) and fel.loot[2589]==100 and fel.config)
+assert(d.history[1].spot.guess and d.history[2].spot==nil and d.history[2].placed and d.history[3].spot==nil and d.history[4].spot==nil and d.history[5].spot==nil)
+tipLines,tipText=0,"" H.pinTip(GameTooltip,{kind="spot",spot=fel})
+assert(tipText:find("Place estimated",1,true))
+reload() for _=1,4 do tick(1) end
+assert(#HuntMasterShared.spots==2 and HuntMasterShared.spots[1].hunts==1,"not twice")
+-- A measured hunt sets the real place; a guess never moves it.
+fel=HuntMasterShared.spots[1].map==1448 and HuntMasterShared.spots[1] or HuntMasterShared.spots[2]
+H.absorb(saved(1,{["7150"]=5},{},600,{spot=at(42,42)}))
+assert(fel.guess==nil and fel.x==42 and fel.hunts==2)
+H.absorb(saved(1,{["7150"]=5},{},600,{spot={map=1448,x=40.3,y=40.3,n=1,guess=true}}))
+assert(fel.x==42 and fel.hunts==3)
+
+-- Herbs and ore in Find item and the Coach: at your own nodes per hour, with a place.
+HuntMasterShared=nil
+boot({version=12,serial=5,pace={},history={
+    saved(1,{["7150"]=10},{},3600,{nodes={o1731={key="o1731",kind="ore",n=12,items={["2770:0"]=24}},m7151={key="m7151",kind="skin",n=2,items={["2318:0"]=2}}}})}})
+H.shared.nodeNames.o1731="Copper Vein"
+local rows=H.findItem(2770,30)
+assert(#rows==1 and rows[1].kind=="node" and rows[1].name=="Copper Vein" and near(rows[1].per,2) and rows[1].kills==15 and near(rows[1].pace,12) and near(rows[1].time,15*300))
+assert(rows[1].place.map==1448 and near(rows[1].place.x,20.3,.06) and rows[1].zone=="Felwood" and rows[1].dist and near(rows[1].valueHour,2*100*12))
+local skin=H.findItem(2318,5)
+assert(skin[1].kind=="node" and skin[1].time==nil and skin[1].pace==nil and skin[1].kills==5 and skin[1].place.x==60,"two nodes are too few for a time")
+H.shared.nodes.fishing={kind="fish",n=20,hunts=1,items={[6303]=20},tn=20,secs=3600}
+H.byNode=nil
+local fish=H.findItem(6303,5)
+assert(fish[1].kind=="node" and fish[1].time and fish[1].place==nil,"open water has no place")
+H.farmsReset()
+rows=H.coach({minutes=60,want="Item",item=2770,goal=30})
+assert(#rows==1 and rows[1].kind=="node" and rows[1].travel and near(rows[1].rate,24) and rows[1].basis:find("your 12 nodes",1,true) and rows[1].basis:find("2 per node",1,true),rows[1].basis)
+tipLines,tipText=0,"" H.coachTip(GameTooltip,rows[1])
+assert(tipText:find("12 nodes/h",1,true))
+d.coach={minutes=60,want="Item",item={id=2770,name="Copper Ore"},goal=30}
+assert(H.coachUse(rows[1])==nil and #d.mobs==0 and d.items[1].id==2770 and d.items[1].goal==30,"an item goal and no mob")
+d.items={}
+-- Plan: typing its name finds it; Hunt, Go and Map.
+H.book("Plan")
+local pl=HuntMasterJournal.pages.Plan
+H.planView("Find item")
+H.planSearch("copper o")
+assert(pl.item and pl.item.id==2770 and pl.sub.text:find("1 source",1,true),pl.sub.text)
+local row=pl.find.rows and pl.find.rows[1]
+assert(row.name.text=="Copper Vein" and row.drop.text=="2 each" and row.kills.text==math.ceil(pl.goal/2).." nodes",row.kills.text)
+assert(tipOf(row):find("You gathered=12 nodes",1,true))
+row.click(row)
+assert(not pl.go.disabled and not pl.map.disabled and not pl.hunt.disabled)
+where.way=nil click(pl.go) assert(where.way and near(where.way.x,.203,.001))
+local opened OpenWorldMap=function(m) opened=m end
+click(pl.map) assert(opened==1448 and #H.mapPins(1448)>=3 and H.mapPins(1448)[1].kind=="preview")
+tipLines,tipText=0,"" H.pinTip(GameTooltip,H.mapPins(1448)[1]) assert(tipText:find("Copper Vein",1,true))
+H.setPreview(nil)
+click(pl.hunt) assert(#d.mobs==0 and d.items[1].id==2770)
+d.items={}
+H.book("Plan",2318)
+row=pl.find.rows[1]
+assert(row.time.text=="—" and tipOf(row):find("once you have gathered 5",1,true))
+H.closeBook()
+
+-- The recap: in New Hunt's place after a saved hunt.
+HuntMasterShared=nil
+LibForeverData=nil
+fresh({mobs={},items={},rule="All",mode="Free"})
+d.settings.idleMinutes=0
+local S,R=HuntMasterSetup,HuntMasterRecap
+local n=0
+local function slay(npc) n=n+1 event("PARTY_KILL",units.player,"Creature-0-1-2-3-"..npc.."-"..(600000+n)) end
+local function farm(minutes,copper) for _=1,minutes do tick(60) slay("7150") if copper>0 then chat("CHAT_MSG_MONEY","You loot "..copper.." Copper") end end end
+H.learn("7150","Felwood Wolf")
+H.run("free")
+assert(not S.shown and not R.shown)
+farm(12,1000) loot(2589,10)
+H.run("stop")
+assert(R.shown and not S.shown and R.record==d.history[1] and R.data.usual==nil and not R.stats[1].arrow.shown,"a first hunt has nothing to compare with")
+assert(R.name.text:find("Felwood",1,true) and R.name.text:find("Felwood Wolf",1,true) and R.stats[2].total.text=="12 kills" and not R.stats[3].total.shown)
+assert(R.lines[1].label.text=="Best drop" and R.lines[1].text.text:find("Linen Cloth",1,true) and R.lines[2].text.text:find("coins",1,true) and not R.lines[3].text.shown)
+click(R.details) assert(HuntMasterJournal.shown) H.closeBook()
+d.mobs={mob(7)} d.mode="Individual"
+click(R.again)
+assert(d.state=="running" and d.mode=="Free" and not R.shown,"a quick Free hunt again")
+farm(12,2000)
+H.run("stop")
+assert(d.mode=="Individual" and d.mobs[1].goal==7,"the New Hunt setup is untouched")
+d.mobs,d.mode={},"Free"
+click(R.new) assert(S.shown and not R.shown)
+S:Hide()
+-- Compared with the same spot first, then the zone, then your last hunts.
+H.run("free") farm(12,3000) H.run("stop")
+local x=R.data
+assert(x.usual.n==2 and x.usual.where=="here" and x.valueDiff>50 and R.stats[1].arrow.shown and R.stats[1].diff.text:find("above your usual here",1,true),R.stats[1].diff.text)
+assert(R.stats[2].diff.text=="about your usual" and not R.stats[2].arrow.shown)
+where.x,where.y=80,80 H.hereReset()
+H.run("free") farm(12,500) H.run("stop")
+assert(R.data.usual.where=="in Felwood" and R.stats[1].diff.text:find("below your usual",1,true))
+local function lineOf(label) for _,l in ipairs(R.data.lines) do if l.label==label then return l.text end end end
+assert(lineOf("Usual")=="the middle of your 3 other hunts in Felwood",lineOf("Usual"))
+GetRealZoneText=function() return "Elwynn Forest" end where.map=1429 H.hereReset()
+H.run("free") farm(12,500) H.run("stop")
+assert(R.data.usual.where=="hunt" and lineOf("Usual")=="the middle of your last 4 other hunts",lineOf("Usual"))
+GetRealZoneText=function() return "Felwood" end where.map,where.x,where.y=1448,40,40 H.hereReset()
+H.run("free") farm(5,500) H.run("stop")
+assert(R.shown and R.data.usual==nil,"under 10 minutes: no comparison")
+-- Net value, spending, goals.
+d.settings.netValue=true
+d.history[1].spent={repair=200} d.history[1].quest=50
+H.recap(d.history[1])
+assert(R.data.value==2500+50-200 and R.stats[1].total.text:find("net",1,true) and R.lines[1].text.text:find("spent",1,true),R.lines[1].text.text)
+d.settings.netValue=false
+d.mode="Individual" d.mobs={{id="7150",name="Felwood Wolf",goal=3,n=0}} d.items={item(2589,5)} d.rule="All"
+H.run("start") farm(3,100) H.run("stop")
+local goals for _,l in ipairs(R.data.lines) do if l.label=="Goals" then goals=l.text end end
+assert(goals=="1 of 2",goals)
+click(R.again) assert(d.state=="running" and d.mode=="Individual" and d.mobs[1].goal==3 and d.items[1].id==2589)
+H.run("discard") assert(not R.shown and S.shown,"a discarded hunt has no recap") S:Hide()
+d.mode,d.mobs,d.items="Free",{},{}
+-- Too short to save, or turned off: New Hunt as before.
+H.run("free") tick(5) H.run("stop") assert(not R.shown and S.shown) S:Hide()
+d.settings.recap=false
+H.run("free") farm(3,100) H.run("stop") assert(not R.shown and S.shown) S:Hide()
+d.settings.recap=true
+-- In a fight it waits; a new hunt in the meantime wins.
+local fight=true
+InCombatLockdown=function() return fight end
+H.run("free") farm(3,100) H.run("stop")
+assert(not R.shown and not S.shown and said("The recap opens after the fight."))
+fight=false event("PLAYER_REGEN_ENABLED") assert(R.shown)
+fight=true
+H.run("free") farm(3,100) H.run("stop") H.run("free")
+fight=false event("PLAYER_REGEN_ENABLED") assert(not R.shown)
+InCombatLockdown=nil
+farm(2,100)
+-- Opening New Hunt another way closes it.
+H.run("stop") assert(R.shown) S.scripts.OnShow(S) assert(not R.shown)
+-- Auto-finish and a Hardcore death.
+local resting=false
+IsResting=function() return resting end
+d.settings.autoFinish=5
+H.run("free") farm(3,100) resting=true tick(1) tick(301)
+assert(d.state=="setup" and R.shown) resting=false
+d.settings.autoFinish=0
+C_GameRules={IsHardcoreActive=function() return true end}
+H.run("free") farm(3,100) assert(not R.shown) event("PLAYER_DEAD")
+assert(d.state=="setup" and R.shown and R.record.outcome=="Died")
+C_GameRules,IsResting=nil,nil
+H.recapHide()
+
+-- A spot trial: 15 active minutes, then stay, move or nothing to compare with.
+HuntMasterShared=nil
+fresh({mobs={},items={},rule="All",mode="Free"})
+d.settings.idleMinutes=0
+S,R=HuntMasterSetup,HuntMasterRecap
+local T=HuntMasterTracker
+local mini=T.mini.move
+where.x,where.y=40,40 H.hereReset()
+H.learn("7150","Felwood Wolf")
+S:Show() H.refresh() assert(S.try.shown)
+click(S.try)
+assert(d.state=="running" and d.mode=="Free" and H.trialOn() and not S.shown and mini.hit.shown and mini.left.text:find("Trial  15:00",1,true),mini.left.text)
+assert(mini.right.text=="" and mini.color=="dim" and not mini.check.shown)
+farm(5,1000)
+H.timer()
+assert(mini.left.text:find("10:00",1,true) and mini.right.text:find("/h",1,true))
+assert(tipOf(mini.hit):find("Measured=",1,true))
+H.action("pause") tick(600) assert(H.trialOn()) H.action("resume")
+-- It survives a reload.
+reload()
+H.action("resume")
+S,R,T=HuntMasterSetup,HuntMasterRecap,HuntMasterTracker mini=T.mini.move
+assert(H.trialOn())
+SlashCmdList.HUNTMASTER("try") assert(said("A trial is running"))
+farm(9,1000) assert(H.trialOn())
+local msgs=count("Spot trial: ")
+fight=true InCombatLockdown=function() return fight end
+farm(1,1000) tick(1)
+local t=d.session.trial
+assert(t.verdict=="first" and near(t.rate,60000,100) and mini.left.text:find("first spot here",1,true) and mini.color=="good" and mini.check.shown)
+assert(count("Spot trial: ")==msgs,"never in a fight")
+fight=false event("PLAYER_REGEN_ENABLED") InCombatLockdown=nil
+assert(count("Spot trial: ")==msgs+1 and said("no other spot on this continent"))
+farm(5,1000) tick(1) assert(H.stripShown()==false and d.session.trial.hidden,"the result goes after 5 minutes")
+H.run("stop")
+local line for _,l in ipairs(R.data.lines) do if l.label=="Trial" then line=l.text end end
+assert(line and line:find("no other spot",1,true))
+-- With another spot on the continent.
+local function other(gold,secs)
+    secs=secs or 1200
+    HuntMasterShared.spots={{map=1448,x=80,y=80,w=9,hunts=2,seconds=secs,value=gold*10000*secs/3600,coins=0,loot={},xp=0,kills=9,mobs={["7151"]=9},last=server,zone="Felwood"}}
+    H.farmsReset()
+end
+H.learn("7151","Felwood Bear")
+other(5)
+H.run("free") H.try() farm(15,1000) tick(1)
+t=d.session.trial
+assert(t.verdict=="stay" and t.name=="Felwood Bear" and mini.left.text=="Stay: beats your best spot" and mini.right.text:find("6g/h",1,true) and mini.right.text:find("vs",1,true),mini.right.text)
+assert(tipOf(mini.hit):find("Trial: stay here",1,true))
+H.stripClick("RightButton") assert(t.hidden and not mini.hit.shown)
+H.try() assert(H.trialOn() and d.session.trial~=t,"another one")
+T.full:Show() d.expanded=true H.refresh()
+assert(T.try.shown and T.try.text=="End try" and T.move.hit.shown)
+click(T.try) assert(not H.trialOn() and d.session.trial==nil and T.try.text=="Try")
+d.expanded=nil H.refresh()
+H.run("stop") assert(d.history[1].trial==nil)
+other(6.3)
+H.run("free") H.try() farm(15,1000) tick(1)
+assert(d.session.trial.verdict=="stay" and mini.left.text=="Stay: as good as your best","under 10% more is no reason to go")
+H.run("stop")
+other(20,7200)
+H.run("free") H.try() farm(15,1000) tick(1)
+t=d.session.trial
+assert(t.verdict=="move" and mini.color=="accent" and mini.left.text:find("→",1,true) and mini.right.text:find("20g/h",1,true) and not mini.check.shown)
+assert(said("Spot trial: Move: 6g"))
+where.way=nil mini.hit.scripts.OnClick(mini.hit,"LeftButton") assert(where.way and near(where.way.x,.8))
+-- One strip at a time: the better spot line takes over once the result is gone.
+farm(6,1000)
+assert(t.hidden and H.moveShown() and mini.hit.shown and mini.left.text:find("→",1,true) and H.stripTip()==H.moveTip)
+H.try() assert(H.stripTip()==H.trialTip and mini.left.text:find("Trial",1,true))
+H.stripClick("RightButton") H.run("stop")
+-- One big item made most of it; loot from before the trial does not count.
+H.run("free") loot(5001,1) farm(1,0) H.try() farm(14,100) loot(5001,1) farm(1,100) tick(1)
+t=d.session.trial
+assert(near(t.rate,(1500+200000)*4,1000) and t.most:find("Rare Pelt",1,true) and tipOf(mini.hit):find("Mostly one drop",1,true))
+H.run("stop")
+-- XP when the Coach was asked for XP.
+d.coach.want="XP" xpNow=0 event("PLAYER_XP_UPDATE","player")
+H.run("free") H.try()
+for i=1,15 do tick(60) xpNow=i*10 event("PLAYER_XP_UPDATE","player") end
+tick(1)
+assert(d.session.trial.want=="XP" and near(d.session.trial.rate,600,1) and mini.right.text:find("XP/h",1,true),mini.right.text)
+d.coach.want="Gold"
+H.run("stop")
+-- Not in a dungeon, and no message when it is off.
+inst=true
+SlashCmdList.HUNTMASTER("try") assert(d.state=="setup" and said("does not work in dungeons"))
+inst=nil
+d.settings.alertTrial=false
+msgs=count("Spot trial: ")
+H.run("free") H.try() farm(15,1000) tick(1)
+assert(d.session.trial.verdict and count("Spot trial: ")==msgs+1,"only the line at the start")
+H.run("stop") H.recapHide() S:Hide()
+
+-- Settings.
+H.book("Settings")
+local St=HuntMasterJournal.pages.Settings
+for page,k in pairs({Hunting="recap",Alerts="alertTrial"}) do
+    d.settings[k]=false
+    click(St.catButtons[page]) click(St.sections[page].defaults)
+    assert(d.settings[k]==true,k)
+end
+H.closeBook()
+fakeNpcs[7150],fakeNpcs[7151]=nil,nil
+UnitLevel,IsInInstance,C_Map,UiMapPoint,C_SuperTrack,CreateVector2D,GetRealZoneText,OpenWorldMap,LibForeverData,C_Item.GetItemInfoInstant=nil,nil,nil,nil,nil,nil,nil,nil,nil,nil
+pass("5.1: spots at today's prices, conversion, deleting, older hunts as spots; herbs and ore in Find item and the Coach; the recap and its comparisons; spot trials; settings")
 end

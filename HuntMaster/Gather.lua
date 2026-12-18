@@ -154,17 +154,37 @@ function H.nodeInfo(key)
     if not m and not k then return end
     local out={key=key,kind=(k and k.kind) or m.kind,n=0,items={}}
     if m then
-        out.n=m.n
+        out.n,out.tn,out.secs=m.n,m.tn,m.secs
         for iid,q in pairs(m.items) do out.items[iid]=q end
     end
     if k then
         out.n=out.n+k.n
+        out.tn,out.secs=(out.tn or 0)+k.n,(out.secs or 0)+H.activeSecs(s)
         for key2,q in pairs(k.items) do
             local iid=H.itemOf(key2)
             if iid then out.items[iid]=(out.items[iid] or 0)+q end
         end
     end
     return out
+end
+-- Nodes of one type you gather per active hour, over the hunts that had any. Nil until
+-- RATED of them are timed.
+local RATED=5
+function H.nodeRate(key)
+    local info=H.nodeInfo(key)
+    if not info or (info.tn or 0)<RATED or (info.secs or 0)<60 then return end
+    return info.tn*3600/info.secs
+end
+-- Loot value of one node at today's prices.
+function H.nodeWorth(info)
+    local value=0
+    for iid,q in pairs(info.items) do value=value+q*(H.itemWorth(iid) or 0) end
+    return info.n>0 and value/info.n or 0
+end
+-- 2.4 per node, or 1 per 3 nodes.
+function H.perNodeText(per)
+    if per>=1 then return (("%.1f per node"):format(per):gsub("%.0 "," ")) end
+    return (("1 per %.1f nodes"):format(1/per):gsub("%.0 "," "))
 end
 -- Node types known to yield an item: {[itemID]={[key]=true}}.
 function H.nodeIndex()

@@ -4,6 +4,22 @@ All notable changes to HuntMaster. The format follows [Keep a Changelog](https:/
 
 ## [Unreleased]
 
+## [5.1.0] - 2026-12-18
+
+### Added
+- **Hunt recap:** when a hunt is saved, a short summary opens instead of New Hunt: value, kills and XP against your usual there, the best drop, and buttons to hunt again. Settings → Hunting turns it off.
+- **Try a spot** (**Try** in Details, **Try 15m** in New Hunt, or /hm try): measures a place for 15 active minutes, then the tracker says to stay, or names a better spot of yours.
+- **Herbs, ore and leather in the planner:** Find item and the Coach list the nodes you have gathered, with time, waypoint and map.
+- Older hunts saved without a position become spots, placed where their main mob lives (needs LibForeverData).
+
+### Changed
+- Your spots' value follows today's prices instead of the prices on the day of each hunt.
+
+### Fixed
+- Deleting a hunt also takes its kills, loot and value out of your spots, mobs, nodes and dungeons.
+
+Restart the client after updating.
+
 ## [5.0.0] - 2026-12-18
 
 ### Added

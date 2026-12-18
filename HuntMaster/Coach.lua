@@ -101,6 +101,11 @@ function H.coach(f)
                     add({kind="dungeon",id=x.id,name=x.name,zone=x.name,rate=x.perRun*3600/x.runLength,perRun=x.perRun,runLength=x.runLength,
                         src=x.src,dungeonInfo=x.dungeonInfo,uiMap=x.uiMap,goalTime=x.time,
                         basis=(x.runsSeen>0 and ("your "..plural(x.runsSeen,"run")) or "database").."  •  "..H.perRunText(x.perRun)})
+                elseif x.kind=="node" then
+                    if x.pace and (not x.npc or suits(x.npc,want)) then
+                        add({kind="node",id=x.id,name=x.name,zone=x.zone,rate=x.per*x.pace,pace=x.pace,src="you",place=x.place,goalTime=x.time,
+                            deaths=x.npc and H.deathsTo(x.npc) or 0,basis="your "..plural(x.gathered,"node").."  •  "..H.perNodeText(x.per)})
+                    end
                 elseif suits(x.id,want) and not (x.rare and x.src=="db") and not (x.elite and x.src=="db") then
                     add({kind="mob",id=x.id,name=x.name,zone=x.zone,rate=x.per*x.pace,src=x.src,place=H.camp(x.id),goalTime=x.time,
                         deaths=H.deathsTo(x.id),kills=x.kills,
@@ -180,9 +185,11 @@ function H.coachTip(tip,x)
         local pace,src=H.mobPace(x.id)
         tip:AddLine("At "..H.num(pace).." kills/h: "..H.PACE_FROM[src]..".",.56,.6,.66,true)
     end
+    if x.kind=="node" then tip:AddLine("At "..H.num(x.pace).." nodes/h, as you gather them while hunting.",.56,.6,.66,true) end
     if x.src=="db" then tip:AddLine("No drops of yours yet: the real number can differ.",1,.62,.26,true) end
     if (x.deaths or 0)>0 then tip:AddLine("Careful: "..H.deathText(x.deaths)..".",.95,.4,.35,true) end
-    if x.far then tip:AddLine("The trip is unknown: 10 minutes are assumed.",.56,.6,.66,true) end
+    if x.far or (x.kind~="dungeon" and not x.place) then tip:AddLine("The trip is unknown: 10 minutes are assumed.",.56,.6,.66,true) end
+    if x.spot and x.spot.guess then tip:AddLine("Place estimated from its main mob.",.56,.6,.66,true) end
 end
 -- Fills New Hunt with a suggestion, with your time as the timer. Returns an error text.
 function H.coachUse(x)
@@ -201,7 +208,7 @@ function H.coachUse(x)
     else
         local items,mobs={},{}
         if item then items[1]=item end
-        if x.kind~="dungeon" and x.id then mobs[1]={id=x.id,name=x.name,goal=math.max(1,x.kills or 10),n=0} end
+        if x.kind~="dungeon" and x.kind~="node" and x.id then mobs[1]={id=x.id,name=x.name,goal=math.max(1,x.kills or 10),n=0} end
         local rule=x.want=="Item" and "Loot" or minutes>0 and "Time" or "All"
         H.loadPreset({mobs=mobs,items=items,mode="Free",goal=d.goal,rule=rule,minutes=minutes,valueGoal=0})
     end
@@ -223,31 +230,38 @@ local function free()
     for _,g in ipairs(d.items) do if g.n<g.goal then return false end end
     return H.mode()=="Free" or #d.mobs==0
 end
+-- Your best other spot on this continent: {spot, name, zone, rate, gain (rate over the time
+-- with the trip taken off), travel}. o: want, known (seconds it needs), time (seconds).
+function H.betterSpot(o)
+    local map,px,py=H.here()
+    if not map then return end
+    local T,top=o.time,nil
+    for _,spot in ipairs(H.spots()) do
+        local away=spot.map~=map or (spot.x-px)^2+(spot.y-py)^2>HERE*HERE
+        if away and spot.seconds>=o.known and suits(topMob(spot),o.want) and not (H.isHardcore() and deathsAt(spot)>0) then
+            local trip=H.travel(spot.map,spot.x,spot.y)
+            local rate=spotRate(spot,o.want)
+            local gain=trip and trip<T and rate*(T-trip)/T or 0
+            if gain>0 and (not top or gain>top.gain) then
+                top={spot=spot,gain=gain,rate=rate,travel=trip,want=o.want,name=(H.spotName(spot)),zone=spot.zone or H.mapName(spot.map)}
+            end
+        end
+    end
+    return top
+end
 local function best()
     local d=H.db
     local s=d.session
     if d.state~="running" or not s or (s.runs and #s.runs>0) then return end
     if H.activeSecs(s)<EARLY or not H.paceReady() or not free() then return end
-    local map,px,py=H.here()
-    if not map then return end
     local want=d.coach.want=="XP" and not H.maxLevel() and "XP" or "Gold"
     local now=want=="XP" and H.pace("xp") or want=="Gold" and H.valuePace()
     if not now then return end
     local T=math.min(3600,d.deadline and d.deadline-d.elapsed or 3600)
     if T<900 then return end
-    local top
-    for _,spot in ipairs(H.spots()) do
-        local away=spot.map~=map or (spot.x-px)^2+(spot.y-py)^2>HERE*HERE
-        if away and spot.seconds>=KNOWN and suits(topMob(spot),want) and not (H.isHardcore() and deathsAt(spot)>0) then
-            local trip=H.travel(spot.map,spot.x,spot.y)
-            local rate=spotRate(spot,want)
-            local gain=trip and trip<T and rate*(T-trip)/T or 0
-            if gain>0 and (not top or gain>top.gain) then
-                top={spot=spot,gain=gain,rate=rate,travel=trip,want=want,now=now,name=(H.spotName(spot)),zone=spot.zone or H.mapName(spot.map)}
-            end
-        end
-    end
+    local top=H.betterSpot({want=want,known=KNOWN,time=T})
     if not top then return end
+    top.now=now
     local ratio=now>0 and top.gain/now or math.huge
     -- Once shown, it stays until the difference is nearly gone, so it never flickers.
     if ratio>=(hint and WORSE or BETTER) then return top end
@@ -295,6 +309,7 @@ function H.moveTip(tip)
     line("Here, last 15 minutes",H.coachAmount(x.now,x.want).."/h")
     line("The trip",x.travel<60 and "under a minute" or ("~"..H.shortTime(x.travel)))
     line("From",H.group(x.spot.hunts).." hunt"..(x.spot.hunts==1 and "" or "s").."  •  "..H.duration(x.spot.seconds))
+    if x.spot.guess then tip:AddLine("Place estimated from its main mob.",.56,.6,.66,true) end
     tip:AddLine("Click for a waypoint. Right-click to hide it for this hunt. Settings → Tracker turns it off.",.56,.6,.66,true)
 end
 function H.moveClick(button)

@@ -127,3 +127,15 @@ The backlog of features that could be added to HuntMaster after 3.0.5. Backgroun
 - Top mobs and top loot in the compact tracker
 - 2.2-style stat lines with hover details: totals, last 15 minutes, XP sources, coins vs items
 - Journal: Items and Mobs views
+
+## Considered for 5.1
+
+| # | Feature | Effort | Status | Description |
+|---|---|---|---|---|
+| 20 | Hunt recap | M | Done (5.1.0) | A summary after each saved hunt, against your usual there. |
+| 21 | Spot trial | M | Done (5.1.0) | 15 active minutes, then stay or move. |
+| 22 | Herbs and ore in the planner | M | Done (5.1.0) | Gathered nodes in Find item and the Coach. |
+| 23 | Steady or lucky | M | Idea | Tell a spot's steady income from one lucky drop. |
+| 24 | Solo and group apart | M | Idea | Keep pace and spot values from group hunts separate. |
+| 25 | Compare two hunts | S | Idea | Two saved hunts side by side in the Journal. |
+| 26 | Party hunt | L | Idea | See 15. Needs a test in game of addon messages on Forever. |
