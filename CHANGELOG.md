@@ -4,6 +4,18 @@ All notable changes to HuntMaster. The format follows [Keep a Changelog](https:/
 
 ## [Unreleased]
 
+## [5.2.0] - 2026-12-19
+
+### Added
+- **Farm loops:** a planned round through a mob's camps that takes about as long as the mobs need to come back. The tracker's last line and the game's waypoint guide you from stop to stop; click skips a stop, right-click has more.
+- **Where loops come from:** the best loop of your zone by value or XP (Journal → Plan → Loops, or /hm loop), **Loop** for one mob in Find item and Best farms, or **From this hunt**: the places where you really killed.
+- **On the maps:** numbered stops and the way between them on the world map, and the next three stops on the minimap.
+- **Loops learn:** how long mobs really take to come back, and your own fight and walking times. When a clearly better round is found after a lap, the tracker offers it; nothing changes by itself.
+- **Saved loops** for all your characters, with laps, best lap, kills and value per hour at today's prices. The Coach suggests them too, and the recap shows your laps.
+- Settings → Planner → Farm loops: world map, minimap and better plans, each on or off.
+
+Restart the client after updating.
+
 ## [5.1.0] - 2026-12-18
 
 ### Added

@@ -3,7 +3,7 @@ local _,H=...
 -- beats your best other spot on this continent, the trip there counted. The hunt goes on.
 -- session.trial = {from, coins, xp, loot (what the hunt had when it began), want, and once
 -- done: at, rate, verdict ("stay", "move" or "first"), name, there, travel, map, x, y, most}.
--- Also the strip both this and the better spot line use (the tracker's last line).
+-- Also the strip that a farm loop, this and the better spot line share (the tracker's last line).
 local LENGTH=900       -- active seconds
 local KNOWN=600        -- seconds another spot needs to be compared with
 local BETTER=1.1       -- move only for this much more, the trip included
@@ -108,19 +108,29 @@ local function shown()
 end
 
 ---------------------------------------------------------------- The strip
--- The trial while there is one, else the better spot line.
-function H.stripShown() return shown()~=nil or H.moveShown() end
+-- The loop you walk first, then the trial, else the better spot line.
+function H.stripShown() return H.loopShown() or shown()~=nil or H.moveShown() end
+-- The trial as one line: "Trial  9:12 left", "24g/h".
+function H.trialLine()
+    local t=shown()
+    if not t then return end
+    if not t.verdict then
+        local took=H.db.elapsed-t.from
+        return "Trial  "..clock(LENGTH-took).." left",took>=60 and text(made(t)*3600/took,t.want) or ""
+    end
+    return "Trial: "..(t.verdict=="move" and "move to "..t.name or t.verdict=="stay" and "stay here" or "first spot here"),text(t.rate,t.want)
+end
 -- left, right, color name, whether it is good news (a check mark).
 function H.stripText()
+    if H.loopShown() then return H.loopText() end
     local t=shown()
     if not t then
         local l,r=H.moveText()
         return l,r,"accent"
     end
     if not t.verdict then
-        local took=H.db.elapsed-t.from
-        local rate=took>=60 and text(made(t)*3600/took,t.want) or ""
-        return "Trial  "..clock(LENGTH-took).." left",rate,"dim"
+        local l,r=H.trialLine()
+        return l,r,"dim"
     end
     local here=text(t.rate,t.want)
     if t.verdict=="move" then return "→  "..t.name,text(t.there,t.want)..H.U.paint("dim","  •  "..(t.travel<60 and "here" or H.shortTime(t.travel))),"accent" end
@@ -152,10 +162,12 @@ function H.trialTip(tip)
     tip:AddLine((t.verdict=="move" and "Click for a waypoint. " or "").."Right-click hides this.",dim[1],dim[2],dim[3],true)
 end
 function H.stripTip()
+    if H.loopShown() then return H.loopTip end
     if shown() then return H.trialTip end
     if H.moveHint() then return H.moveTip end
 end
-function H.stripClick(button)
+function H.stripClick(button,owner)
+    if H.loopShown() then return H.loopClick(button,owner) end
     local t=shown()
     if not t then return H.moveClick(button) end
     if button=="RightButton" then H.trialStop()

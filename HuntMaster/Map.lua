@@ -1,18 +1,22 @@
 local _,H=...
 -- World map pins: your farming spots (a coin sized by value per hour), the spawns of the
--- running hunt's targets, and the spawns of the mob picked in the Planner. Pins are shown
--- only on the map they belong to. H.mapPins builds the list; the provider draws it.
+-- running hunt's targets, the spawns of the mob picked in the Planner, and the stops of a
+-- farm loop with the way between them. Pins are shown only on the map they belong to.
+-- H.mapPins builds the list; the provider draws it.
 local TEMPLATE="HuntMasterPinTemplate"
 local MAX_PINS=300
 local PIN_SCALE=1.5
 local COIN="Interface\\MoneyFrame\\UI-GoldIcon"
 local DOT="Interface\\CHARACTERFRAME\\TempPortraitAlphaMask"
 local COLORS={target={.45,.85,.55},preview={1,.76,.3}}
+local NEXT,REST={1,.76,.3},{.62,.7,.8}
 local FRAME_LEVEL="PIN_FRAME_LEVEL_AREA_POI"
 
 -- The mob shown by the Planner's Map button: {id, name}.
 function H.setPreview(id,name)
     H.preview=id and {id=id,name=name} or nil
+    -- One thing from the Planner at a time.
+    if id then H.setLoopPreview(nil) end
     H.mapRefresh()
 end
 
@@ -33,7 +37,26 @@ local function targets()
     end
     return out
 end
--- Every pin for one map: {kind="spot"|"target"|"preview", x, y (percent), size, ...}.
+-- The loop drawn on a map: the one you walk, else the one picked in the Planner.
+local function loopOn(map)
+    local l=H.db.settings.loopMap and H.loopDrawn()
+    return l and l.map==map and l or nil
+end
+-- The way of a loop on a map: { {x1, y1, x2, y2 (percent), next (the way to the next stop)} }.
+function H.mapLines(map)
+    local l=loopOn(map)
+    local out={}
+    for i,s in ipairs(l and #l.stops>1 and l.stops or {}) do
+        local j=i%#l.stops+1
+        -- Two stops are one line, there and back.
+        if not (#l.stops==2 and i==2) then
+            local to=l.dir and (l.dir>0 and j or i)
+            out[#out+1]={s.x,s.y,l.stops[j].x,l.stops[j].y,next=to~=nil and (to==l.i or #l.stops==2)}
+        end
+    end
+    return out
+end
+-- Every pin for one map: {kind="loop"|"spot"|"target"|"preview", x, y (percent), size, ...}.
 function H.mapPins(map)
     local d=H.db
     local S=d.settings
@@ -47,6 +70,10 @@ function H.mapPins(map)
             if full() then return end
             out[#out+1]={kind=kind,map=map,x=points[i],y=points[i+1],size=size,id=id,name=name or m.name}
         end
+    end
+    local l=loopOn(map)
+    for i,s in ipairs(l and l.stops or {}) do
+        out[#out+1]={kind="loop",map=map,x=s.x,y=s.y,size=1,name=s.name,loop=l,stop=s,i=i,next=l.i==i}
     end
     if S.mapPreview and H.preview then spawns("preview",H.preview.id,H.preview.name,1) end
     if S.mapSpots then
@@ -71,12 +98,24 @@ HuntMasterPinMixin=CreateFromMixins and MapCanvasPinMixin and CreateFromMixins(M
 local P=HuntMasterPinMixin
 function P:OnAcquired(data,x,y)
     self.data=data
-    if self.UseFrameLevelType then self:UseFrameLevelType(FRAME_LEVEL,data.kind=="spot" and 1 or 0) end
+    if self.UseFrameLevelType then self:UseFrameLevelType(FRAME_LEVEL,data.kind=="loop" and 2 or data.kind=="spot" and 1 or 0) end
     local icon=self.Icon
+    if data.kind=="loop" and not self.number then
+        self.number=self:CreateFontString(nil,"OVERLAY","GameFontHighlightSmall")
+        self.number:SetPoint("CENTER",0,0)
+        self.number:SetTextColor(.05,.07,.1)
+        self.number:SetShadowColor(0,0,0,0)
+    end
+    if self.number then self.number:SetText(data.kind=="loop" and tostring(data.i) or "") end
     if data.kind=="spot" then
         icon:SetTexture(COIN)
         icon:SetVertexColor(1,1,1)
         self:SetSize(16,16)
+    elseif data.kind=="loop" then
+        local c=data.next and NEXT or REST
+        icon:SetTexture(DOT)
+        icon:SetVertexColor(c[1],c[2],c[3])
+        self:SetSize(data.next and 18 or 15,data.next and 18 or 15)
     else
         local c=COLORS[data.kind]
         icon:SetTexture(DOT)
@@ -99,7 +138,20 @@ end
 -- Hover text for a pin's data, for the tooltip and the tests.
 function H.pinTip(tip,data)
     local dim={.56,.6,.66}
-    if data.kind=="spot" then
+    if data.kind=="loop" then
+        local s,l=data.stop,data.loop
+        tip:SetText("Stop "..data.i.." of "..#l.stops,1,1,1)
+        local list={}
+        for id,n in pairs(s.ids) do list[#list+1]={id=id,n=n} end
+        table.sort(list,function(a,b) if a.n~=b.n then return a.n>b.n end return a.id<b.id end)
+        for i=1,math.min(4,#list) do
+            local id=list[i].id
+            tip:AddDoubleLine(H.db.names[id] or H.dbName(id) or s.name,"×"..list[i].n,.8,.8,.8,1,1,1)
+        end
+        -- Only a loop you walk has a next stop.
+        tip:AddLine(l.i and (data.next and "Your next stop. Right-click: drop it from the loop." or "Click: go here next. Right-click: drop it from the loop.")
+            or "Click: waypoint.",dim[1],dim[2],dim[3],true)
+    elseif data.kind=="spot" then
         local spot=data.spot
         local name=H.spotName(spot)
         local v,xp,k=H.spotRates(spot)
@@ -132,7 +184,12 @@ function P:OnMouseLeave() if GameTooltip then GameTooltip:Hide() end end
 -- Spot: left loads its preset (only while no hunt runs), right sets a waypoint. Dots: waypoint.
 function H.pinClick(data,button)
     local d=H.db
-    if data.kind=="spot" then
+    if data.kind=="loop" and data.loop.i then
+        if button=="RightButton" then
+            local err=H.loopDrop(data.i)
+            if err then H.say(err) end
+        else H.loopTo(data.i) end
+    elseif data.kind=="spot" then
         local spot=data.spot
         if button~="RightButton" and spot.config then
             if d.state~="setup" then H.say("Stop the running hunt first, then load this spot.") return end
@@ -153,7 +210,44 @@ function P:OnClick(button) if self.data then H.pinClick(self.data,button) end en
 local provider,added,signature
 local function on()
     local S=H.db.settings
-    return S.mapSpots or S.mapTargets or S.mapPreview
+    return S.mapSpots or S.mapTargets or S.mapPreview or S.loopMap
+end
+-- The lines between stops: on a frame over the map's art and under its pins. Their width is
+-- kept the same on screen at every zoom.
+local board,lines=nil,{}
+local function thin(map)
+    local scale=map.GetCanvasScale and map:GetCanvasScale()
+    scale=type(scale)=="number" and scale>0 and scale or 1
+    for _,t in ipairs(lines) do if t:IsShown() then t:SetThickness((t.next and 3 or 2)/scale) end end
+end
+local function noLines() for _,t in ipairs(lines) do t:Hide() end end
+local function drawLines(map,list)
+    if #list==0 then noLines() return end
+    local canvas=map.GetCanvas and map:GetCanvas()
+    if not canvas then return end
+    if not board then
+        board=CreateFrame("Frame",nil,canvas)
+        board:SetAllPoints(canvas)
+    end
+    local levels=map.GetPinFrameLevelsManager and map:GetPinFrameLevelsManager()
+    local level=levels and levels.GetValidFrameLevel and levels:GetValidFrameLevel(FRAME_LEVEL)
+    if type(level)=="number" then board:SetFrameLevel(math.max(1,level-1)) end
+    local w,h=canvas:GetWidth(),canvas:GetHeight()
+    for i,e in ipairs(list) do
+        local t=lines[i]
+        if not t then
+            t=board:CreateLine(nil,"OVERLAY")
+            lines[i]=t
+        end
+        local c=e.next and NEXT or REST
+        t.next=e.next
+        t:SetColorTexture(c[1],c[2],c[3],e.next and .9 or .55)
+        t:SetStartPoint("TOPLEFT",canvas,e[1]*w/100,-e[2]*h/100)
+        t:SetEndPoint("TOPLEFT",canvas,e[3]*w/100,-e[4]*h/100)
+        t:Show()
+    end
+    for i=#list+1,#lines do lines[i]:Hide() end
+    thin(map)
 end
 local function build()
     if provider or not (CreateFromMixins and MapCanvasDataProviderMixin) then return provider end
@@ -161,6 +255,11 @@ local function build()
     function provider:RemoveAllData()
         local map=self:GetMap()
         if map then map:RemoveAllPinsByTemplate(TEMPLATE) end
+        noLines()
+    end
+    function provider:OnCanvasScaleChanged()
+        local map=self:GetMap()
+        if map then thin(map) end
     end
     function provider:RefreshAllData()
         self:RemoveAllData()
@@ -168,6 +267,7 @@ local function build()
         if not map or not on() then return end
         local id=map:GetMapID()
         for _,p in ipairs(H.mapPins(id)) do map:AcquirePin(TEMPLATE,p,p.x/100,p.y/100) end
+        drawLines(map,H.mapLines(id))
     end
     return provider
 end
@@ -189,8 +289,10 @@ function H.mapTick()
     local d=H.db
     local S=d.settings
     local spots=H.shared and H.shared.spots or {}
+    local l=H.loopDrawn()
     local sig=table.concat({d.state,#d.mobs,#d.items,#spots,H.preview and H.preview.id or "",
-        tostring(S.mapSpots),tostring(S.mapTargets),tostring(S.mapPreview),tostring(S.useDatabase)},"|")
+        tostring(S.mapSpots),tostring(S.mapTargets),tostring(S.mapPreview),tostring(S.useDatabase),
+        tostring(S.loopMap),l and tostring(l.stops) or "",l and #l.stops or 0,l and l.i or 0,l and l.dir or 0},"|")
     if sig~=signature then
         signature=sig
         provider:RefreshAllData()

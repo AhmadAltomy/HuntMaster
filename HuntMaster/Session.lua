@@ -72,7 +72,8 @@ function H.migrate(d)
     d.coach=d.coach or {minutes=60,want="Gold"}
     d.settings.alertSpot=nil
     -- 5.1.0: session.trial (a spot trial) starts unset.
-    d.version=12
+    -- 5.2.0: so does session.loop (a farm loop); a hunt's positions also count visits.
+    d.version=13
 end
 -- A corpse node "m<id>" whose corpses were never looted first (looted + nodes <= kills)
 -- and that is no plain skinning: ore or herbs from a corpse, or items the mob also drops
@@ -143,7 +144,9 @@ H.DEFAULTS={opacity=94,scale=100,density="Comfortable",showRate=true,showXP=true
     -- 5.0.0
     coachLine=true,moveLine="Auto",alertMove=true,deaths=true,
     -- 5.1.0
-    recap=true,alertTrial=true}
+    recap=true,alertTrial=true,
+    -- 5.2.0
+    loopMap=true,loopMini=true,loopTune=true}
 local keys={"mobs","items","mode","goal","rule","minutes","valueGoal"}
 function H.config()
     local out={}
@@ -246,6 +249,7 @@ function H.archive(skipEmpty)
     if not s or d.saved==s.id then return end
     if skipEmpty and empty(s,d) then return end
     if H.closeRun then H.closeRun(s) end
+    if H.loopArchive then H.loopArchive(s) end
     local r=H.copy(s)
     local left=d.continued and 0 or H.remaining()
     r.finish,r.seconds,r.kills=H.now(),d.elapsed,H.stats().total

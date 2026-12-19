@@ -1,20 +1,25 @@
 local _,H=...
 local U=H.U
 -- Journal → Plan: Coach (the best three hunts for your time), Find item (what yields it and how long your goal takes), Best farms
--- (what pays most near your level) and My spots (where you hunted, best first). The
--- buttons below act on the selected row: Hunt, Go (waypoint) and Map.
-local VIEWS={"Coach","Find item","Best farms","My spots"}
+-- (what pays most near your level), My spots (where you hunted, best first) and Loops (a
+-- planned round through a zone, and the ones you saved). The buttons below act on the
+-- selected row: Hunt, Loop, Go (waypoint) and Map.
+local VIEWS={"Coach","Find item","Best farms","My spots","Loops"}
+local VIEW_W={46,62,72,64,50}
 local VIEW_TIP={Coach={"Coach","The best three hunts for the time you have, the trip included."},
     ["Find item"]={"Find item","What yields an item (mobs, dungeons, and the nodes you have gathered), how often, and how long your goal takes at your pace."},
     ["Best farms"]={"Best farms","Mobs near your level by loot value per hour, at your prices and pace."},
-    ["My spots"]={"My spots","Where your saved hunts happened, best value per hour first."}}
+    ["My spots"]={"My spots","Where your saved hunts happened, best value per hour first."},
+    Loops={"Loops","A round that takes about as long as the mobs need to come back: the best one of this zone, one from your hunt, and the ones you saved."}}
 local SRC_TIP={you="From your own kills.",mixed="Your kills blended with the database.",db="From the database (LibForeverData): no drops of yours yet."}
 local GOAL=20
 local LIST_Y=126
 local X=310 -- where each view's controls start, right of the views
 local CARD_Y,CARD_H=142,74
+local LOOP_Y=192 -- the saved loops, under the card of this zone's loop
 local TIMES={["30m"]=30,["1h"]=60,["2h"]=120,Open=0}
 local ROW=20
+local USE_TIP={"Use","Fills New Hunt with this hunt, and your time as the timer. Nothing starts until you click Start Hunt."}
 
 local function tag(src)
     if src=="db" then return U.paint("dim"," db") end
@@ -32,9 +37,10 @@ function H.buildPlan(pl,open)
     local draw
     local function redraw() if H.redraw then H.redraw() end end
 
-    pl.views=U.at(U.segment(pl,74,22,VIEWS,function() return pl.view end,function(v)
+    pl.views=U.at(U.segment(pl,VIEW_W,22,VIEWS,function() return pl.view end,function(v)
         pl.view,pl.sel=v,nil
-        for _,l in ipairs({pl.find,pl.farms,pl.spots,pl.pick}) do l:top() end
+        pl.sure=nil
+        for _,l in ipairs({pl.find,pl.farms,pl.spots,pl.pick,pl.loops}) do l:top() end
         redraw()
     end,VIEW_TIP),pl,10,66)
     pl.sub=U.at(U.text(pl,"small","dim"),pl,10,96)
@@ -160,11 +166,13 @@ function H.buildPlan(pl,open)
         c.total=U.right(U.text(c,"number","gold","RIGHT",130),c,158,16)
         c.per=U.right(U.text(c,"small","dim","RIGHT",130),c,158,38)
         c.use=U.right(U.button(c,66,22,"Use",function()
-            local err=c.value and H.coachUse(c.value)
+            local x=c.value
+            local err=x and H.coachUse(x)
             if err then H.say(err) return end
+            if x and x.loop then return end
             H.refresh()
             open("Goals")
-        end,{"Use","Fills New Hunt with this hunt, and your time as the timer. Nothing starts until you click Start Hunt."},"primary"),c,78,26)
+        end,USE_TIP,"primary"),c,78,26)
         c.go=U.right(U.button(c,60,22,"Go",function()
             local x=c.value
             if not x then return end
@@ -196,6 +204,8 @@ function H.buildPlan(pl,open)
                 local total,per=H.coachTotal(x,d.coach.minutes)
                 c.total:SetText(total)
                 c.per:SetText(per)
+                c.use:SetText(x.loop and "Start" or "Use")
+                c.use.tip=x.loop and {"Start","Walks this loop, in the running hunt or a new Free hunt."} or USE_TIP
                 c.go:SetText(x.kind=="dungeon" and "Map" or "Go")
                 c.go.tip=x.kind=="dungeon" and {"Map","Opens the dungeon's map."} or {"Go","Sets the waypoint arrow to it."}
                 U.enable(c.go,x.place~=nil or x.uiMap~=nil)
@@ -209,6 +219,33 @@ function H.buildPlan(pl,open)
                 or "Drag an item into the box above, shift-click one, or type its name, then Find.")
             or H.lfd() and not H.dbReady() and "Reading the database…"
             or "Nothing to suggest yet. Save a few hunts of 10 minutes or more, or install LibForeverData (Polestar) for mobs you have not killed.")
+    end
+
+    ------------------------------------------------------------ Loops: this zone's, or one from your hunt
+    pl.loopWant="Gold"
+    pl.loopSeg=U.segment(pl,56,22,{"Value/h","XP/h"},function() return pl.loopWant=="XP" and "XP/h" or "Value/h" end,
+        function(v) pl.loopWant=v=="XP/h" and "XP" or "Gold" H.setLoopPreview(nil) redraw() end,
+        {["Value/h"]={"Value per hour","The round with the most loot value, at your prices."},
+         ["XP/h"]={"XP per hour","The round with the most experience. Only mobs you have killed: XP is not in the database."}})
+    pl.fromHunt=U.button(pl,96,22,"From this hunt",function() H.loopGo({kind="hunt"}) end,
+        {"Loop from this hunt","A round through the places where you killed in this hunt. Needs 3 places, and no database."})
+    local z=CreateFrame("Frame",nil,pl,"BackdropTemplate")
+    z:SetHeight(62)
+    U.skin(z,"raised","line")
+    z.name=U.at(U.text(z,"normal","text"),z,12,9)
+    z.what=U.at(U.text(z,"small","text"),z,12,28)
+    z.note=U.at(U.text(z,"small","dim"),z,12,44)
+    z.start=U.right(U.button(z,66,22,"Start",function()
+        local err=z.value and H.loopStart(z.value)
+        if err then H.say(err) end
+    end,{"Start","Walks this loop, in the running hunt or a new Free hunt. The last line of the tracker guides you."},"primary"),z,78,20)
+    z.map=U.right(U.button(z,60,22,"Map",function()
+        if z.value then H.setLoopPreview(z.value) H.openMap(z.value.map) end
+    end,{"Map","Shows the stops and the way on the world map."}),z,12,20)
+    pl.zone=z
+    local function loopLine(p)
+        return table.concat({#p.stops.." stops","~"..H.shortTime(p.plan.lap).." a lap","~"..H.num(p.plan.kills).." kills/h",
+            p.plan.value>0 and "~"..H.short(p.plan.value).."/h" or nil},"  •  ")..(p.want=="XP" and p.plan.xp>0 and "  •  ~"..H.num(p.plan.xp).." XP/h" or "")
     end
 
     ------------------------------------------------------------ Lists
@@ -276,16 +313,35 @@ function H.buildPlan(pl,open)
         {268,60,"RIGHT","Time",true},{200,64,"RIGHT","Value/h",true},{136,60,"RIGHT","XP/h",true},{78,54,"RIGHT","Kills/h",true},
         {4,70,"RIGHT","Last",true}})
 
+    pl.loops=U.at(U.list(pl,9,ROW,680,function(r)
+        selectable(r)
+        r.name=U.flex(r,6,470)
+        r.zone=U.rcell(r,362,104,"LEFT","small","dim")
+        r.stops=U.rcell(r,312,44)
+        r.laps=U.rcell(r,268,40)
+        r.best=U.rcell(r,208,56)
+        r.kills=U.rcell(r,148,56)
+        r.vh=U.rcell(r,78,64,"RIGHT","small","gold")
+        r.last=U.rcell(r,4,70,"RIGHT","small","dim")
+    end),pl,10,LOOP_Y)
+    pl.loopHead=U.columns(pl.loops,{{6,200,"LEFT","Saved loops"},{362,104,"LEFT","Zone",true},{312,44,"RIGHT","Stops",true},{268,40,"RIGHT","Laps",true},
+        {208,56,"RIGHT","Best lap",true},{148,56,"RIGHT","Kills/h",true},{78,64,"RIGHT","Value/h",true},{4,70,"RIGHT","Last",true}})
+
     ------------------------------------------------------------ Footer
     pl.status=U.text(pl,"small","dim")
     pl.status:SetPoint("BOTTOMLEFT",pl,"BOTTOMLEFT",10,18)
     local function selected()
-        local l=pl.view=="Best farms" and pl.farms or pl.view=="My spots" and pl.spots or pl.find
+        local l=pl.view=="Best farms" and pl.farms or pl.view=="My spots" and pl.spots or pl.view=="Loops" and pl.loops or pl.find
         for _,x in ipairs(l.data or {}) do if x.key==pl.sel then return x end end
     end
     pl.selected=selected
     -- Hunt: adds the mob (and the item goal) to New Hunt, or to the running hunt.
     local function hunt(x)
+        if x.loop then
+            local err=H.loopStart(x.loop,x.loop)
+            if err then H.say(err) end
+            return
+        end
         local dungeon=x.kind=="dungeon"
         if pl.view=="My spots" or (dungeon and pl.view=="Best farms") then
             local config=dungeon and x.dungeonInfo and x.dungeonInfo.config or x.spot and x.spot.config
@@ -314,11 +370,13 @@ function H.buildPlan(pl,open)
         if d.state=="setup" then open("Goals") else H.editHunt() end
     end
     local function go(x)
-        if x.spot then H.waypoint(x.spot.map,x.spot.x,x.spot.y,x.name)
+        if x.loop then H.waypoint(x.loop.map,x.loop.stops[1].x,x.loop.stops[1].y,x.name)
+        elseif x.spot then H.waypoint(x.spot.map,x.spot.x,x.spot.y,x.name)
         else H.goTo(x.id,x.name) end
     end
     local function map(x)
-        if x.kind=="dungeon" then H.openMap(x.uiMap)
+        if x.loop then H.setLoopPreview(x.loop) H.openMap(x.loop.map)
+        elseif x.kind=="dungeon" then H.openMap(x.uiMap)
         elseif x.spot then H.openMap(x.spot.map)
         else H.showOnMap(x.id,x.name) end
     end
@@ -330,6 +388,15 @@ function H.buildPlan(pl,open)
     pl.map=act(10,56,"Map",map,{"Map","Opens the world map where it lives, with its spawns marked."})
     pl.go=act(70,56,"Go",go,{"Go","Sets the waypoint arrow to where it lives, near you first."})
     pl.hunt=act(130,70,"Hunt",hunt,{"Hunt","Adds it to New Hunt (or the running hunt) with a kill goal for your amount."},"primary")
+    pl.loop=act(206,56,"Loop",function(x) H.loopGo({kind="mob",id=x.id}) end,
+        {"Loop","Plans a round through this mob's camps that takes about as long as it needs to come back, and starts it: in the running hunt, or a new Free hunt."})
+    -- A saved loop goes after a second click.
+    pl.drop=act(206,56,"Delete",function(x)
+        if pl.sure~=x.key then pl.sure=x.key draw() return end
+        pl.sure,pl.sel=nil,nil
+        H.loopDelete(x.loop)
+        draw()
+    end,{"Delete","Forgets this saved loop. Your hunts stay."})
     -- Chase: the item shown in Find item, tried for with or without a hunt (Journal → Goals).
     pl.chase=U.button(pl,64,22,"Chase",function()
         if not pl.item then return end
@@ -338,7 +405,7 @@ function H.buildPlan(pl,open)
         H.say("Chasing "..(c.link or c.name)..". Journal → Goals shows your tries and luck.")
         open("Chases")
     end,{"Chase","Counts every try at this item across hunts and characters: your chance by now, and a celebration when it drops."})
-    pl.chase:SetPoint("BOTTOMRIGHT",pl,"BOTTOMRIGHT",-206,12)
+    pl.chase:SetPoint("BOTTOMRIGHT",pl,"BOTTOMRIGHT",-266,12)
 
     ------------------------------------------------------------ Drawing
     local function status()
@@ -519,10 +586,62 @@ function H.buildPlan(pl,open)
             mark(r,x)
         end,"No spots yet. Finish a hunt and it appears here: spots outside, dungeons from their runs.")
     end
+    local function drawLoops()
+        local want=pl.loopWant=="XP" and not H.maxLevel() and "XP" or "Gold"
+        local p,why=H.zoneLoop(want)
+        z.value=p
+        local map=H.here()
+        z.name:SetText("Best loop"..(map and H.mapName(map) and " in "..H.mapName(map) or " of this zone"))
+        z.what:SetText(p and loopLine(p) or why or "")
+        -- Who is on it, most first.
+        local n,list={},{}
+        for _,s in ipairs(p and p.stops or {}) do
+            if not n[s.name] then list[#list+1]=s.name end
+            n[s.name]=(n[s.name] or 0)+1
+        end
+        table.sort(list,function(a,b) if n[a]~=n[b] then return n[a]>n[b] end return a<b end)
+        while #list>3 do table.remove(list) end
+        z.note:SetText(p and "Estimated. "..table.concat(list,", ") or "")
+        U.enable(z.start,p~=nil)
+        U.enable(z.map,p~=nil)
+        pl.fromHunt:SetShown(d.state~="setup")
+        U.enable(pl.fromHunt,H.loopPlaces()>=3)
+        pl.loopSeg:refresh()
+        U.enable(pl.loopSeg.buttons[2],not H.maxLevel())
+        local rows={}
+        for _,l in ipairs(H.loops()) do
+            local v,xp,k=H.spotRates(l)
+            rows[#rows+1]={key="loop"..l.id,loop=l,name=l.name,v=v,xp=xp,k=k}
+        end
+        pl.loops:set(rows,function(r,x)
+            local l=x.loop
+            r.name:SetText(x.name)
+            r.zone:SetText(l.zone or "—")
+            r.stops:SetText(#l.stops)
+            r.laps:SetText(H.group(l.laps))
+            r.best:SetText(l.best and H.lapText(l.best) or "—")
+            r.kills:SetText(l.seconds>=60 and H.num(x.k) or "—")
+            r.vh:SetText(l.seconds>=60 and H.short(x.v) or "—")
+            r.last:SetText(l.last and H.ago(H.now()-l.last) or "")
+            r.enter=function(self) U.tooltip(self,function(tip)
+                local function line(k,v,g) tip:AddDoubleLine(k,v,.8,.8,.8,1,g and .84 or 1,g and .3 or 1) end
+                tip:SetText(x.name.." loop",1,1,1)
+                if l.zone then tip:AddLine(l.zone,.56,.6,.66) end
+                line("Planned","~"..H.lapText(l.plan.lap).." a lap")
+                line("Walked",H.group(l.laps).." lap"..(l.laps==1 and "" or "s").."  •  "..H.duration(l.seconds))
+                if l.seconds>=60 then
+                    line("Value",H.short(x.v).."/h",true)
+                    if x.xp>0 then line("XP",H.num(x.xp).."/h") end
+                end
+                if l.char then line("Saved by",H.charName(l.char)) end
+            end) end
+            mark(r,x)
+        end,"No saved loops yet. Right-click the loop in the tracker, or use the recap after a hunt, to keep one.")
+    end
     draw=function()
         H.dbStart()
         local v=pl.view
-        local find,farms,spots,coach=v=="Find item",v=="Best farms",v=="My spots",v=="Coach"
+        local find,farms,spots,coach,loops=v=="Find item",v=="Best farms",v=="My spots",v=="Coach",v=="Loops"
         local box=find or (coach and d.coach.want=="Item")
         local cards=coach and not (box and pl.picks)
         for _,w in ipairs({input,pl.amount,pl.findButton}) do w:SetShown(box) end
@@ -540,6 +659,9 @@ function H.buildPlan(pl,open)
         for _,c in ipairs(pl.farmHead) do c:SetShown(farms) end
         pl.spots:SetShown(spots)
         for _,c in ipairs(pl.spotHead) do c:SetShown(spots) end
+        for _,w in ipairs({pl.loops,pl.zone,pl.loopSeg,pl.fromHunt}) do w:SetShown(loops) end
+        for _,c in ipairs(pl.loopHead) do c:SetShown(loops) end
+        pl.sub:SetShown(not loops)
         pl.views:refresh()
         pl.bandSeg:refresh()
         pl.sortSeg:refresh()
@@ -550,7 +672,7 @@ function H.buildPlan(pl,open)
             pl.wantSeg:refresh()
             U.enable(pl.wantSeg.buttons[2],not H.maxLevel())
             drawCoach()
-        elseif box then drawFind() elseif farms then drawFarms() else drawSpots() end
+        elseif box then drawFind() elseif farms then drawFarms() elseif loops then drawLoops() else drawSpots() end
         local x=selected()
         local dungeon=x and x.kind=="dungeon"
         U.enable(pl.hunt,x~=nil)
@@ -558,11 +680,18 @@ function H.buildPlan(pl,open)
         U.enable(pl.go,x~=nil and not dungeon and not nowhere)
         U.enable(pl.map,x~=nil and (not dungeon or x.uiMap~=nil) and not nowhere)
         pl.chase:SetShown(find and pl.item~=nil and not pl.picks)
+        pl.loop:SetShown((find and not pl.picks) or farms)
+        U.enable(pl.loop,x~=nil and not x.kind and not x.dungeon and H.lfd()~=nil)
+        pl.drop:SetShown(loops)
+        U.enable(pl.drop,x~=nil)
+        pl.drop:SetText(x and pl.sure==x.key and "Sure?" or "Delete")
+        pl.status:SetWidth(pl.iw-(pl.chase:IsShown() and 344 or 270))
         local chased=pl.item and H.chase(pl.item.id)
         U.enable(pl.chase,pl.item~=nil and not (chased and not chased.done))
         local load=spots or (farms and dungeon)
-        pl.hunt:SetText(load and "Load" or "Hunt")
-        pl.hunt.tip=load and {"Load","Loads the best hunt here into New Hunt."}
+        pl.hunt:SetText(loops and "Start" or load and "Load" or "Hunt")
+        pl.hunt.tip=loops and {"Start","Walks this loop, in the running hunt or a new Free hunt."}
+            or load and {"Load","Loads the best hunt here into New Hunt."}
             or x and x.kind=="node" and {"Hunt","Adds the item goal to New Hunt, or to the running hunt."}
             or {"Hunt","Adds it to New Hunt (or the running hunt) with a kill goal for your amount."}
         status()
@@ -604,7 +733,13 @@ function H.buildPlan(pl,open)
         pl.none:SetWidth(iw)
         U.right(pl.sortSeg,pl,10,66)
         pl.sub:SetWidth(iw)
-        pl.status:SetWidth(iw-290)
+        pl.iw=iw
+        U.right(pl.loopSeg,pl,10,66)
+        U.right(pl.fromHunt,pl,128,66)
+        U.at(pl.zone,pl,10,96)
+        pl.zone:SetWidth(iw)
+        for _,t in ipairs({z.name,z.what,z.note}) do t:SetWidth(iw-12-160) end
+        pl.loops:resize(iw,math.floor((h-LOOP_Y-44)/ROW))
         local rows=math.floor((h-LIST_Y-44)/ROW)
         for _,l in ipairs({pl.find,pl.pick,pl.farms,pl.spots}) do l:resize(iw,rows) end
     end

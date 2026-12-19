@@ -115,15 +115,19 @@ function U.icon(parent,size,texture,click,tip)
     return b
 end
 -- A row of buttons where exactly one is selected.
+-- w: the width of every button, or a list with the width of each.
 function U.segment(parent,w,h,options,get,set,tips)
     local g=CreateFrame("Frame",nil,parent)
-    g:SetSize(#options*(w-1)+1,h)
     g.buttons={}
+    local x=0
     for i,o in ipairs(options) do
-        local b=U.button(g,w,h,o,function() set(o) g:refresh() end,tips and tips[o])
-        b:SetPoint("TOPLEFT",g,"TOPLEFT",(i-1)*(w-1),0)
+        local bw=type(w)=="table" and w[i] or w
+        local b=U.button(g,bw,h,o,function() set(o) g:refresh() end,tips and tips[o])
+        b:SetPoint("TOPLEFT",g,"TOPLEFT",x,0)
         g.buttons[i]=b
+        x=x+bw-1
     end
+    g:SetSize(x+1,h)
     function g:refresh()
         local v=get()
         for i,o in ipairs(options) do U.select(self.buttons[i],o==v) end

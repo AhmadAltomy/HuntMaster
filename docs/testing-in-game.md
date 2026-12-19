@@ -10,6 +10,22 @@ The Lua simulations in `tests/` run the whole addon against stubbed game APIs, b
 
 ## Pending checks by version
 
+### 5.2.0
+
+**Restart the client** (new files). Turn on `/console scriptErrors 1`.
+
+- log in: no Lua error; your hunts, spots and settings are still there
+- **Plan → Loops:** the five view buttons fit, also at the smallest Journal size; the card names your zone and shows stops, lap, kills/h and value/h; XP/h too. The game does not stutter while it plans
+- **Map** on the card: numbered stops and lines sit on real camps, also after zooming, and with OpenMap (or another map addon) installed
+- **Start:** a Free hunt starts, the waypoint points to the nearest stop, the strip reads `Loop 3/8  name` and the distance, long names are cut off cleanly
+- **One mob loop for 3 laps:** the waypoint moves on at the right moment, never in a fight; the lap time is close to the plan; no stop inside a wall or across a cliff (drop it if so)
+- **At a stop:** what the game does with its own marker when you arrive; the next stop is still marked afterwards
+- **Right-click the strip:** the menu opens, and every entry works. Set a waypoint of your own: the loop waits until you click the strip
+- **Minimap:** the dots sit in the right direction at each zoom, also with a rotating and a square minimap, and go away when the loop ends
+- **Pause, /reload and a fight** in the middle of a lap: the loop goes on where it was
+- **From this hunt** after killing in 3 places; **Save loop** in the menu and in the recap; the saved loop starts again and can be deleted
+- after 5 visits to cleared camps the hover says "your visits"; note the time for the level range
+
 ### 5.1.0
 
 **Restart the client** (new files). Turn on `/console scriptErrors 1`. The 5.0.0 list below still applies.

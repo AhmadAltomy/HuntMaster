@@ -1,4 +1,4 @@
-# HuntMaster 5.1.0
+# HuntMaster 5.2.0
 
 For WoW Forever 1.60.1 (16001). Extract HuntMaster into _forever_/Interface/AddOns so HuntMaster.toc sits directly inside HuntMaster. Restart the client after installing or updating (a /reload is not enough when a release adds files). What changed in each version is in CHANGELOG.md on the project page: https://github.com/AhmadAltomy/HuntMaster. Saved hunts, presets and settings from 1.1.0 onward load unchanged; Unlimited hunts and presets become Free. Optional: LibForeverData (installed with Polestar) for the drops and spawns of mobs you have not killed.
 
@@ -89,7 +89,7 @@ A mob you have never killed shows its drops from LibForeverData, when it is inst
 
 ## Hunt recap
 
-When a hunt is saved, the **recap** opens in New Hunt's place: the value, kills and XP with their rates, the best drop, where the value came from, goals reached, and the result of a spot trial.
+When a hunt is saved, the **recap** opens in New Hunt's place: the value, kills and XP with their rates, the best drop, where the value came from, goals reached, the laps of a farm loop (with **Save loop**), and the result of a spot trial.
 
 - **Your usual:** each rate is compared with the middle of your other hunts in the same dungeon or at the same spot, else in the same zone, else your last 20. The **Usual** line says which. Only hunts of 10 active minutes or more count, and it needs two of them.
 - **Hunt again** starts the same setup, **Details** opens the hunt in the Journal, **New Hunt** opens the setup window.
@@ -122,7 +122,40 @@ Journal → **Plan** (or /hm plan, or a key binding) answers "where do I get thi
 - **Your pace** is measured for each mob: every kill is timed from the one before, travel and looting included, per character. A mob with 20 timed kills uses its own pace. Before that it uses mobs like it (elite or not, below, around or above your level), then your usual pace: the median of your last 20 hunts of 10 minutes or more, or 120 kills/h until you have one. An elite you never fought is assumed to take three times as long. Hover a row to see which one was used.
 - **New Hunt** suggests the best mob for the last item goal that no target drops: `Felcloth: Jadefire Rogue (Felwood 50-51) 1 per 20 kills • ~1h 40m`, with **+ mob**, **Go** and **Plan…**.
 
+- **Loop** (Find item and Best farms) plans a farm loop for the selected mob and starts it. **Loops** has the best one of your zone and the ones you saved (see below).
+
 LibForeverData is optional: HuntMaster reads it in memory and never copies or saves its data. Without it, the Plan tab works from your own hunts. The first time you open Plan, it reads the database over a second or two (the status line shows the progress). Settings → Planner turns it off.
+
+## Farm loops
+
+A good farmer walks a circle that takes about as long as the mobs need to come back: a shorter one ends in waiting, a longer one in walking for nothing. A **loop** is that circle, planned for you.
+
+**Start one**
+
+- Journal → **Plan** → **Loops**: the best loop of the zone you are in, by value or XP per hour, from mobs near your level (no elites or rares, nothing you always ignore, and on Hardcore nothing that killed you). **Map** shows it first, **Start** walks it.
+- **Loop** in Find item and Best farms: a loop for that one mob.
+- **From this hunt** (in Loops while a hunt runs): a loop through the places where you killed, from 3 places on. It needs no database.
+- **/hm loop**: the best loop of this zone, or the end of the running one.
+
+A loop runs inside your hunt, or starts a Free hunt. It begins at the stop nearest to you.
+
+**Walk it**
+
+- The tracker's last line shows the stop and the distance, `Loop 3/8  Dunemaul Enforcer   120 yd`, then how many are left there. The game's waypoint points to it.
+- The next stop is set once its usual number is dead, or after 8 seconds without a fight, kill or loot. Never in combat. Going to another stop yourself continues from there.
+- **Click** the line to skip a stop. **Right-click** for Reverse, Drop this stop, Show on map, Save loop and End loop. Also /hm loop skip, reverse and save.
+- **Hover** it for this lap, the planned lap, your best lap, kills and value per hour in this loop, the next stops, and how long mobs take to come back.
+- The world map shows numbered stops, the next one in amber: click one to go there next, right-click to drop it. The minimap shows the next three.
+- A waypoint you set yourself is respected: click the line to go on with the loop. Pauses stop the lap clock, and a loop survives /reload.
+
+**It learns**
+
+- **Respawn:** nobody publishes how long mobs take on Forever, so 5 minutes are assumed at first. Each time you come back to a camp you cleared, HuntMaster notes how many were back. From 5 visits on it uses your number, for that mob in that zone, on all characters. The hover says which one it is.
+- **Better plans:** after a lap the loop is planned again with your own fight and walking times. If that pays at least 10% more, the line turns amber and offers it, for example `Loop: +2 stops, about +15%`. Click to take it, right-click to keep yours.
+
+**Save it** from the right-click menu or the recap. Saved loops list your laps, best lap, kills and value per hour at today's prices, for all your characters. With 10 minutes or more in one, the Coach suggests it.
+
+**Good to know:** the database knows where mobs spawn, not where walls, cliffs and caves are. Distances are straight lines with 30% added until your laps show better; **Drop this stop** takes out a bad one for good. Numbers marked ~ are estimates until you have walked the loop. Loops stay in one zone, work outside dungeons only, and planned ones need LibForeverData.
 
 ## Dungeon farming
 
@@ -171,6 +204,7 @@ The world map shows (Settings → Planner, each on or off):
 - **Your spots**: a coin, bigger for more value per hour. Hover it for its rates, hunts and last visit. Click it to load its best hunt into New Hunt; right-click for a waypoint.
 - **Target spawns while hunting**: green dots where your targets spawn, and the best mob for each item goal.
 - **Planner preview**: amber dots for the mob picked with **Map** in the Plan tab.
+- **Loop**: the stops and the way of your farm loop.
 
 Pins show on zone maps, at most 300 at a time.
 
@@ -244,7 +278,7 @@ When a goal completes the hunt, active time and kills freeze but loot and coins 
 Open it with the book icon, a right-click on the minimap icon or /hm journal. Drag its corner to resize it.
 
 - **Current hunt**: cards for value, coins, vendor value, auction value and XP with hourly rates. The **Items** view lists every item with quantity, counted price each, total and price source; the **Mobs** view lists every mob; **Gathering** and **Runs** show when the hunt has them. **Timeline** (from 5 active minutes) lists the hunt in 5-minute blocks of active time with kills, XP and value, and a bar for the one you pick: hover a block for its coins and top items. Saved hunts have it too. The line under the title shows reputation gained. Refresh prices works at the Auction House.
-- **Plan**: Coach, Find item, Best farms and My spots (see Coach and Plan above).
+- **Plan**: Coach, Find item, Best farms, My spots and Loops (see above).
 - **Goals**: the savings goal and your chases (see above). Also /hm goals.
 - **History**: every saved hunt with date, name or zone, active time, all kills, XP per hour, result, value at finish and value now. Click a hunt to open it (Items and Mobs), Rename or Delete it (its numbers leave your mob, spot, node and dungeon data too).
 - **Records**: your personal bests.
@@ -254,7 +288,7 @@ Open it with the book icon, a right-click on the minimap icon or /hm journal. Dr
   - **Tracker**: the three stat lines, item goals, time left on item goals, row flashes, top mobs and top loot, the run line, the chase line, the better spot line
   - **Hunting**: auto-pause (town, flight, dead, idle), save after a long auto-pause, recap after a hunt, resume after a reload, auto-start, dungeon runs, ignore critters, ignored mobs one by one, chase tries
   - **Gathering**: count gathering, the tracker line, skinning, fishing, node tooltips
-  - **Planner**: use LibForeverData, the Coach line in New Hunt, and the world map pins (your spots, target spawns, Planner preview)
+  - **Planner**: use LibForeverData, the Coach line in New Hunt, the world map pins (your spots, target spawns, Planner preview), and farm loops (world map, minimap, better plans)
   - **Alerts**: goal reached message, sound when a hunt ends, bag space and durability alerts, chase drops, savings goal reached, better spot message, trial result message, how alerts show
   - **Tooltips**: mob tooltips, chases in item and mob tooltips, where you died fighting, and database drops for mobs you have not killed
   - **Prices**: item value, oldest auction quote (1, 3 or 7 days), price sources on or off
@@ -272,7 +306,7 @@ History keeps each hunt's items, prices, kill ledger and loot per mob as they we
 
 Options → Keybindings → AddOns → HuntMaster: show or hide the tracker, pause or resume, open the journal, edit the hunt and open the Planner.
 
-Use /hm or /huntmaster: go (Free hunt), try (15-minute spot trial), coach, plan [item name, link or ID], spots, chase [item link or ID], goals, edit, journal, history, records, presets, settings (or config), compact, gold, xp, scale [50-200], reset layout, add [goal], start, pause, resume, stop, reset, lock, hide, stats, report, diag and debug.
+Use /hm or /huntmaster: go (Free hunt), try (15-minute spot trial), loop [skip, reverse or save], loops, coach, plan [item name, link or ID], spots, chase [item link or ID], goals, edit, journal, history, records, presets, settings (or config), compact, gold, xp, scale [50-200], reset layout, add [goal], start, pause, resume, stop, reset, lock, hide, stats, report, diag and debug.
 
 **/hm report** prints a one-line summary of the hunt (or of your last saved hunt): time, kills, XP and value with their rates, reputation and zone. Add party, raid, guild, instance, say or whisper and a name to send it there. **/hm diag** prints what your client supports, for bug reports.
 

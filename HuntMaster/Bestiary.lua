@@ -22,7 +22,11 @@ function H.initShared(t)
     t.deaths=t.deaths or {}
     -- 5.1.0: which characters' hunts are in the spots and nodes the new way (H.priceShared).
     t.priced=t.priced or {}
-    t.version=6
+    -- 5.2.0: saved farm loops, and how long mobs took to come back ("map:npcID"). Written as
+    -- you play, like chases, so rebuilding from history leaves them alone.
+    t.loops=t.loops or {}
+    t.respawn=t.respawn or {}
+    t.version=7
     H.shared,H.byItem,H.byNode=t,nil,nil
     return t
 end

@@ -1,7 +1,8 @@
 local _,H=...
 -- How fast you really kill each mob. Every kill in the open world is timed: the active
 -- seconds since the kill before it, travel and looting included, at most GAP. Kept per
--- character (d.pace[npcID] = {n, s, lv}), because a mage and a warrior differ.
+-- character (d.pace[npcID] = {n, s, lv}), because a mage and a warrior differ. fn and fs are
+-- the kills and seconds of the fights alone, for loops, which count the way themselves.
 local GAP=120     -- a longer wait is a break, not the time a kill takes
 local OWN=20      -- timed kills before a mob's pace is yours alone
 local LIKE=30     -- timed kills of similar mobs before their pace is used
@@ -14,17 +15,33 @@ function H.level()
     return readable(lv) and type(lv)=="number" and lv>0 and lv or nil
 end
 
+local FIGHT=.6    -- of the time a kill takes, the part that is the fight, while not measured
+
 ---------------------------------------------------------------- Timing kills
+-- Active seconds in combat since the last kill.
+local since,fought
+function H.fightStart() since=H.db.elapsed end
+function H.fightEnd()
+    if since then fought,since=(fought or 0)+math.max(0,H.db.elapsed-since),nil end
+end
+local function fightTime(now)
+    local t=(fought or 0)+(since and math.max(0,now-since) or 0)
+    fought=nil
+    if since then since=now end
+    return t
+end
 function H.timeKill(id)
     local d=H.db
     local s=d.session
     if not s or not s.ledger then return end
     local from=s.lastKill or s.offset or 0
     s.lastKill=d.elapsed
+    local fight=fightTime(d.elapsed)
     -- Dungeon runs have their own times, and the game hides some of those kills.
     if H.currentRun(s) then return end
     local k=H.kill(id)
     k.tn,k.ts=(k.tn or 0)+1,(k.ts or 0)+math.min(GAP,math.max(0,d.elapsed-from))
+    if fight>0 then k.fn,k.fs=(k.fn or 0)+1,(k.fs or 0)+math.min(GAP,fight) end
 end
 local groups,usual
 function H.paceReset() groups,usual=nil,nil end
@@ -44,6 +61,11 @@ function H.absorbPace(r,lv)
             end
             e.n,e.s,e.lv=e.n+k.tn,e.s+k.ts,lv or e.lv
             if e.n>KEEP then e.n,e.s=KEEP,e.s*KEEP/e.n end
+            if (k.fn or 0)>0 then
+                k.fs=math.floor(k.fs*10+.5)/10
+                e.fn,e.fs=(e.fn or 0)+k.fn,(e.fs or 0)+k.fs
+                if e.fn>KEEP then e.fn,e.fs=KEEP,e.fs*KEEP/e.fn end
+            end
         end
     end
     H.paceReset()
@@ -133,5 +155,18 @@ function H.mobPace(id)
         if n>=OWN then src="you" end
     end
     return 3600/math.max(1,each),src
+end
+-- Seconds of fighting a mob takes: yours, blended with a part of its pace until OWN fights.
+function H.mobFight(id)
+    local each=FIGHT*3600/H.mobPace(id)
+    local e=(H.db.pace or {})[id]
+    local n,s=0,0
+    if e and not stale(e,H.level()) then n,s=e.fn or 0,e.fs or 0 end
+    local live=H.liveSession()
+    local k=live and live.ledger[id]
+    if k then n,s=n+(k.fn or 0),s+(k.fs or 0) end
+    if n<=0 then return each end
+    local w=math.min(1,n/OWN)
+    return w*s/n+(1-w)*each
 end
 H.PACE_FROM={you="your kills of it",like="your kills of mobs like it",usual="your usual pace"}

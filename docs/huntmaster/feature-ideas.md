@@ -138,4 +138,8 @@ The backlog of features that could be added to HuntMaster after 3.0.5. Backgroun
 | 23 | Steady or lucky | M | Idea | Tell a spot's steady income from one lucky drop. |
 | 24 | Solo and group apart | M | Idea | Keep pace and spot values from group hunts separate. |
 | 25 | Compare two hunts | S | Idea | Two saved hunts side by side in the Journal. |
+| 27 | Farm loops | L | Done (5.2.0) | A round through a mob's camps or the best of the zone, timed to the respawn, that learns from your laps. See [plan-5.2.md](plan-5.2.md). |
+| 28 | Share a loop | S | Idea | A code to paste in chat or on a website. |
+| 29 | Gathering loops | M | Idea | Herbs and ore from your own nodes. GatherPath Forever, GatherRoutes and NaowhForever already do this well. |
+| 30 | Loop bar | M | Idea | A separate bar with the next stops, next to the tracker. The owner chose the strip in 5.2. |
 | 26 | Party hunt | L | Idea | See 15. Needs a test in game of addon messages on Forever. |

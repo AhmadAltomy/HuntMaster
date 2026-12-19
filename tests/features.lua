@@ -159,7 +159,7 @@ local legacy={
 }
 boot({})
 boot(H.copy(legacy))
-assert(d.version==12 and d.state=="paused" and d.mobs[1].n==2 and d.mobs[2].id=="2831")
+assert(d.version==13 and d.state=="paused" and d.mobs[1].n==2 and d.mobs[2].id=="2831")
 assert(d.elapsed==305.8 and d.x==13.4 and d.y==14.9 and d.settings.lock==false and d.settings.sound==false and d.expanded)
 assert(d.lock==nil and d.mute==nil and d.noGold==nil and d.scale==nil and d.settings.showGold and d.settings.scale==100)
 local id=d.session.id
@@ -1132,7 +1132,7 @@ assert(d.session.ledger["2715"].n==3,"corrections keep the ledger in step")
 H.action("stop")
 assert(d.history[1].allKills==4 and d.history[1].kills==3)
 boot({mode="Unlimited",mobs={},state="setup",presets={x={mode="Unlimited",mobs={},items={}}}})
-assert(d.mode=="Free" and d.presets.x.mode=="Free" and d.version==12,"Unlimited saves become Free")
+assert(d.mode=="Free" and d.presets.x.mode=="Free" and d.version==13,"Unlimited saves become Free")
 pass("Free mode: auto-add, names, critters, top mobs, remove and ignore, quick start keeps setup, continue farming, ledger")
 
 ---------------------------------------------------------------- 12. Loot per mob
@@ -1409,7 +1409,7 @@ bags={}
 fresh({mobs={},items={},rule="All",mode="Free"})
 d.settings.idleMinutes=0
 assert(registered and registered.added and registered.name=="HuntMaster","listed in Options → AddOns")
-assert(H.sharedCount()==0 and HuntMasterShared.version==6)
+assert(H.sharedCount()==0 and HuntMasterShared.version==7)
 H.learn("3100","Defias Bandit") H.learn("3101","Defias Wizard")
 -- Hunt 1: bandits drop one Linen Cloth on 4 of 10 corpses, wizards two on 3 of 5.
 H.action("start")
@@ -2505,7 +2505,7 @@ local old=H.copy(HuntMasterDB)
 old.session.cells,old.version=nil,6
 HuntMasterShared={version=1,mobs={},seeded={["Brute-Realm"]=true},nodes={},nodeNames={}}
 boot(old)
-assert(d.version==12 and d.session.cells and next(d.session.cells)==nil and HuntMasterShared.version==6 and HuntMasterShared.spots)
+assert(d.version==13 and d.session.cells and next(d.session.cells)==nil and HuntMasterShared.version==7 and HuntMasterShared.spots)
 H.action("stop")
 LibForeverData,C_Map,UiMapPoint,C_SuperTrack,CreateVector2D,OpenWorldMap=nil,nil,nil,nil,nil,nil
 CreateFromMixins,MapCanvasDataProviderMixin,WorldMapFrame,UnitLevel,IsInInstance=nil,nil,nil,nil,nil
@@ -2761,7 +2761,7 @@ H.action("free")
 local old=H.copy(HuntMasterDB)
 old.session.runs,old.session.hidden,old.version=nil,nil,7
 boot(old)
-assert(d.version==12 and d.session.runs and #d.session.runs==0 and d.session.hidden==0)
+assert(d.version==13 and d.session.runs and #d.session.runs==0 and d.session.hidden==0)
 H.action("stop")
 GetInstanceInfo,IsInInstance,C_Map,GetMoney,GetLootSlotInfo,OpenWorldMap,LibForeverData=nil,nil,nil,nil,nil,nil,nil
 lootSlots={}
@@ -3049,7 +3049,7 @@ local old=H.copy(HuntMasterDB)
 old.version=8
 HuntMasterShared.chases,HuntMasterShared.version=nil,3
 boot(old)
-assert(d.version==12 and d.savings==nil and HuntMasterShared.version==6 and next(HuntMasterShared.chases)==nil)
+assert(d.version==13 and d.savings==nil and HuntMasterShared.version==7 and next(HuntMasterShared.chases)==nil)
 GetMoney,GetLootSlotInfo,LibForeverData=nil,nil,nil
 function InCombatLockdown() return false end
 lootSlots={}
@@ -3381,7 +3381,7 @@ HuntMasterShared={version=4,seeded={["Brute-Realm"]=true},mobs={["2736"]={n=10,l
 boot(old)
 local k=d.history[1].ledger["2736"]
 local h=d.history[1]
-assert(d.version==12 and not h.nodes.m2736 and not h.nodes.m2737 and h.nodes.m3110 and h.nodes.m3120,"leather from empty corpses stays")
+assert(d.version==13 and not h.nodes.m2736 and not h.nodes.m2737 and h.nodes.m3110 and h.nodes.m3120,"leather from empty corpses stays")
 assert(k.looted==10 and k.items["8150:0"]==2 and k.items["7912:0"]==5 and k.drops[8150]==2 and k.drops[7912]==5)
 assert(h.ledger["2737"].looted==4 and h.ledger["2737"].items["7912:0"]==2 and h.ledger["3120"].looted==4)
 local Sh=HuntMasterShared
@@ -3539,7 +3539,7 @@ local function old(id,kills,secs,extra)
     return r
 end
 boot({version=10,serial=3,settings={alertSpot=true},history={old(1,{["7150"]=30,["7151"]=10},1200),old(2,{["7150"]=5},300),old(3,{["7150"]=50},1500,{runs={{name="X",start=1}}})}})
-assert(d.version==12 and d.pace["7150"].n==30 and near(d.pace["7150"].s,900) and d.pace["7151"].n==10,"short hunts and dungeons are left out")
+assert(d.version==13 and d.pace["7150"].n==30 and near(d.pace["7150"].s,900) and d.pace["7151"].n==10,"short hunts and dungeons are left out")
 assert(d.settings.alertSpot==nil and d.settings.alertMove==true and d.settings.moveLine=="Auto" and d.coach.minutes==60 and d.coach.want=="Gold")
 assert(next(HuntMasterShared.deaths)==nil)
 
@@ -3835,7 +3835,7 @@ local v5={version=5,mobs={},seeded={["Brute-Realm"]=true},nodes={o1731={kind="or
 HuntMasterShared=v5
 boot({version=11,serial=2,history={h1,h2},pace={}})
 local sp=HuntMasterShared.spots[1]
-assert(HuntMasterShared.version==6 and d.version==12 and d.settings.recap and d.settings.alertTrial)
+assert(HuntMasterShared.version==7 and d.version==13 and d.settings.recap and d.settings.alertTrial)
 assert(near(sp.value,7000) and sp.coins==2000 and sp.loot[2589]==150,"what no saved hunt explains keeps its old value")
 local before=H.spotRates(sp)
 assert(near(before,(7000+2000+150*13)/3))
@@ -4179,4 +4179,484 @@ H.closeBook()
 fakeNpcs[7150],fakeNpcs[7151]=nil,nil
 UnitLevel,IsInInstance,C_Map,UiMapPoint,C_SuperTrack,CreateVector2D,GetRealZoneText,OpenWorldMap,LibForeverData,C_Item.GetItemInfoInstant=nil,nil,nil,nil,nil,nil,nil,nil,nil,nil
 pass("5.1: spots at today's prices, conversion, deleting, older hunts as spots; herbs and ore in Find item and the Coach; the recap and its comparisons; spot trials; settings")
+end
+---------------------------------------------------------------- 32. Farm loops (5.2)
+do
+local near=function(a,b,e) return math.abs(a-b)<(e or 1e-6) end
+local nop=function() end
+-- Route.lua against a full search: every choice of up to 6 camps in every order.
+do
+    local seed=7
+    local function rnd(n) seed=(seed*16807)%2147483647 return seed%n+1 end
+    local function orders(t,n,fn)
+        if n<=1 then return fn(t) end
+        for i=1,n do t[i],t[n]=t[n],t[i] orders(t,n-1,fn) t[i],t[n]=t[n],t[i] end
+    end
+    for trial=1,30 do
+        local camps={}
+        for i=1,6 do local n=rnd(5) camps[i]={x=rnd(900),y=rnd(900),n=n,g=n,f=n*18,ids={}} end
+        local o={speed=9,detour=1.3,respawn=({150,300,600})[trial%3+1]}
+        local best=0
+        for mask=1,63 do
+            local s={}
+            for i=1,6 do if math.floor(mask/2^(i-1))%2==1 then s[#s+1]=camps[i] end end
+            orders(s,#s,function(t) best=math.max(best,(H.routeRate(t,o))) end)
+        end
+        local _,rate=H.routePlan(camps,o,nop)
+        assert(rate>=best*.98,"trial "..trial..": "..rate.." of "..best)
+    end
+    -- A whole zone: 600 spawns in small steps, the same result every time, no spawn lost.
+    local points={}
+    for i=1,600 do points[i]={x=rnd(4000),y=rnd(3000),id="1",g=1,f=20} end
+    local steps=0
+    local camps=H.routeCamps(points,40,function() steps=steps+1 end)
+    local n=0
+    for _,c in ipairs(camps) do n=n+c.n end
+    assert(n==600 and steps>600)
+    local o={speed=9,detour=1.3,respawn=300}
+    local a,ra,lap=H.routePlan(camps,o,nop)
+    local b,rb=H.routePlan(H.routeCamps(points,40,nop),o,nop)
+    assert(ra==rb and #a==#b and #a<=25 and lap>=200)
+    assert(H.routeLength({{x=0,y=0}})==0 and H.routeLength({{x=0,y=0},{x=3,y=4}})==10 and H.routePlan({},o,nop)==nil)
+end
+
+-- A zone of 4000 x 3000 yards. Six camps of four wolves on a ring of 120 yards.
+local level=50
+UnitLevel=function() return level end
+local fakeNpcs=atlas.npcs
+local function ring(n,r,each)
+    local out={}
+    for i=0,n-1 do
+        local a=i*2*math.pi/n
+        local x,y=50+r*math.cos(a)/40,50+r*math.sin(a)/30
+        for k=1,each do out[#out+1]=x+(k%2)*.2 out[#out+1]=y+math.floor(k/3)*.3 end
+    end
+    return out
+end
+fakeNpcs[7150]={name="Felwood Wolf",minLevel=50,maxLevel=50,rank=0,spawns={[1448]=ring(6,120,4)}}
+fakeNpcs[7151]={name="Felwood Bear",minLevel=50,maxLevel=51,rank=0,spawns={[1448]=ring(5,700,1)}}
+fakeNpcs[7152]={name="Lone Yeti",minLevel=50,maxLevel=50,rank=0,spawns={[1448]={20,20,20.1,20}}}
+atlas.items[2401]={name="Wolf Fang",sources={{kind="npc",id=7150,chance=50},{kind="npc",id=7151,chance=50},{kind="npc",id=7107,chance=50}}}
+items[2401]={"Wolf Fang",2000,0,20}
+local where={map=1448,x=50,y=50}
+local inst,war=false,false
+IsInInstance=function() return inst,inst and "party" or "none" end
+InCombatLockdown=function() return war end
+local hook
+hooksecurefunc=function(t,k,fn) if t==C_Map and k=="SetUserWaypoint" then hook=fn end end
+C_Map={GetMapInfo=function(m) return ({[1448]={name="Felwood",mapType=3},[999]={name="The Deadmines",mapType=4}})[m] end,
+    GetBestMapForUnit=function() return where.map end,GetPlayerMapPosition=function() return {x=where.x/100,y=where.y/100} end,
+    GetMapWorldSize=function() return 4000,3000 end,
+    CanSetUserWaypointOnMap=function() return true end,
+    SetUserWaypoint=function(p) where.way=p where.set=(where.set or 0)+1 if hook then hook(p) end end,
+    ClearUserWaypoint=function() where.way=nil end,
+    GetWorldPosFromMapPos=function(map,v) return 1,{x=-v.y*3000,y=-v.x*4000} end}
+UiMapPoint={CreateFromCoordinates=function(m,x,y) return {m=m,x=x,y=y} end}
+C_SuperTrack={SetSuperTrackedUserWaypoint=nop}
+CreateVector2D=function(x,y) return {x=x,y=y} end
+local opened
+OpenWorldMap=function(m) opened=m end
+local menu
+MenuUtil={CreateContextMenu=function(_,fn)
+    menu={}
+    fn(nil,{CreateTitle=function(_,t) menu.title=t end,CreateButton=function(_,t,f) menu[t]=f menu[#menu+1]=t end})
+end}
+LibForeverData=atlas.lib
+HuntMasterShared=nil
+bags={}
+fresh({mobs={},items={},rule="All",mode="Free"})
+d.settings.idleMinutes,d.settings.skipShort=0,false
+local function pump() for i=1,400 do frame.scripts.OnUpdate(frame,0) end end
+local function count(text) local k=0 for _,p in ipairs(printed) do if p:find(text,1,true) then k=k+1 end end return k end
+local dead=0
+local function slay(npc) dead=dead+1 event("PARTY_KILL",units.player,"Creature-0-1-2-3-"..npc.."-"..(800000+dead)) end
+local function to(x,y) where.x,where.y=x,y end
+local function stop(i) local s=d.session.loop.stops[i or d.session.loop.i] to(s.x,s.y) end
+local function fights(n,npc,secs)
+    for i=1,n do event("PLAYER_REGEN_DISABLED") war=true tick(secs or 10) slay(npc or "7150") war=false event("PLAYER_REGEN_ENABLED") end
+end
+
+-- Fight time: the seconds in combat before a kill, without the way there.
+H.run("free")
+assert(near(H.mobFight("7150"),18),"60% of the assumed pace")
+for i=1,20 do tick(20) fights(1,"7150",10) end
+local k=d.session.ledger["7150"]
+assert(k.fn==20 and near(k.fs,200) and near(H.mobFight("7150"),10),"measured: "..tostring(k.fs))
+event("PLAYER_REGEN_DISABLED") tick(6) event("PLAYER_REGEN_ENABLED") tick(30) fights(1,"7150",4)
+assert(near(k.fs,210),"a fight that came before the kill counts too")
+H.run("stop") H.recapHide()
+assert(d.pace["7150"].fn==21 and near(d.pace["7150"].fs,210) and near(H.mobFight("7150"),10))
+d.history,d.pace={},{}
+HuntMasterShared.mobs,HuntMasterShared.spots={},{}
+H.farmsReset()
+
+-- One mob: six stops in ring order, about as long as a lap takes.
+local P,why
+local function plan(o) P,why=nil,nil H.loopPlan(o,function(p,w) P,why=p,w end) pump() return P,why end
+plan({kind="mob",id="7150"})
+assert(P and #P.stops==6 and P.map==1448 and P.zone=="Felwood" and P.name=="Felwood Wolf" and P.plan.src=="assumed",why)
+local walk=0
+for i,s in ipairs(P.stops) do
+    local t=P.stops[i%6+1]
+    local far=math.sqrt(((s.x-t.x)*40)^2+((s.y-t.y)*30)^2)
+    assert(far<160 and s.n==4 and s.ids["7150"]==4 and s.name=="Felwood Wolf","neighbors follow each other: "..far)
+    walk=walk+far
+end
+assert(near(P.plan.lap,walk*1.3/9+24*21+6*14,3) and near(P.plan.kills,24*3600/P.plan.lap,.1))
+plan({kind="mob",id="7152"}) assert(not P and why:find("One camp is enough for Lone Yeti",1,true))
+plan({kind="mob",id="3106"}) assert(not P and why:find("No known place",1,true))
+plan({kind="mob",id="7150",skip={{53,50}}})
+assert(#P.stops==5,"a dropped place stays out")
+-- A newer request replaces the one that is still planned.
+local first,second=0,0
+H.loopPlan({kind="mob",id="7150"},function() first=first+1 end)
+H.loopPlan({kind="mob",id="7150"},function() second=second+1 end)
+pump() assert(first==0 and second==1)
+-- However many steps a frame allows, the plan is the same.
+plan({kind="mob",id="7150"})
+local one=P
+local clock=0
+debugprofilestop=function() clock=clock+1 return clock end
+plan({kind="mob",id="7150"})
+for i=1,6 do assert(P.stops[i].x==one.stops[i].x and P.stops[i].y==one.stops[i].y) end
+debugprofilestop=nil
+
+-- The best of the zone: mobs near your level, no elites, by value; needs the index.
+H.dbStart() for i=1,400 do H.dbStep(1) end
+assert(H.dbReady())
+H.zoneLoop("Gold") pump()
+local z=H.zoneLoop("Gold")
+assert(z and z.kind=="zone" and z.name=="Felwood" and z.plan.value>0)
+local function has(p,id) for _,s in ipairs(p and p.stops or {}) do if s.ids[id] then return true end end return false end
+assert(has(z,"7150"),"the wolves pay best")
+for _,s in ipairs(z.stops) do assert(not s.ids["7107"],"no elites") end
+d.ignore["7150"]=true H.loopReset() H.zoneLoop("Gold") pump()
+z=H.zoneLoop("Gold")
+for _,s in ipairs(z and z.stops or {}) do assert(not s.ids["7150"],"no ignored mobs") end
+d.ignore["7150"]=nil H.loopReset()
+H.zoneLoop("XP") pump()
+local none,reason=H.zoneLoop("XP")
+assert(not none and reason:find("XP is only known",1,true),reason)
+C_GameRules={IsHardcoreActive=function() return true end}
+HuntMasterShared.deaths["7150"]={n=1,last=server,lv=50,name="Felwood Wolf"}
+H.loopReset() H.zoneLoop("Gold") pump() z=H.zoneLoop("Gold")
+for _,s in ipairs(z and z.stops or {}) do assert(not s.ids["7150"],"on Hardcore not the mob that killed you") end
+C_GameRules=nil HuntMasterShared.deaths={} H.loopReset()
+
+-- Walking it. Start at the nearest stop, in a new Free hunt.
+plan({kind="mob",id="7150"})
+to(P.stops[4].x,P.stops[4].y-2)
+printed={}
+assert(not H.loopStart(P) and d.state=="running" and H.mode()=="Free")
+local l=d.session.loop
+local mini=HuntMasterTracker.mini.move
+assert(l.i==4 and near(where.way.x*100,P.stops[4].x) and said("Loop: Felwood Wolf, 6 stops") and not said("Waypoint:"))
+tick(1)
+assert(H.stripShown() and mini.hit.shown and mini.left.text=="Loop 4/6  Felwood Wolf" and mini.right.text=="60 yd" and mini.color=="dim",mini.right.text)
+assert(tipOf(mini.hit):find("starts at the first stop",1,true) and tipOf(mini.hit):find("(assumed)",1,true))
+-- At the stop: what is left, and no new waypoint in a fight.
+stop() tick(1)
+assert(l.at and mini.right.text=="4 left" and l.lapAt)
+local set=where.set
+fights(3) assert(l.got==3 and mini.right.text=="1 left")
+war=true slay("7150") tick(1) tick(1) tick(1)
+assert(l.i==4 and l.got==4 and where.set==set and mini.right.text=="done","waits for the fight to end")
+war=false tick(1) tick(1) tick(1)
+assert(l.i==5 and not l.at and where.set==set+1 and near(where.way.x*100,l.stops[5].x),"then the next stop")
+-- The old stop is still near: it is not joined again.
+for i=1,8 do tick(1) end assert(l.i==5)
+-- An empty camp: 8 quiet seconds, then on.
+stop() tick(1) for i=1,7 do tick(1) end assert(l.i==5) tick(1) tick(1) assert(l.i==6,"empty: go on")
+-- Passing another stop changes nothing; staying there, or a kill, does.
+to(l.stops[2].x,l.stops[2].y) tick(1) tick(1) tick(1) assert(l.i==6,"just passing")
+to(50,50) tick(1)
+to(l.stops[1].x,l.stops[1].y) tick(1) fights(1) tick(1)
+assert(l.i==1 and l.at,"a kill there: this is your stop now")
+-- Walking off in the middle goes on as well, and says nothing about respawns.
+to(l.stops[1].x+5,l.stops[1].y) tick(1) assert(l.i==2 and l.stops[1].cleared==nil)
+-- Skip, reverse, jump, drop.
+H.stripClick("LeftButton") assert(l.i==3)
+H.stripClick("RightButton",mini.hit)
+assert(menu.title=="Felwood Wolf loop" and menu[1]=="Reverse" and #menu==5)
+menu.Reverse() assert(l.dir==-1 and l.i==2)
+SlashCmdList.HUNTMASTER("loop skip") assert(l.i==1)
+SlashCmdList.HUNTMASTER("loop reverse") assert(l.dir==1 and l.i==2)
+H.loopTo(5) assert(l.i==5 and near(where.way.x*100,l.stops[5].x))
+local gone=l.stops[5]
+menu["Drop this stop"]() assert(#l.stops==5 and l.i==5 and l.stops[5]~=gone and l.skip[1][1]==gone.x)
+H.loopDrop(5) assert(l.i==1,"past the end is the first")
+H.loopDrop(3) H.loopDrop(3) assert(#l.stops==2 and H.loopDrop()=="A loop needs 2 stops. End it instead.")
+menu["Show on map"]() assert(opened==1448)
+-- Your own waypoint is respected until you click.
+tick(1)
+C_Map.SetUserWaypoint({x=.1,y=.1}) tick(1)
+assert(l.held and near(where.way.x,.1) and mini.left.text=="Loop: click to go on")
+H.loopTick() assert(near(where.way.x,.1))
+H.stripClick("LeftButton") assert(not l.held and near(where.way.x*100,l.stops[l.i].x))
+-- Ending it clears its waypoint; yours would stay.
+printed={}
+SlashCmdList.HUNTMASTER("loop") assert(not d.session.loop and where.way==nil and said("Loop ended: 0 laps") and d.session.looped.stops==2)
+assert(not H.stripShown() and H.loopSkip()=="No loop is running.")
+H.run("stop") H.recapHide()
+
+-- A bot walks it: yards at 9 a second with the detour, 10 seconds a fight, mobs back after R.
+local function bot(laps,R,speed)
+    l=d.session.loop
+    local back={}
+    local function steps(tx,ty)
+        local far=math.sqrt(((tx-where.x)*40)^2+((ty-where.y)*30)^2)*1.3
+        local fx,fy,n=where.x,where.y,math.max(1,math.ceil(far/(speed or 9)))
+        for i=1,n do to(fx+(tx-fx)*i/n,fy+(ty-fy)*i/n) tick(1) end
+    end
+    local guard=0
+    while l.laps<laps do
+        guard=guard+1 assert(guard<400,"the loop does not go on")
+        local s=l.stops[l.i]
+        steps(s.x,s.y)
+        if not back[s] then back[s]=-1e9 end
+        if l.stops[l.i]==s and now-back[s]>=R then fights(s.n) back[s]=now end
+        for i=1,12 do if l.stops[l.i]==s then tick(1) end end
+    end
+end
+local function walkLoop(o) plan(o or {kind="mob",id="7150"}) assert(P,why) to(P.stops[1].x,P.stops[1].y) assert(not H.loopStart(P)) end
+d.settings.loopTune=false
+walkLoop()
+bot(1,60)
+-- The bot needs 10 seconds a mob, no looting: the way (104 s), 24 fights, 2 s at each stop.
+assert(l.laps==1 and l.best==l.last and near(l.last,104+240+12,15),l.last.." seconds")
+-- A pause stops the lap clock.
+local lapAt,before=l.lapAt,d.elapsed
+H.action("pause") tick(1) tick(300) assert(d.elapsed==before and l.lapAt==lapAt and H.loopShown()) H.action("resume")
+bot(3,60)
+local tip=tipOf(mini.hit)
+assert(l.laps==3 and l.best<=l.last and tip:find("3  •  last",1,true) and tip:find("kills/h",1,true))
+assert(l.tot.kills==d.session.ledger["7150"].n,"every kill is booked once")
+-- /reload in the middle of a lap goes on.
+local i,laps=l.i,l.laps
+reload() tick(1)
+l=d.session.loop mini=HuntMasterTracker.mini.move
+assert(l and l.i==i and l.laps==laps and near(where.way.x*100,l.stops[i].x))
+-- Saved, from the menu, then credited as you go on.
+H.stripClick("RightButton",mini.hit) menu["Save loop"]()
+local rec=HuntMasterShared.loops[1]
+assert(rec and rec.id==l.saved and rec.laps==3 and rec.kills==l.tot.kills and rec.name=="Felwood Wolf" and rec.stops[1].cleared==nil)
+assert(H.loopSave():find("saved already",1,true))
+bot(4,60)
+H.loopTip(GameTooltip)
+assert(rec.laps==4 and rec.kills==l.tot.kills and near(rec.seconds,l.tot.secs))
+-- The recap has its line, and the saved hunt keeps no route.
+H.run("stop")
+local r=d.history[1]
+assert(r.loop==nil and r.looped.laps==4 and r.cells==nil)
+local line for _,x in ipairs(H.recapData(r).lines) do if x.label=="Loop" then line=x.text end end
+assert(line and line:find("4 laps, best ",1,true) and line:find("kills/h",1,true),line)
+assert(not H.recapFrame.keep.shown,"saved already")
+H.recapHide()
+-- At today's prices, as a spot is.
+rec.loot,rec.coins,rec.seconds={[2401]=10},0,3600
+H.farmsReset()
+assert(near(H.spotRates(rec),20000))
+items[2401][2]=4000 H.worthReset() H.farmsReset()
+assert(near(H.spotRates(rec),40000),"a new price counts for what you looted before")
+items[2401][2]=2000 H.worthReset() H.farmsReset()
+
+-- From the recap: a loop not saved yet.
+walkLoop() bot(1,60) H.run("stop")
+assert(H.loopUnsaved(d.history[1]) and H.recapFrame.keep.shown)
+click(H.recapFrame.keep)
+assert(#HuntMasterShared.loops==2 and not H.recapFrame.keep.shown and HuntMasterShared.loops[2].laps==1)
+H.recapHide()
+H.loopDelete(HuntMasterShared.loops[2]) assert(#HuntMasterShared.loops==1)
+
+-- Coach: the loop competes, and the spot of the same mob is not listed next to it.
+rec.seconds,rec.kills=7200,300
+HuntMasterShared.spots={{map=1448,x=50,y=50,w=50,hunts=2,seconds=7200,value=0,coins=0,loot={[2401]=4},xp=0,kills=100,last=server,zone="Felwood",mobs={["7150"]=100}}}
+H.farmsReset()
+local rows=H.coach({minutes=60,want="Gold"})
+local kinds={}
+for _,x in ipairs(rows) do kinds[x.kind]=(kinds[x.kind] or 0)+1 end
+assert(kinds.loop==1 and not kinds.spot)
+local row for _,x in ipairs(rows) do if x.loop then row=x end end
+H.setup:Show() H.drawSetup()
+local C=H.setup.coach
+assert(not C.value.loop and C.use.text=="Use")
+for i=1,2 do if not C.value.loop then click(C.next) end end
+assert(C.value.loop and C.use.text=="Start" and C.use.tip[1]=="Start")
+assert(row.name=="Felwood Wolf loop" and row.basis:find("4 laps",1,true) and near(row.rate,10000))
+assert(not H.coachUse(row) and d.session.loop.saved==rec.id,"Start walks it")
+H.run("stop") H.recapHide()
+HuntMasterShared.loops,HuntMasterShared.spots={},{}
+H.farmsReset()
+
+-- Respawn: your visits decide, one odd one does not.
+HuntMasterShared.respawn["1448:7150"]={120,0,200,0,240,0}
+local R,src,n=H.respawnOf(1448,"7150")
+assert(R==300 and src=="assumed" and n==3)
+for _,want in ipairs({180,420,900}) do
+    local e={}
+    for _,f in ipairs({.5,.8,1.1,.7,1.3,.9,1.6,.6}) do
+        e[#e+1],e[#e+2]=math.floor(want*f),math.floor(math.max(0,math.min(1,(f-.85)/.15))*100)
+    end
+    e[#e+1],e[#e+2]=math.floor(want*1.5),0 -- somebody else was here
+    HuntMasterShared.respawn["1448:7150"]=e
+    R,src=H.respawnOf(1448,"7150")
+    assert(src=="visits" and math.abs(R-want)<=want*.15,want.." read as "..R)
+end
+-- The bot's visits teach it: mobs back after 400 seconds.
+HuntMasterShared.respawn={}
+walkLoop() bot(6,400)
+local learned=HuntMasterShared.respawn["1448:7150"]
+assert(learned and #learned>=10 and #learned<=24,"visits noted, 12 at most")
+R,src=H.respawnOf(1448,"7150") assert(src=="visits",R)
+assert(tipOf(mini.hit):find("your 12 visits",1,true))
+H.run("stop") H.recapHide()
+H.rebuildShared() assert(HuntMasterShared.respawn["1448:7150"],"rebuilding leaves it")
+HuntMasterShared.respawn={}
+
+-- Tuning: offered once, only when clearly better, and never in a fight.
+d.settings.loopTune=true
+walkLoop()
+H.loopDrop(6) H.loopDrop(5) l=d.session.loop l.skip={}
+local function slow() HuntMasterShared.respawn["1448:7150"]={600,0,600,0,700,0,800,0,800,0,900,0,900,0,900,0,1000,100,1000,100,1100,100,1100,100} end
+slow()
+bot(1,60) pump() tick(1)
+assert(l.offer and #l.offer.stops==6 and mini.color=="accent" and mini.left.text:find("Loop: +2 stops, about +",1,true) and mini.right.text=="click",mini.left.text)
+assert(tipOf(mini.hit):find("right-click to keep yours",1,true))
+H.stripClick("RightButton") assert(not l.offer and l.refused and #l.stops==4)
+bot(2,60) pump() tick(1) assert(not l.offer,"asked once")
+l.refused=nil slow() bot(3,60) pump() tick(1) assert(l.offer)
+H.stripClick("LeftButton") assert(#l.stops==6 and not l.offer and not l.lapAt and mini.left.text:find("/6",1,true))
+slow() bot(4,60) pump() tick(1) assert(not l.offer,"its own plan is not offered again")
+H.run("stop") H.recapHide()
+HuntMasterShared.respawn={}
+
+-- From this hunt, without the database: three places, not how often you cleared them.
+LibForeverData=nil
+H.learn("7150","Felwood Wolf")
+H.run("free")
+assert(H.loopPlaces()==0)
+plan({kind="hunt"}) assert(not P and why:find("3 places",1,true))
+for round=1,3 do
+    for _,p in ipairs({{42,42},{48,42},{45,49}}) do to(p[1],p[2]) tick(100) fights(3) end
+end
+assert(H.loopPlaces()==3)
+plan({kind="hunt"})
+assert(P and #P.stops==3 and P.name=="Felwood Wolf",P and P.name)
+for _,s in ipairs(P.stops) do assert(s.n==3,"cleared three times, three mobs") end
+assert(not H.loopStart(P) and d.session.loop.kind=="hunt")
+H.run("stop") H.recapHide()
+plan({kind="mob",id="7150"}) assert(not P and why:find("LibForeverData",1,true))
+LibForeverData=atlas.lib
+-- Standing in one place: mobs that came back do not count as more mobs.
+H.run("free") to(30,30)
+for i=1,60 do tick(10) fights(1) end
+local most for _,c in pairs(d.session.cells) do most=math.max(most or 0,c.most) end
+assert(most<=13,"a visit has an end: "..most)
+H.run("stop") H.recapHide()
+
+-- Not in dungeons, nor in a hunt that is over.
+plan({kind="mob",id="7150"})
+inst=true assert(H.loopStart(P):find("not in dungeons",1,true)) inst=false
+H.run("free") d.state="complete" assert(H.loopStart(P):find("over",1,true)) d.state="running"
+assert(not H.loopStart(P)) tick(1)
+-- A discarded hunt takes its loop and waypoint along.
+H.run("discard") tick(1) assert(d.state=="setup" and where.way==nil and not H.loopOn())
+
+-- World map: numbered stops, lines, clicks.
+d.settings.mapSpots=false
+H.setPreview(nil)
+H.setLoopPreview(P)
+local pins=H.mapPins(1448)
+assert(#pins==6 and pins[1].kind=="loop" and not pins[1].next and #H.mapLines(1448)==6 and #H.mapLines(1429)==0)
+tipLines,tipText=0,"" H.pinTip(GameTooltip,pins[2])
+H.pinClick(pins[2],"LeftButton") assert(near(where.way.x*100,P.stops[2].x),"a planned loop: a waypoint")
+to(P.stops[1].x,P.stops[1].y)
+H.loopStart(P) l=d.session.loop
+pins=H.mapPins(1448)
+assert(pins[1].next and not pins[2].next and pins[1].loop==l)
+local amber for _,e in ipairs(H.mapLines(1448)) do if e.next then amber=e end end
+assert(amber and near(amber[3],l.stops[1].x) and near(amber[4],l.stops[1].y),"the way to the next stop")
+H.loopReverse() for _,e in ipairs(H.mapLines(1448)) do if e.next then amber=e end end
+assert(near(amber[1],l.stops[l.i].x),"walked the other way") H.loopReverse()
+H.pinClick(pins[4],"LeftButton") assert(l.i==4)
+H.pinClick(pins[6],"RightButton") assert(#l.stops==5 and #H.mapPins(1448)==5)
+d.settings.loopMap=false assert(#H.mapPins(1448)==0 and #H.mapLines(1448)==0) d.settings.loopMap=true
+
+-- Minimap: right and up from its middle, turned with you, held at the edge.
+local x,y,out=H.miniPlace(50,0,100,0) assert(near(x,.5) and near(y,0) and not out,"east is right")
+x,y=H.miniPlace(0,50,100,math.pi/2) assert(near(x,.5) and near(y,0),"facing west, north is right")
+x,y,out=H.miniPlace(300,400,100,0) assert(out and near(math.sqrt(x*x+y*y),.92) and near(y/x,4/3))
+x,y,out=H.miniPlace(90,90,100,0,true) assert(not out) x,y,out=H.miniPlace(90,90,100,0) assert(out,"round cuts the corners")
+UnitPosition=function() return -where.y*30,-where.x*40,0,1 end
+C_Minimap={GetViewRadius=function() return 200 end}
+reload() d.settings.loopMini=false tick(1) l=d.session.loop mini=HuntMasterTracker.mini.move
+local dots={}
+local create=CreateFrame
+CreateFrame=function(...) local f=create(...) f.CreateTexture=function() local t=make() t.SetPoint=function(_,_,_,_,x,y) t.px,t.py=x,y end dots[#dots+1]=t return t end f.SetPoint=nop return f end
+to(50,50) d.settings.loopMini=true tick(1)
+CreateFrame=create
+-- Minimap is 150 wide here: 75 from its middle is 200 yards.
+assert(#dots==3 and dots[1].shown and dots[3].shown)
+H.loopTo(1) H.miniTick()
+local s=l.stops[1]
+assert(dots[1].px and near(dots[1].px,(s.x-50)*40/200*75,.5) and near(dots[1].py,-(s.y-50)*30/200*75,.5),"where the stop is")
+d.settings.loopMini=false H.miniTick() assert(not dots[1].shown,"off") d.settings.loopMini=true
+H.miniTick() C_Map.SetUserWaypoint({x=.1,y=.1}) H.miniTick() assert(l.held and not dots[1].shown,"none while you follow your own waypoint")
+H.run("stop") H.miniTick() H.recapHide() assert(not dots[2].shown,"and none after the hunt")
+UnitPosition,C_Minimap=nil,nil
+
+-- Strip order: the loop first; a trial shows in its hover.
+H.loopStart(P) l=d.session.loop
+H.try() tick(1)
+assert(H.trialOn() and mini.left.text:find("Loop ",1,true) and tipOf(mini.hit):find("Trial  1",1,true))
+H.loopEnd(true) tick(1) H.refresh() assert(mini.left.text:find("Trial",1,true))
+H.run("stop") H.recapHide()
+
+-- Plan → Loops, and the Loop button in Best farms.
+H.planView("Loops") H.book("Plan") pump() H.redraw()
+local pl=HuntMasterJournal.pages.Plan
+assert(pl.zone.shown and pl.loops.shown and pl.zone.name.text=="Best loop in Felwood" and pl.zone.what.text:find("stops",1,true) and pl.zone.note.text:find("Estimated",1,true),pl.zone.what.text)
+assert(not pl.fromHunt.shown and not pl.sub.shown and pl.hunt.text=="Start" and pl.loop.shown==false)
+opened=nil click(pl.zone.map) assert(opened==1448 and H.loopDrawn()==pl.zone.value)
+click(pl.zone.start) assert(d.session.loop.kind=="zone" and d.session.loop.want=="Gold")
+H.loopSave() H.run("stop") H.recapHide()
+H.planView("Loops") H.book("Plan")
+assert(#pl.loops.data==1)
+hover(pl.loops.rows[1])
+click(pl.loops.rows[1]) click(pl.hunt) assert(d.session.loop.saved==HuntMasterShared.loops[1].id)
+H.book("Plan") assert(pl.fromHunt.shown and pl.fromHunt.disabled)
+H.run("stop") H.recapHide()
+H.book("Plan") click(pl.loops.rows[1]) click(pl.drop) assert(pl.drop.text=="Sure?" and #HuntMasterShared.loops==1)
+click(pl.drop) assert(#HuntMasterShared.loops==0 and #pl.loops.data==0)
+H.planView("Best farms") H.book("Plan")
+local at for i,x in ipairs(pl.farms.data) do if x.id=="7150" then at=i end end
+assert(at and not pl.zone.shown and pl.loop.shown)
+click(pl.farms.rows[at]) click(pl.loop) pump()
+assert(d.session and d.session.loop and d.session.loop.id=="7150" and not HuntMasterJournal.shown)
+H.run("stop") H.recapHide()
+-- /hm loop: the best one of the zone, then its end.
+SlashCmdList.HUNTMASTER("loop") pump() assert(d.session.loop.kind=="zone")
+SlashCmdList.HUNTMASTER("loop") assert(not d.session.loop)
+H.run("stop") H.recapHide()
+
+-- Settings, and a 5.1 save.
+H.book("Settings")
+local St=HuntMasterJournal.pages.Settings
+for _,k in ipairs({"loopMap","loopMini","loopTune"}) do
+    d.settings[k]=false
+    click(St.catButtons.Planner) click(St.sections.Planner.defaults)
+    assert(d.settings[k]==true,k)
+end
+H.closeBook()
+HuntMasterShared={version=6,mobs={},seeded={},nodes={},nodeNames={},spots={},dungeons={},chases={},deaths={},priced={}}
+boot({version=12,serial=4,state="running",elapsed=50,mode="Free",rule="All",goal=10,minutes=0,mobs={},pace={["7150"]={n=20,s=600,lv=50}},history={},coach={minutes=60,want="Gold"},
+    settings={recap=false},session={id=4,loot={},xp=0,coins=0,start=1,offset=0,ledger={},killXP=0,rested=0,skip={},nodes={},spent={},quest=0,cells={["1448:12:12"]={5,250,250}},runs={},hidden=0,rep={},timeline={}}})
+assert(d.version==13 and HuntMasterShared.version==7 and #HuntMasterShared.loops==0 and d.settings.loopMap and d.settings.recap==false)
+assert(H.loopPlaces()==0 and near(H.mobFight("7150"),18),"old positions and paces still read")
+to(50,50) tick(1) slay("7150") assert(d.session.cells["1448:12:12"][1]==6 or next(d.session.cells))
+
+fakeNpcs[7150],fakeNpcs[7151],fakeNpcs[7152],atlas.items[2401]=nil,nil,nil,nil
+UnitLevel,IsInInstance,InCombatLockdown,C_Map,UiMapPoint,C_SuperTrack,CreateVector2D,OpenWorldMap,MenuUtil,LibForeverData=nil,nil,nil,nil,nil,nil,nil,nil,nil,nil
+hooksecurefunc=nop
+pass("5.2: loop maths against a full search; fight time; loops for a mob, the zone and this hunt; following, skipping, reversing, dropping; respawns and better plans from your laps; saved loops, Coach, recap; maps, minimap, Plan → Loops, settings, upgrade")
 end

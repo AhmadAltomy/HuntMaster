@@ -19,6 +19,7 @@ HuntMaster turns farming into a goal with a finish line. Tell it what you are af
 
 - **Coach.** Say how long you have and whether you want gold, XP or an item: HuntMaster suggests the best three hunts from your own numbers, the trip included. While you farm, it tells you when another spot of yours pays better.
 - **Try a spot.** `/hm try` measures a place for 15 minutes and tells you to stay, or to go to a better spot of yours.
+- **Farm loops.** A planned round through the camps of a mob, or of the best mobs in your zone, timed to when they come back. The tracker and the game's waypoint guide you from stop to stop, the stops show on the world map and the minimap, and the loop learns from your laps.
 - **Hunt recap.** After each hunt: what you made, how that compares with your usual there, and the best drop.
 - **Farm planner.** Journal → Plan: find every mob that drops an item, and the herbs and veins you gathered it from, ranked by the time your amount takes at your own pace for each mob; the best farms near your level by value per hour; and your own best spots. One click adds the hunt, sets a waypoint or shows the spawns on the world map.
 - **Spots and map pins.** Every saved hunt remembers where it happened. Your spots, your targets' spawns and the planner's pick show on the world map.

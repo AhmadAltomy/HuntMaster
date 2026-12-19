@@ -98,11 +98,12 @@ function H.buildSetup()
     coach.prev=U.right(U.button(coach,16,16,"<",function() step(-1) end,"The suggestion before"),coach,96,3)
     coach.count=U.right(U.text(coach,"small","dim","CENTER",28),coach,67,6)
     coach.next=U.right(U.button(coach,16,16,">",function() step(1) end,"The next suggestion"),coach,50,3)
+    local useTip={"Use","Fills this window with the suggestion, and your time as the timer. Nothing starts until you click Start Hunt."}
     coach.use=U.right(U.button(coach,42,16,"Use",function()
         local err=coach.value and H.coachUse(coach.value)
         if err then H.say(err) return end
         H.refresh()
-    end,{"Use","Fills this window with the suggestion, and your time as the timer. Nothing starts until you click Start Hunt."},"primary"),coach,4,3)
+    end,useTip,"primary"),coach,4,3)
     coach:SetScript("OnClick",function() H.planView("Coach") H.book("Plan") end)
     coach:SetScript("OnEnter",function(self)
         U.skin(self,"hover","line")
@@ -121,6 +122,8 @@ function H.buildSetup()
         coach.value=x
         for _,w in ipairs({coach.prev,coach.count,coach.next}) do w:SetShown(#rows>1) end
         coach.use:SetShown(x~=nil)
+        coach.use:SetText(x and x.loop and "Start" or "Use")
+        coach.use.tip=x and x.loop and {"Start","Walks this loop in a new Free hunt."} or useTip
         coach.count:SetText(coach.at.."/"..#rows)
         if not x then
             coach.text:SetText(U.paint("accent","Coach").."  "..U.paint("dim",d.coach.want=="Item" and not d.coach.item and "Pick the item you want…" or "Suggests a hunt once you have saved a few…"))

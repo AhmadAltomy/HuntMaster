@@ -97,6 +97,7 @@ function H.recapData(r)
     if goals>0 then line("Goals",met.." of "..goals..(met==goals and U.paint("good","  all reached") or "")) end
     local rep=H.repText(r,2)
     if rep then line("Reputation",rep) end
+    if r.looped then line("Loop",H.loopSummary(r.looped)) end
     if r.trial and r.trial.verdict then line("Trial",H.trialText(r.trial,true)) end
     if usual then line("Usual","the middle of your "..(usual.where=="hunt" and "last " or "")..usual.n.." other hunts"..(usual.where=="hunt" and "" or " "..usual.where)) end
     return out
@@ -137,7 +138,7 @@ function H.buildRecap()
         f.stats[i]=s
     end
     f.lines={}
-    for i=1,6 do
+    for i=1,7 do
         f.lines[i]={label=U.text(f,"small","dim","LEFT",70),text=U.text(f,"small","text","LEFT",W-110),right=U.text(f,"small","gold","RIGHT",80)}
         f.lines[i].text:SetWordWrap(false)
     end
@@ -150,10 +151,13 @@ function H.buildRecap()
     end,{"Hunt again","Starts a new hunt with the same targets, goals and timer."},"primary")
     f.details=U.button(f,84,24,"Details",function() if f.record then H.book("Current",f.record) end end,
         {"Details","Opens this hunt in the Journal: every item, mob, price and its timeline."})
+    f.keep=U.button(f,90,24,"Save loop",function() H.loopSave() f.keep:Hide() end,
+        {"Save loop","Keeps this hunt's loop in Journal → Plan → Loops, for all your characters."})
     f.new=U.button(f,100,24,"New Hunt",function() H.setup:Show() H.drawSetup() H.recapHide() end,
         {"New Hunt","Set up the next hunt."})
     f.again:SetPoint("BOTTOMLEFT",f,"BOTTOMLEFT",14,12)
     f.details:SetPoint("BOTTOMLEFT",f,"BOTTOMLEFT",120,12)
+    f.keep:SetPoint("BOTTOMLEFT",f,"BOTTOMLEFT",210,12)
     f.new:SetPoint("BOTTOMRIGHT",f,"BOTTOMRIGHT",-14,12)
     function f.draw(r)
         local x=H.recapData(r)
@@ -202,6 +206,7 @@ function H.buildRecap()
                 y=y+17
             end
         end
+        f.keep:SetShown(H.loopUnsaved(r))
         place(f.low,y+4)
         f:SetSize(W,y+4+48)
     end

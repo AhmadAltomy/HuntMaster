@@ -13,9 +13,10 @@ local function round(v) return math.floor(v*10+.5)/10 end
 ---------------------------------------------------------------- Where the player is
 local cache,cachedAt
 -- map (uiMapID), x, y in percent, or nil in instances and wherever the game says nothing.
-function H.here()
+-- Kept for 2 seconds; fresh reads it again.
+function H.here(fresh)
     local now=GetTime()
-    if cachedAt and now-cachedAt<2 then
+    if not fresh and cachedAt and now-cachedAt<2 then
         if cache then return cache[1],cache[2],cache[3] end
         return
     end
@@ -36,7 +37,18 @@ function H.here()
     return map,x*100,y*100
 end
 function H.hereReset() cachedAt,cache=nil,nil end
-function H.notePosition(s)
+-- For loops a cell also counts how many mobs live there: the most kills of one visit (kills
+-- at most GAP seconds apart). A visit lasts at most VISIT seconds, or mobs that came back
+-- would count twice. id: the mob killed; gathering has none.
+local GAP,VISIT=60,240
+local function noteKill(c,id,now)
+    if not c.at or now-c.at>GAP or now-c.from>VISIT then c.from,c.visit=now,0 end
+    c.at,c.visit,c.kills=now,c.visit+1,(c.kills or 0)+1
+    c.most=math.max(c.most or 0,c.visit)
+    c.ids=c.ids or {}
+    c.ids[id]=(c.ids[id] or 0)+1
+end
+function H.notePosition(s,id)
     if not s then return end
     local map,x,y=H.here()
     if not map then return end
@@ -48,6 +60,7 @@ function H.notePosition(s)
         s.cells[key]=c
     end
     c[1],c[2],c[3]=c[1]+1,c[2]+x,c[3]+y
+    if id then noteKill(c,id,H.db.elapsed) end
 end
 -- The densest patch of a hunt (a cell and its 8 neighbors): {map,x,y,n,mob}.
 function H.spotOf(s)
@@ -339,8 +352,8 @@ function H.placeHunts()
         H.soon()
     end
 end
--- Yards from the player to a map point on the same continent; nil, true for another one.
-local function world(map,x,y)
+-- The continent and the world position in yards of a map point: x runs north, y runs west.
+function H.worldPos(map,x,y)
     if not (C_Map and C_Map.GetWorldPosFromMapPos and CreateVector2D) then return end
     local ok,continent,pos=pcall(C_Map.GetWorldPosFromMapPos,map,CreateVector2D(x/100,y/100))
     if not ok or not continent or type(pos)~="table" then return end
@@ -349,27 +362,29 @@ local function world(map,x,y)
     if not readable(wx) or not readable(wy) then return end
     return continent,wx,wy
 end
+-- Yards from the player to a map point on the same continent; nil, true for another one.
 function H.distance(map,x,y)
     local pm,px,py=H.here()
     if not pm then return end
-    local c1,x1,y1=world(pm,px,py)
-    local c2,x2,y2=world(map,x,y)
+    local c1,x1,y1=H.worldPos(pm,px,py)
+    local c2,x2,y2=H.worldPos(map,x,y)
     if not c1 or not c2 then return end
     if c1~=c2 then return nil,true end
     return math.sqrt((x1-x2)^2+(y1-y2)^2)
 end
--- The game's waypoint arrow to a map point (x, y in percent).
-function H.waypoint(map,x,y,label)
+-- The game's waypoint arrow to a map point (x, y in percent). quiet: says nothing in chat.
+function H.waypoint(map,x,y,label,quiet)
     if not (map and C_Map and C_Map.SetUserWaypoint and UiMapPoint and UiMapPoint.CreateFromCoordinates) then
-        H.say("Waypoints are not available.")
+        if not quiet then H.say("Waypoints are not available.") end
         return
     end
     if C_Map.CanSetUserWaypointOnMap and not C_Map.CanSetUserWaypointOnMap(map) then
-        H.say("A waypoint cannot be set on that map.")
+        if not quiet then H.say("A waypoint cannot be set on that map.") end
         return
     end
     C_Map.SetUserWaypoint(UiMapPoint.CreateFromCoordinates(map,x/100,y/100))
     if C_SuperTrack and C_SuperTrack.SetSuperTrackedUserWaypoint then C_SuperTrack.SetSuperTrackedUserWaypoint(true) end
+    if quiet then return true end
     local zone=H.mapName(map)
     H.say(("Waypoint: %s%s (%.1f, %.1f)."):format(label or "spot",zone and (", "..zone) or "",x,y))
     return true

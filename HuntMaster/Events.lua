@@ -98,6 +98,7 @@ f:SetScript("OnEvent",function(self,event,a,b,...)
         H.moneyBaseline()
         H.resetRates()
         H.ui()
+        H.loopInit()
         for _,events in ipairs({H.gainEvents,H.marketEvents,H.interactionEvents,H.profitEvents,AUTO}) do
             for e in pairs(events) do pcall(self.RegisterEvent,self,e) end
         end
@@ -121,7 +122,8 @@ f:SetScript("OnEvent",function(self,event,a,b,...)
     if event=="ENCOUNTER_END" then H.encounterEnd(a,b,...) return end
     if event:sub(1,15)=="UNIT_SPELLCAST_" then H.spellcast(event,a,b) return end
     if event=="PARTY_KILL" then H.corpseAt(b) end
-    if event=="PLAYER_REGEN_ENABLED" then H.mapAfterCombat() H.recapAfterCombat() end
+    if event=="PLAYER_REGEN_DISABLED" then H.fightStart() end
+    if event=="PLAYER_REGEN_ENABLED" then H.fightEnd() H.mapAfterCombat() H.recapAfterCombat() end
     if event=="CHAT_MSG_SYSTEM" then H.runSystem(a) return end
     if event=="LOOT_SLOT_CLEARED" then H.lootSlotCleared(a) return end
     if H.interactionEvents[event] then H.interaction(event,a) end
@@ -178,12 +180,15 @@ f:SetScript("OnUpdate",function(_,dt)
     if not d then return end
     H.pollScan()
     H.dbStep(dt)
+    H.loopStep()
     H.flush()
     if H.dirty and GetTime()-H.dirty>=.5 then H.dirty=nil H.refresh() end
     tick=tick+dt
     -- Once a second, also while paused or finished: auto-pause and live numbers.
     if tick>=1 then
         tick=0
+        -- Before the tracker's numbers, which show it.
+        H.loopTick()
         if d.state~="setup" then
             H.autoCheck()
             H.autoFinish()
@@ -195,6 +200,7 @@ f:SetScript("OnUpdate",function(_,dt)
         H.foeTick()
         H.moveCheck()
         H.trialTick()
+        H.miniTick()
         H.placeHunts()
         H.mapTick()
     end

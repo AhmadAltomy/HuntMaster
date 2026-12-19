@@ -60,7 +60,7 @@ local function plural(n,word) return H.group(n).." "..word..(n==1 and "" or "s")
 
 -- f: minutes (0 = open), want "Gold", "XP" or "Item", item and goal for "Item".
 -- Rows, best first, at most 3: {kind, id, name, zone, rate (an hour), total (in the time),
--- travel, far, src, basis, place, spot or dungeonInfo, runs, deaths, time (for the goal)}.
+-- travel, far, src, basis, place, spot, loop or dungeonInfo, runs, deaths, time (for the goal)}.
 local cache
 function H.coachReset() cache=nil end
 function H.coach(f)
@@ -114,9 +114,21 @@ function H.coach(f)
             end
         end
     else
+        -- A saved loop is a spot with a way through it: it takes the place of the spot.
+        local looped={}
+        for _,l in ipairs(H.loops()) do
+            local id=topMob(l)
+            if l.seconds>=SPOT_MIN and suits(id,want) then
+                if id then have[id],looped[l.map..":"..id]=true,true end
+                local rate=spotRate(l,want)
+                add({kind="loop",id="loop"..l.id,name=l.name.." loop",zone=l.zone,rate=rate,src="you",loop=l,
+                    place={map=l.map,x=l.stops[1].x,y=l.stops[1].y},deaths=deathsAt(l),
+                    basis="your "..plural(l.laps,"lap").."  •  "..H.coachAmount(rate,want).."/h"})
+            end
+        end
         for _,spot in ipairs(H.spots()) do
             local id=topMob(spot)
-            if (spot.seconds or 0)>=SPOT_MIN and suits(id,want) then
+            if (spot.seconds or 0)>=SPOT_MIN and suits(id,want) and not (id and looped[spot.map..":"..id]) then
                 if id then have[id]=true end
                 local rate=spotRate(spot,want)
                 add({kind="spot",id=id,name=(H.spotName(spot)),zone=spot.zone or H.mapName(spot.map),rate=rate,src="you",spot=spot,
@@ -191,9 +203,11 @@ function H.coachTip(tip,x)
     if x.far or (x.kind~="dungeon" and not x.place) then tip:AddLine("The trip is unknown: 10 minutes are assumed.",.56,.6,.66,true) end
     if x.spot and x.spot.guess then tip:AddLine("Place estimated from its main mob.",.56,.6,.66,true) end
 end
--- Fills New Hunt with a suggestion, with your time as the timer. Returns an error text.
+-- Fills New Hunt with a suggestion, with your time as the timer; a loop starts right away.
+-- Returns an error text.
 function H.coachUse(x)
     local d=H.db
+    if x.loop then return H.loopStart(x.loop,x.loop) end
     local c=d.coach
     local minutes,item=c.minutes,nil
     if x.want=="Item" and c.item then
@@ -284,7 +298,7 @@ function H.moveCheck()
     if hint and not had and S.alertMove and not hushed then
         H.queueAlert("move",("Your spot %s%s made %s, %s. Here: %s in the last 15 minutes.%s"):format(hint.name,
             hint.zone and (" ("..hint.zone..")") or "",rateText(hint),H.travelText(hint),H.coachAmount(hint.now,hint.want).."/h",
-            S.moveLine~="Off" and " Click the last line of the tracker for a waypoint." or ""))
+            S.moveLine~="Off" and not H.loopShown() and " Click the last line of the tracker for a waypoint." or ""))
     end
     if (had~=nil)~=(hint~=nil) then H.dirty=H.dirty or now end
 end

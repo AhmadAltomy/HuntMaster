@@ -185,6 +185,7 @@ function H.farmsReset()
     H.paceReset()
     H.coachReset()
     H.spotsReset()
+    H.loopReset()
 end
 
 -- A mob's most valuable drops per kill: { {id,chance,src}, ... }.

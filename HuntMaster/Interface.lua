@@ -552,7 +552,7 @@ local function makeMove(parent)
     x.hit.sep:Hide()
     x.hit:RegisterForClicks("LeftButtonUp","RightButtonUp")
     x.hit.tip=function() return H.stripTip() end
-    x.hit:SetScript("OnClick",function(_,button) U.leave() H.stripClick(button) end)
+    x.hit:SetScript("OnClick",function(_,button) U.leave() H.stripClick(button,x.hit) end)
     -- A spot trial that says stay: a check mark in front.
     x.check=x.hit:CreateTexture(nil,"ARTWORK")
     x.check:SetTexture("Interface\\RaidFrame\\ReadyCheck-Ready")
@@ -813,6 +813,8 @@ function H.timer()
     local moveLeft,moveRight,moveColor,moveCheck=H.stripText()
     for _,x in ipairs({mini.move,track.move}) do
         x.paint(moveColor,moveCheck)
+        -- A loop's stop can have a long name, and its right side is short.
+        x.left:SetWidth(H.loopShown() and math.max(60,x.hit:GetWidth()-92) or 0)
         x.left:SetText(moveLeft)
         x.right:SetText(moveRight)
     end
@@ -1406,6 +1408,12 @@ SlashCmdList.HUNTMASTER=function(msg)
         say("Chasing "..(c.link or c.name).."."..(H.chaseLuck(c).best and "" or " No known source yet: tries count once you loot one."))
         H.book("Chases")
     elseif cmd=="try" then H.try()
+    elseif cmd=="loop" then
+        local err
+        if arg=="skip" then err=H.loopSkip() elseif arg=="reverse" then err=H.loopReverse()
+        elseif arg=="save" then err=H.loopSave() else H.loopHere() end
+        if err then say(err) end
+    elseif cmd=="loops" then H.planView("Loops") H.book("Plan")
     elseif cmd=="edit" then edit()
     elseif cmd=="go" or cmd=="free" then
         if d.state=="setup" then run("free") else say("A hunt is already running.") end
@@ -1430,5 +1438,5 @@ SlashCmdList.HUNTMASTER=function(msg)
     elseif cmd=="discard" then if d.state~="setup" then confirm("stop") end
     elseif cmd=="start" or cmd=="pause" or cmd=="resume" then run(cmd)
     elseif cmd=="debug" then H.debug=not H.debug say(H.debug and "Kill diagnostics on" or "Kill diagnostics off")
-    else say("/hm  go (free hunt), try (15-minute spot trial), coach, plan [item], spots, chase [item], goals, edit, journal, history, records, presets, settings (or config), compact, gold, xp, scale [50-200], reset layout, add [goal], start, pause, resume, stop, reset, lock, hide, stats, report [party|raid|guild|instance|say|whisper name], diag, debug") end
+    else say("/hm  go (free hunt), try (15-minute spot trial), loop [skip|reverse|save] (best loop of this zone, or ends yours), loops, coach, plan [item], spots, chase [item], goals, edit, journal, history, records, presets, settings (or config), compact, gold, xp, scale [50-200], reset layout, add [goal], start, pause, resume, stop, reset, lock, hide, stats, report [party|raid|guild|instance|say|whisper name], diag, debug") end
 end

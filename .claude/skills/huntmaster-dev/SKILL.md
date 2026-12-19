@@ -19,7 +19,8 @@ description: How to work on the HuntMaster WoW addon in this repo. Covers where 
   | Prices and value | `Market.lua` (`H.value`, `H.itemWorth`) |
   | Drop-rate ETA | `Drops.lua` |
   | Pace per mob, the Coach, stay or move | `Pace.lua`, `Coach.lua`, `Planner.lua` |
-  | Spot trial, the tracker strip (trial or better spot) | `Trial.lua` |
+  | Spot trial, the tracker strip (loop, trial or better spot) | `Trial.lua` |
+  | Farm loops: maths, following and learning, minimap | `Route.lua`, `Loop.lua`, `MiniPins.lua` |
   | Hunt recap, your usual | `Recap.lua` |
   | Deaths, Hardcore, Self-Found | `Hardcore.lua` |
   | Account-wide mob and node data, tooltips | `Bestiary.lua`, `Gather.lua` |
