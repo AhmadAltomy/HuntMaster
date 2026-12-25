@@ -4660,3 +4660,134 @@ UnitLevel,IsInInstance,InCombatLockdown,C_Map,UiMapPoint,C_SuperTrack,CreateVect
 hooksecurefunc=nop
 pass("5.2: loop maths against a full search; fight time; loops for a mob, the zone and this hunt; following, skipping, reversing, dropping; respawns and better plans from your laps; saved loops, Coach, recap; maps, minimap, Plan → Loops, settings, upgrade")
 end
+
+---------------------------------------------------------------- 39. 5.3: the minute chart
+do
+local oldLeather,oldGem=items[5003],items[5000]
+items[5003],items[5000]={"Heavy Leather",100,0,20},{"Fine Gem",150000,0,20}
+local oldMax,oldXP=xpMax,xpNow
+xpMax,xpNow=1000,0
+local function start()
+    fresh({mode="Free",mobs={}})
+    d.settings.valuation="Vendor"
+    d.settings.idleMinutes,d.settings.recap=0,false
+    SlashCmdList.HUNTMASTER("go")
+    assert(d.state=="running" and d.session.minutes and next(d.session.minutes)==nil)
+end
+local function at(e) d.elapsed=e end
+start()
+local s=d.session
+local mini,full=HuntMasterTracker.mini.chart,HuntMasterTracker.chart
+
+-- Each gain lands in its own active minute.
+at(10) kill() kill()
+at(130) chat("CHAT_MSG_MONEY","You loot 2 Silver") loot(5003,3)
+assert(s.minutes[1].k==2 and not s.minutes[2] and s.minutes[3].c==200 and s.minutes[3].loot["5003:0"]==3)
+assert(s.timeline[1].k==2 and s.timeline[1].c==200,"the 5-minute blocks still count")
+H.run("pause") tick(1) wait(600) tick(1) H.run("resume") kill()
+assert(math.floor(H.activeSecs(s)/60)==2 and s.minutes[3].k==1 and not s.minutes[4],"a pause leaves no gap")
+
+-- Numbers: 500 copper in the third minute; empty and early minutes; the average.
+at(180)
+local c=H.chartData()
+assert(c.measure=="Value" and c.n==30 and #c.bars==30)
+assert(c.bars[30].now and c.bars[30].v==0 and c.bars[29].v==500 and c.bars[28].v==0 and c.bars[27].v==0 and c.bars[26]==false)
+assert(math.abs(c.avg-500*60/180)<1e-6)
+assert(c.top==500,"below four averages nothing is cut")
+-- A lucky drop is cut at four averages.
+at(1190) loot(5000,1) at(1200)
+c=H.chartData()
+assert(c.bars[29].v==150000 and math.abs(c.avg-150500/20)<1e-6 and math.abs(c.top-4*c.avg)<1e-6)
+-- When the visible minutes are all poor, the average still fits in the plot.
+at(3000) c=H.chartData()
+assert(c.top>=c.avg and c.bars[1].v==0)
+-- Prices are today's.
+at(1200)
+items[5003][2]=200 H.valueReset()
+assert(H.chartData().bars[12].v==800)
+assert(H.blockValue(s.timeline[1],H.value(s))==800,"the Timeline is priced the same way")
+items[5003][2]=100 H.valueReset()
+
+-- XP and kills, and the click that goes through them.
+s.minutes[20].xp,s.xp=90,90
+assert(H.chartNext()=="XP" and H.chartData().bars[29].v==90)
+assert(H.chartNext()=="Kills" and H.chartData().bars[10].v==2 and H.chartData().bars[12].v==1)
+assert(H.chartNext()=="Value")
+xpMax=0
+assert(H.chartNext()=="Kills","no XP at the level cap")
+d.settings.chartMeasure="XP" assert(H.chartMeasure()=="Value")
+xpMax=1000 d.settings.chartMeasure="Value"
+
+-- Off by default; /hm chart; both views, with the strip below.
+H.refresh() assert(d.settings.chart==false and not mini.hit.shown and not full.hit.shown)
+SlashCmdList.HUNTMASTER("chart")
+assert(d.settings.chart and mini.hit.shown and said("Minute chart on"))
+assert(mini.left.text=="Value, last 30 min" and mini.right.text:find("avg ",1,true) and mini.right.text:find("/min",1,true))
+assert(mini.bars[29].h==38 and mini.cuts[1].shown and mini.bars[28].h==1 and not mini.bars[1].shown and mini.bars[11].shown)
+assert(mini.dashes[1].shown)
+d.expanded=true H.refresh()
+assert(full.hit.shown and full.left.text=="Value, last 30 min" and full.bars[29].h==38)
+d.expanded=nil H.refresh()
+click(mini.hit) assert(d.settings.chartMeasure=="XP" and mini.left.text:find("^XP"))
+click(mini.hit) assert(mini.right.text:find("kills/min",1,true))
+click(mini.hit)
+local strip=H.stripShown
+H.stripShown=function() return true end
+H.refresh()
+local tracker=HuntMasterTracker
+assert(tracker.mini.move.hit.oy<=mini.hit.oy-H.CHART_H,"the strip is below the chart")
+H.stripShown=strip H.refresh()
+
+-- Hover: the bar under the mouse, at the tracker's scale.
+local cursor=0
+local oldCursor=GetCursorPosition
+function GetCursorPosition() return cursor,0 end
+function mini.hit:GetLeft() return 100 end
+function mini.hit:GetEffectiveScale() return 2 end
+local function over(i) cursor=(100+(i-.5)*mini.w/mini.data.n)*2 return tipOf(mini.hit) end
+local t=over(29)
+assert(t:find("1 active minute ago",1,true) and t:find("Fine Gem",1,true),t)
+assert(over(30):find("so far",1,true) and over(28):find("Nothing gained",1,true) and over(1):find("Before this hunt",1,true))
+cursor=0 tipOf(mini.hit) assert(not mini.over and not mini.mark.shown)
+mini.hit.scripts.OnEnter(mini.hit) assert(mini.at==1)
+cursor=1e6 mini.hit.scripts.OnUpdate(mini.hit) assert(mini.at==30,"follows the mouse, kept inside")
+mini.hit.scripts.OnLeave(mini.hit)
+GetCursorPosition=oldCursor
+
+-- Range: fewer bars hide the rest.
+d.settings.chartRange=60 H.refresh() assert(mini.bars[60].shown)
+d.settings.chartRange=15 H.refresh() assert(mini.bars[15].shown and not mini.bars[16].shown and not mini.bars[60].shown)
+d.settings.chartRange=30
+
+-- Only the last 60 minutes are kept; a reload keeps them; a saved hunt drops them.
+at(80*60+5) kill()
+assert(s.minutes[81] and not s.minutes[20] and not s.minutes[1] and s.timeline[1])
+reload() s=d.session
+assert(s.minutes[81].k==1 and d.settings.chart)
+H.run("stop")
+assert(d.history[1].minutes==nil and d.history[1].timeline[1].k==3)
+
+-- Settings, and Defaults for the page.
+H.book("Settings")
+local St=HuntMasterJournal.pages.Settings
+click(St.catButtons.Tracker)
+click(St.chartRange.buttons[3]) assert(d.settings.chartRange==60)
+click(St.chartMeasure.buttons[3]) assert(d.settings.chartMeasure=="Kills")
+click(St.sections.Tracker.defaults)
+assert(d.settings.chart==false and d.settings.chartRange==30 and d.settings.chartMeasure=="Value")
+H.closeBook()
+
+-- A 5.2 save with a running hunt: the chart starts empty, then fills.
+start()
+at(700) kill()
+local old=H.copy(HuntMasterDB)
+old.session.minutes=nil
+old.settings.chart,old.settings.chartRange,old.settings.chartMeasure=nil,nil,nil
+boot(old) s=d.session
+assert(d.settings.chart==false and s.minutes==nil)
+SlashCmdList.HUNTMASTER("chart") assert(H.chartData().bars[30].v==0)
+H.run("resume") kill()
+assert(s.minutes[12].k==1)
+xpMax,xpNow,items[5003],items[5000]=oldMax,oldXP,oldLeather,oldGem
+pass("5.3: the minute chart: gains per active minute, average, cut bars, prices, measures, range, hover, both views, 60 minutes kept, settings, upgrade")
+end

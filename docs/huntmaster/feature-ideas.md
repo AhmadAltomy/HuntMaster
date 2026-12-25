@@ -31,7 +31,7 @@ The backlog of features that could be added to HuntMaster after 3.0.5. Backgroun
 |---|---|---|---|---|
 | 7 | Bestiary tab | M | Partial (4.0.0: Plan → Find item and Best farms) | Every mob ever killed: kills, gold per kill, XP per kill, drop table, zones. Search and sort. |
 | 8 | Best spots | M | Done (4.0.0: Plan → My spots, map pins) | Hunts ranked by zone and main mob: gold/h, XP/h, gold per kill, solo vs group. Clicking a spot loads its preset. |
-| 9 | Session timeline | M | Idea | 5-minute bars for kills, XP and gold in the Journal, showing when a spot dried up. |
+| 9 | Session timeline | M | Done (4.3.0) | 5-minute bars for kills, XP and gold in the Journal, showing when a spot dried up. |
 | 10 | **Gathering** | M | Done (3.3.0) | Herb, ore, skinning (and fishing) nodes counted per hour with value per node. Shown only after the first gather and can be turned off. Gathering targets in New Hunt. |
 | 11 | Reputation and currencies per hour | S | Idea | "Rep 1,240 (620/h) • honored in 2h 10m", tracked like XP. |
 
@@ -142,4 +142,5 @@ The backlog of features that could be added to HuntMaster after 3.0.5. Backgroun
 | 28 | Share a loop | S | Idea | A code to paste in chat or on a website. |
 | 29 | Gathering loops | M | Idea | Herbs and ore from your own nodes. GatherPath Forever, GatherRoutes and NaowhForever already do this well. |
 | 30 | Loop bar | M | Idea | A separate bar with the next stops, next to the tracker. The owner chose the strip in 5.2. |
+| 31 | Minute chart on the tracker | M | Done (5.3.0) | A bar per active minute for value, XP or kills. Off by default. |
 | 26 | Party hunt | L | Idea | See 15. Needs a test in game of addon messages on Forever. |

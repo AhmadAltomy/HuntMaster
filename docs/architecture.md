@@ -30,6 +30,7 @@ The TOC loads files in this order, and each file may use what the files before i
 | `Loop.lua` | ~850 | Farm loops: planning in small steps per frame (`H.loopPlan`, `H.loopStep`), following (`H.loopTick`, `session.loop`), respawn times from your visits (`H.respawnOf`), better plans after a lap, saved loops (`H.loops`), the strip's text, hover and menu |
 | `Trial.lua` | ~175 | Spot trial (`H.trialStart`, `H.trialTick`, `session.trial`) and the tracker strip it shares with farm loops and the better spot line (`H.stripText`, `H.stripTip`, `H.stripClick`) |
 | `UI.lua` | ~450 | Widget kit `H.U`: windows, buttons, segments, lists, sliders, checks, tooltips, colors, resizing |
+| `Chart.lua` | ~210 | The tracker's minute chart: numbers (`H.chartData`), widget (`H.makeChart`, `H.drawChart`), and pricing a time block (`H.blockValue`, shared with the Journal's Timeline) |
 | `Map.lua`, `Map.xml` | ~230 | World map pins: a data provider, the `HuntMasterPinTemplate` button, pins for spots, targets, the planner preview and the stops of a loop (`H.mapPins`), and the lines between them (`H.mapLines`) |
 | `MiniPins.lua` | ~90 | The next three stops of a loop on the minimap (`H.miniPlace`), only while one runs |
 | `Setup.lua` | ~540 | New Hunt / Edit Hunt window, the Coach line, the gathering picker, the item-goal suggestion |
@@ -48,6 +49,7 @@ When you add a file, add it to `HuntMaster.toc` in the right place. `scripts/hm.
 - **`HuntMasterDB`** (per character), referred to as `d` (`H.db`), with settings `S` (`d.settings`):
   - Hunt setup: `state`, `mode` (Individual, Combined, Free), `rule` (All, Any, Kills, Loot, Time), `minutes`, `mobs` (`{id,name,goal,n}`), `items` (`{id,item=true,goal,n,bags}` or type goals such as `"any:herb"`)
   - `session`: the running hunt: `loot`, `coins`, `xp`, `ledger` (per npcID), `nodes` (per node key), `spent` (`repair`, `vendor`, `travel`), `quest`, `big` (big drops), `chased` (`{id,link,try}` chase finds), `cells` (positions, `"map:gx:gy"` → `{n,sumX,sumY}`, with `kills`, `ids` and `most`, the kills of the best visit), `loop` (the farm loop you walk, see the top of `Loop.lua`; a saved hunt keeps only its summary, `looped`), `runs` (`{name,kind,map,uiMap,start,enter,active,out,reset,copy,bosses,kills,hidden,coins,xp,loot}`), `hidden` (kills with a secret GUID), `trial` (see Trial.lua), `zone`, `start`, `offset`. A saved hunt keeps `spot` (`{map,x,y,n,mob}`) instead of `cells`; `quick` marks a quick Free hunt and `placed` one whose place was looked up.
+  - `session.minutes`: the last 60 active minutes for the chart, `{[minute]={k,xp,c,loot}}`, dropped when the hunt is saved; `session.timeline`: the same in 5-minute blocks, kept
   - `valueGoal`: the value goal in whole gold (0 = none)
   - `savings`: `{name,goal,set,reached}` with `goal` in copper, or nil
   - `pace`: `{[npcID]={n,s,lv,fn,fs}}`, timed kills, their seconds, the level they were made at, and the kills and seconds of the fights alone; `coach`: what the Coach was last asked (`{minutes,want,item,goal}`)

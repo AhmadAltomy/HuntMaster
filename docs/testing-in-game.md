@@ -10,6 +10,20 @@ The Lua simulations in `tests/` run the whole addon against stubbed game APIs, b
 
 ## Pending checks by version
 
+### 5.3.0
+
+**Restart the client** (new file). Turn on `/console scriptErrors 1`.
+
+- log in: no Lua error; the tracker looks as before, without a chart
+- **/hm chart** in a running hunt: the chart shows under the earnings line; a new bar starts each active minute; a pause leaves no gap
+- **Hover** each end and the middle: the highlighted bar matches the mouse, also at 50% and 200% scale; the hover follows the mouse and closes when you leave
+- **Click** through value, XP and kills; at the level cap XP is skipped
+- **Compact and Details**, at the smallest and largest width: bars, dashes and caption stay inside the frame and overlap nothing; the strip (try /hm try) is below the chart
+- drag the tracker by the chart, scroll over it, resize the tracker with the chart on
+- a big drop: its bar has a white top, and the others stay readable
+- kill and loot in a fight and in a dungeon with the chart on: no Lua error
+- /reload: the bars are still there. Settings → Tracker: the chart options fit at the smallest Journal size
+
 ### 5.2.0
 
 **Restart the client** (new files). Turn on `/console scriptErrors 1`.

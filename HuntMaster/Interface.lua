@@ -631,6 +631,8 @@ local function buildTracker()
     mini.overflow=U.text(mini,"small","dim","RIGHT")
     mini.stats=makeLines(mini,130)
     mini.lines={mini.stats.kills,mini.stats.xp,mini.stats.earned}
+    mini.chart=H.makeChart(rowFrame(mini))
+    mini.chart.hit.sep:Hide()
     mini.move=makeMove(mini)
     mini.footer,mini.timer=mini.stats.kills.left,mini.stats.kills.right
     mini.gold,mini.rate=mini.stats.earned.left,mini.stats.earned.right
@@ -667,6 +669,8 @@ local function buildTracker()
     track.earn,track.coins=track.stats.earned.left,track.stats.earned.right
     U.color(track.coins,"dim")
     U.color(track.stats.gather.right,"dim")
+    track.chart=H.makeChart(rowFrame(full))
+    track.chart.hit.sep:Hide()
     track.move=makeMove(full)
     track.reset=U.button(full,90,22,"Reset",function() confirm("reset") end,{"Reset","Save this hunt and restart the same goals at zero."})
     track.try=U.button(full,60,22,"Try",function() if H.trialOn() then H.trialStop() else H.try() end end)
@@ -829,6 +833,7 @@ function H.timer()
             elseif r:IsShown() and r.other then r.info:SetText(countInfo(r.other).."  •  not a goal") end
         end
     end
+    if S.chart and track:IsShown() then H.drawChart(mini:IsShown() and mini.chart or track.chart) end
     -- Reaching the level cap removes the XP line.
     if track.xpOn~=(not H.maxLevel()) then H.dirty=H.dirty or GetTime() end
 end
@@ -961,6 +966,11 @@ local function drawMini(c,s,W,maxRows)
         end
     end
     track.moveOn=H.stripShown()
+    mini.chart.hit:SetShown(S.chart)
+    if S.chart then
+        H.placeChart(mini.chart,mini,8,y+2,W-16)
+        y=y+2+H.CHART_H
+    end
     showLine(mini.move,track.moveOn)
     if track.moveOn then
         y=y+3
@@ -1114,6 +1124,11 @@ local function drawFull(list,s,done,W,maxRows)
         track.spentHit:ClearAllPoints()
         track.spentHit:SetPoint("TOPLEFT",full,"TOPLEFT",6,-y+2)
         track.spentHit:SetSize(W-12,15)
+    end
+    track.chart.hit:SetShown(S.chart)
+    if S.chart then
+        H.placeChart(track.chart,full,10,y+17,W-20)
+        y=y+2+H.CHART_H
     end
     local line=H.supplyLine()
     track.supplyOn=line~=nil
@@ -1419,6 +1434,10 @@ SlashCmdList.HUNTMASTER=function(msg)
         if d.state=="setup" then run("free") else say("A hunt is already running.") end
     elseif cmd=="gold" then S.showGold=not S.showGold refresh()
     elseif cmd=="xp" then S.showXP=not S.showXP refresh()
+    elseif cmd=="chart" then
+        S.chart=not S.chart
+        refresh()
+        say(S.chart and "Minute chart on. Click it for value, XP or kills." or "Minute chart off.")
     elseif cmd=="compact" then switchView()
     elseif cmd=="add" then H.addTarget(arg=="" and 10 or tonumber(arg))
     elseif cmd=="reset" and arg=="layout" then H.resetLayout() say("Window sizes restored.")
@@ -1438,5 +1457,5 @@ SlashCmdList.HUNTMASTER=function(msg)
     elseif cmd=="discard" then if d.state~="setup" then confirm("stop") end
     elseif cmd=="start" or cmd=="pause" or cmd=="resume" then run(cmd)
     elseif cmd=="debug" then H.debug=not H.debug say(H.debug and "Kill diagnostics on" or "Kill diagnostics off")
-    else say("/hm  go (free hunt), try (15-minute spot trial), loop [skip|reverse|save] (best loop of this zone, or ends yours), loops, coach, plan [item], spots, chase [item], goals, edit, journal, history, records, presets, settings (or config), compact, gold, xp, scale [50-200], reset layout, add [goal], start, pause, resume, stop, reset, lock, hide, stats, report [party|raid|guild|instance|say|whisper name], diag, debug") end
+    else say("/hm  go (free hunt), try (15-minute spot trial), loop [skip|reverse|save] (best loop of this zone, or ends yours), loops, coach, plan [item], spots, chase [item], goals, edit, journal, history, records, presets, settings (or config), compact, gold, xp, chart, scale [50-200], reset layout, add [goal], start, pause, resume, stop, reset, lock, hide, stats, report [party|raid|guild|instance|say|whisper name], diag, debug") end
 end

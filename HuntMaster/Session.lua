@@ -12,7 +12,7 @@ function H.newSession()
     local zone=GetRealZoneText and GetRealZoneText()
     if zone=="" or (issecretvalue and issecretvalue(zone)) then zone=nil end
     d.session={id=d.serial,loot={},xp=0,coins=0,start=H.now(),offset=0,zone=zone,
-        ledger={},killXP=0,rested=0,skip={},nodes={},spent={},quest=0,cells={},runs={},hidden=0,rep={},timeline={}}
+        ledger={},killXP=0,rested=0,skip={},nodes={},spent={},quest=0,cells={},runs={},hidden=0,rep={},timeline={},minutes={}}
     if H.resetRates then H.resetRates() end
     d.deadline=d.minutes>0 and d.minutes*60 or nil
     H.finalXP=nil
@@ -146,7 +146,9 @@ H.DEFAULTS={opacity=94,scale=100,density="Comfortable",showRate=true,showXP=true
     -- 5.1.0
     recap=true,alertTrial=true,
     -- 5.2.0
-    loopMap=true,loopMini=true,loopTune=true}
+    loopMap=true,loopMini=true,loopTune=true,
+    -- 5.3.0
+    chart=false,chartMeasure="Value",chartRange=30}
 local keys={"mobs","items","mode","goal","rule","minutes","valueGoal"}
 function H.config()
     local out={}
@@ -259,7 +261,7 @@ function H.archive(skipEmpty)
     r.mobs,r.items,r.config=H.copy(d.mobs),H.copy(d.items),H.config()
     r.mode=H.mode()
     r.allKills=H.allKills(s)
-    r.skip,r.lastKill=nil,nil
+    r.skip,r.lastKill,r.minutes=nil,nil,nil
     -- Only the hunt's spot is kept, not every position.
     r.spot=H.spotOf and H.spotOf(s) or nil
     r.cells=nil

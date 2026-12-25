@@ -29,6 +29,7 @@ HuntMaster turns farming into a goal with a finish line. Tell it what you are af
 - **Goals.** Kill goals per mob or combined, item goals (newly looted or in your bags), a timer, and finish rules (All, Any, Kills, Loot, Time).
 - **Drop-rate ETA.** For an item goal, HuntMaster learns how often each mob drops it and estimates the **kills and time left**, with a confidence mark. With LibForeverData installed, the estimate starts at your first kill.
 - **Live statistics.** Kills/h with the ETA, XP/h with time to level (rested-aware), and the value of your loot per hour after the 5% Auction House cut.
+- **Minute chart.** Turn it on with `/hm chart`: a bar for each minute of the hunt on the tracker, for value, XP or kills, so you see at once when a place dries up.
 - **Loot per mob.** Even with area loot, HuntMaster knows which corpse each item and coin came from: value per kill, drop rates and the best mob to farm.
 - **Mob tooltips.** Hover a mob you have farmed before, on any character, to see kills, value per kill and top drops; with LibForeverData, also mobs you have never killed.
 - **Gathering.** Herb, mining, skinning and fishing nodes per hour, value per node, node tooltips and gathering goals.

@@ -4,6 +4,15 @@ All notable changes to HuntMaster. The format follows [Keep a Changelog](https:/
 
 ## [Unreleased]
 
+## [5.3.0] - 2026-12-25
+
+### Added
+- **Minute chart on the tracker:** one bar for each active minute of your hunt, with your average as a dashed line. It is off at first: turn it on in Settings → Tracker or with /hm chart.
+- Click the chart for value, XP or kills. Hover a bar for that minute's value, coins, kills, XP and best items.
+- Settings → Tracker: show the last 15, 30 or 60 minutes.
+
+Restart the client after updating.
+
 ## [5.2.0] - 2026-12-19
 
 ### Added

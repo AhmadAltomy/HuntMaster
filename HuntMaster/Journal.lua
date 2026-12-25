@@ -405,12 +405,7 @@ function H.buildBook()
         local out={}
         for i=1,n do
             local b=t[i] or {k=0,xp=0,c=0,loot={}}
-            local value=b.c or 0
-            for key,q in pairs(b.loot or {}) do
-                local line=v.lines[key]
-                value=value+(line and (line.net or line.price) or 0)*q
-            end
-            out[i]={i=i,k=b.k or 0,xp=b.xp or 0,c=b.c or 0,value=value,loot=b.loot or {}}
+            out[i]={i=i,k=b.k or 0,xp=b.xp or 0,c=b.c or 0,value=H.blockValue(b,v),loot=b.loot or {}}
         end
         return out
     end
@@ -438,12 +433,7 @@ function H.buildBook()
                     tip:AddDoubleLine("XP",H.group(b.xp),.8,.8,.8,1,1,1)
                     tip:AddDoubleLine("Coins",H.coins(b.c),.8,.8,.8,1,.84,.3)
                     tip:AddDoubleLine("Value",H.coins(b.value),.8,.8,.8,1,.84,.3)
-                    local items={}
-                    for k,q in pairs(b.loot) do
-                        local line=v.lines[k]
-                        items[#items+1]={key=k,q=q,worth=(line and (line.net or line.price) or 0)*q}
-                    end
-                    table.sort(items,function(x,y) if x.worth~=y.worth then return x.worth>y.worth end return x.key<y.key end)
+                    local items=H.blockItems(b,v)
                     if #items>0 then tip:AddLine(" ") end
                     for i=1,math.min(6,#items) do
                         local it=s.loot[items[i].key]
@@ -882,6 +872,13 @@ function H.buildBook()
     check(1,"showItems","Item goals in the tracker","Hide item rows to keep the tracker short. They are still counted.")
     check(1,"itemEta","Time left on item goals","Item goal rows show the time left from the drop rate. Hover a row for kills left and where the item drops.")
     check(1,"flash","Flash rows on progress","A row glows briefly when its count rises, green when the goal is reached.")
+    heading(1,"Minute chart")
+    check(1,"chart","Chart under the earnings line","One bar for each active minute, with your average as a dashed line. Hover a bar for that minute, click the chart for value, XP or kills. Also /hm chart.")
+    st.chartMeasure=segment(1,"chartMeasure",{"Value","XP","Kills"},
+        {Value={"Value","Coins plus items at what they sell for, before spending."},XP={"XP","All XP. At the level cap the chart shows value."},
+         Kills={"Kills","In dungeons the game hides some kills, so the bars can show too few."}})
+    st.chartRange=segment(1,"chartRange",{"15 min","30 min","60 min"},{["15 min"]={"The last 15 active minutes"},["30 min"]={"The last 30 active minutes"},["60 min"]={"The last 60 active minutes"}},
+        66,{["15 min"]=15,["30 min"]=30,["60 min"]=60})
     heading(2,"Top lists")
     st.topMobs=slider(2,"Top mobs in a Free hunt","topMobs",0,10,1)
     st.topLoot=slider(2,"Most valuable loot","topLoot",0,10,1,function(v) return v==0 and "off" or tostring(v) end)

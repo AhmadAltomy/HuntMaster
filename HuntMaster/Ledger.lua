@@ -131,23 +131,33 @@ function H.note(kind,amount,key)
     r[#r+1]={e=d.elapsed,v=amount,key=key}
     H.timelineNote(kind,amount,key)
 end
--- The hunt in 5-minute buckets of active time: kills, XP, coins and items.
+-- Gains by active time: 5-minute blocks for the Journal's Timeline, kept with the hunt, and
+-- the last 60 single minutes for the tracker's chart, dropped when the hunt is saved.
 H.BUCKET=300
-function H.timelineNote(kind,amount,key)
-    local d=H.db
-    local s=d.session
-    if not s or d.state=="setup" then return end
-    s.timeline=s.timeline or {}
-    local b=math.floor(H.activeSecs(s)/H.BUCKET)+1
-    local t=s.timeline[b]
+local MINUTES=60
+local function add(list,i,kind,amount,key)
+    local t=list[i]
     if not t then
         t={k=0,xp=0,c=0,loot={}}
-        s.timeline[b]=t
+        list[i]=t
     end
     if kind=="kills" then t.k=t.k+amount
     elseif kind=="xp" then t.xp=t.xp+amount
     elseif kind=="coins" then t.c=t.c+amount
     elseif kind=="loot" and key then t.loot[key]=(t.loot[key] or 0)+amount end
+end
+function H.timelineNote(kind,amount,key)
+    local d=H.db
+    local s=d.session
+    if not s or d.state=="setup" then return end
+    s.timeline,s.minutes=s.timeline or {},s.minutes or {}
+    local secs=H.activeSecs(s)
+    add(s.timeline,math.floor(secs/H.BUCKET)+1,kind,amount,key)
+    local m=math.floor(secs/60)+1
+    if not s.minutes[m] then
+        for i in pairs(s.minutes) do if i<=m-MINUTES then s.minutes[i]=nil end end
+    end
+    add(s.minutes,m,kind,amount,key)
 end
 function H.pace(kind)
     local d=H.db

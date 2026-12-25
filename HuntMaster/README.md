@@ -1,4 +1,4 @@
-# HuntMaster 5.2.0
+# HuntMaster 5.3.0
 
 For WoW Forever 1.60.1 (16001). Extract HuntMaster into _forever_/Interface/AddOns so HuntMaster.toc sits directly inside HuntMaster. Restart the client after installing or updating (a /reload is not enough when a release adds files). What changed in each version is in CHANGELOG.md on the project page: https://github.com/AhmadAltomy/HuntMaster. Saved hunts, presets and settings from 1.1.0 onward load unchanged; Unlimited hunts and presets become Free. Optional: LibForeverData (installed with Polestar) for the drops and spawns of mobs you have not killed.
 
@@ -56,6 +56,17 @@ Pause, **Edit**, **+** (Details) and the journal book sit on the first line. Hov
 - Reset and Stop
 
 "Now" rates (the last 15 minutes) appear once the hunt has 15 active minutes, when they can differ from the average. The hunt's zone is where most of its kills happen, so a hunt started in town is named after where you farmed.
+
+## Minute chart
+
+A chart under the tracker's earnings line, with one bar for each active minute. It is off at first: turn it on in Settings → Tracker or with /hm chart.
+
+- **Bars:** the last 15, 30 or 60 minutes (Settings → Tracker). The last bar is the current minute and is dimmer. A thin gray line is a minute with nothing gained. Pauses are not counted.
+- **Dashed line:** your average per minute over the whole hunt.
+- **White top:** the bar is taller than shown, usually a lucky drop. It is cut so the other bars stay readable.
+- **Click** for value, XP or kills. **Hover** a bar for that minute's value, coins, kills, XP and best items.
+
+Value counts coins plus items at today's prices, before spending. In dungeons the game hides some kills, so the kills bars can show too few there. The last 60 minutes survive a /reload; a saved hunt keeps its 5-minute Timeline in the Journal.
 
 ## Accurate rates
 
@@ -285,7 +296,7 @@ Open it with the book icon, a right-click on the minimap icon or /hm journal. Dr
 - **Presets**: save, Load, Rename, Copy or Delete setups.
 - **Settings** (also /hm settings, /hm config, or Esc → Options → AddOns → HuntMaster): pick a category on the left. Each page has a **Defaults** button for its own settings.
   - **General**: opacity, scale, row spacing, minimap button, lock, window sizes
-  - **Tracker**: the three stat lines, item goals, time left on item goals, row flashes, top mobs and top loot, the run line, the chase line, the better spot line
+  - **Tracker**: the three stat lines, item goals, time left on item goals, row flashes, top mobs and top loot, the run line, the chase line, the better spot line, the minute chart
   - **Hunting**: auto-pause (town, flight, dead, idle), save after a long auto-pause, recap after a hunt, resume after a reload, auto-start, dungeon runs, ignore critters, ignored mobs one by one, chase tries
   - **Gathering**: count gathering, the tracker line, skinning, fishing, node tooltips
   - **Planner**: use LibForeverData, the Coach line in New Hunt, the world map pins (your spots, target spawns, Planner preview), and farm loops (world map, minimap, better plans)
@@ -306,7 +317,7 @@ History keeps each hunt's items, prices, kill ledger and loot per mob as they we
 
 Options → Keybindings → AddOns → HuntMaster: show or hide the tracker, pause or resume, open the journal, edit the hunt and open the Planner.
 
-Use /hm or /huntmaster: go (Free hunt), try (15-minute spot trial), loop [skip, reverse or save], loops, coach, plan [item name, link or ID], spots, chase [item link or ID], goals, edit, journal, history, records, presets, settings (or config), compact, gold, xp, scale [50-200], reset layout, add [goal], start, pause, resume, stop, reset, lock, hide, stats, report, diag and debug.
+Use /hm or /huntmaster: go (Free hunt), try (15-minute spot trial), loop [skip, reverse or save], loops, coach, plan [item name, link or ID], spots, chase [item link or ID], goals, edit, journal, history, records, presets, settings (or config), compact, gold, xp, chart (minute chart on or off), scale [50-200], reset layout, add [goal], start, pause, resume, stop, reset, lock, hide, stats, report, diag and debug.
 
 **/hm report** prints a one-line summary of the hunt (or of your last saved hunt): time, kills, XP and value with their rates, reputation and zone. Add party, raid, guild, instance, say or whisper and a name to send it there. **/hm diag** prints what your client supports, for bug reports.
 
