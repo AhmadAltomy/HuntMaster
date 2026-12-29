@@ -167,7 +167,7 @@ function H.bumped(x,old)
     local S=H.db.settings
     if goal and old<goal and x.n>=goal then
         H.flashes[x]=-GetTime() -- negative: flash green
-        if S and S.announce and H.say then H.say((x.name or "Goal").." goal reached ("..goal..(x.worth and "g" or "")..")") end
+        if S and S.announce and H.say then H.say((x.name or "Goal").." goal reached"..(x.xp and "" or " ("..goal..(x.worth and "g" or "")..")")) end
     end
 end
 -- Every credited kill goes into the session's kill ledger. Listed mobs also advance
@@ -244,9 +244,16 @@ function H.action(cmd)
     elseif cmd=="free" and d.state=="setup" then
         d.stash=H.config()
         d.mode,d.rule,d.minutes,d.mobs,d.items,d.valueGoal="Free","All",0,{},{},0
+        d.xpGoal={kind=d.xpGoal.kind,n=0}
         return H.start()
     elseif cmd=="reset" or (cmd=="start" and d.state=="setup") then
-        if d.state~="setup" then save() end
+        if d.state~="setup" then
+            -- A goal that can no longer start keeps this hunt instead of losing it.
+            H.nextLevelGoal()
+            local err=H.validate()
+            if err then return err end
+            save()
+        end
         d.auto=nil
         return H.start()
     end

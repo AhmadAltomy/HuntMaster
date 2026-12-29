@@ -611,6 +611,8 @@ function H.buildBook()
             local t=(x.seconds or 0)-(x.offset or 0)
             tip:AddDoubleLine("Coins",H.coins(x.coins),.8,.8,.8,1,1,1)
             tip:AddDoubleLine("XP",H.group(x.xp).."  ("..H.group(math.floor(rate(x.xp,t))).."/h)",.8,.8,.8,1,1,1)
+            local level=H.levelText(x)
+            if level then tip:AddDoubleLine("Level",(level:gsub("^level ","")),.8,.8,.8,1,1,1) end
             if x.allKills and x.allKills~=x.kills then tip:AddDoubleLine("All kills",H.group(x.allKills),.8,.8,.8,1,1,1) end
             for _,r in ipairs(H.repList(x)) do
                 tip:AddDoubleLine(r.name,(r.n>0 and "+" or "-")..H.group(math.abs(r.n)).." rep"..(r.perHour and ("  ("..H.group(math.floor(math.abs(r.perHour)+.5)).."/h)") or ""),.8,.8,.8,1,1,1)
@@ -670,10 +672,38 @@ function H.buildBook()
         c:SetScript("OnClick",function(self) if self.hunt then open("Current",self.hunt) end end)
         re.cards[i]=c
     end
+    re.view="Records"
+    re.tabs=U.at(U.segment(re,70,20,{"Records","Levels"},function() return re.view end,function(v) re.view=v draw() end,
+        {Records={"Records","Your best hunts."},Levels={"Levels","Every level you reached while HuntMaster was counting."}}),re,10,68)
+    re.list=U.at(U.list(re,12,22,W0-20,function(r)
+        r.level=U.cell(r,6,60,"LEFT","small","text")
+        r.date=U.cell(r,76,110)
+        r.time=U.cell(r,196,80,"RIGHT")
+        r.kills=U.cell(r,286,60,"RIGHT")
+        r.rate=U.cell(r,356,80,"RIGHT","small","xp")
+        r.part=U.flex(r,456,6,"small","dim")
+    end),re,10,114)
+    re.head=U.columns(re.list,{{6,60,"LEFT","Level"},{76,110,"LEFT","Reached"},{196,80,"RIGHT","Hunting"},{286,60,"RIGHT","Kills"},{356,80,"RIGHT","XP/h"}})
     re.note=U.text(re,"small","dim")
     re.note:SetPoint("BOTTOMLEFT",re,"BOTTOMLEFT",10,14)
-    re.note:SetText("Records use each hunt's value at finish. Per-hour records need 5 active minutes. Partial hunts never count.")
     local function drawRecords()
+        local levels=re.view=="Levels"
+        re.tabs:refresh()
+        re.list:SetShown(levels)
+        for _,c in ipairs(re.cards) do c:SetShown(not levels) end
+        re.note:SetText(levels and "Hunting: active time in saved hunts. Discarded hunts do not count."
+            or "Records use each hunt's value at finish. Per-hour records need 5 active minutes. Partial hunts never count.")
+        if levels then
+            re.list:set(d.levels,function(r,e)
+                r.level:SetText((e.lv-1).." → "..e.lv)
+                r.date:SetText(day(e.at))
+                r.time:SetText(H.duration(e.secs))
+                r.kills:SetText(H.group(e.kills))
+                r.rate:SetText(H.group(math.floor(rate(e.xp,e.secs))))
+                r.part:SetText(H.levelPartly(e) and (e.share and "partly hunted: "..math.floor(100*e.share).."% of the XP" or "partly hunted") or "")
+            end,"No level yet. The next one you reach with hunts running appears here.")
+            return
+        end
         for i,def in ipairs(RECORDS) do
             local c,best=re.cards[i],d.records[def[1]]
             c.label:SetText(def[2])
@@ -866,7 +896,9 @@ function H.buildBook()
     page("Tracker")
     heading(1,"Compact tracker lines")
     check(1,"showRate","Kill rate and ETA line","Kills per hour with the hunt's ETA, the time left or the total. Hover it for more.")
-    check(1,"showXP","XP per hour line","XP per hour with the time to the next level. Hidden at the level cap. Hover it for where the XP came from.")
+    check(1,"showXP","XP per hour line","XP per hour with the time to the next level. Hidden at the level cap. Hover it for the level, your speed and where the XP came from.")
+    check(1,"xpPercent","Level % on the XP line","How full your level is. On a narrow tracker it hides when there is no room.")
+    check(1,"xpBar","XP bar under the XP line","A thin bar of your level, with rested XP ahead in a lighter shade.")
     check(1,"showGold","Earnings line","Estimated value (coins plus items) and value per hour. Hover it for coins and items separately.")
     heading(1,"Rows")
     check(1,"showItems","Item goals in the tracker","Hide item rows to keep the tracker short. They are still counted.")
@@ -966,7 +998,8 @@ function H.buildBook()
 
     page("Alerts")
     heading(1,"Goals")
-    check(1,"announce","Goal reached message","Prints a chat line when a mob or item goal is reached.")
+    check(1,"announce","Goal reached message","Prints a chat line when a mob, item, value or XP goal is reached.")
+    check(1,"alertLevel","Level-up message","When you reach a level: how long you hunted for it, your kills and XP per hour. Never in combat. Journal → Records → Levels keeps them all.")
     check(1,"sound","Sound when a hunt ends","Plays the ready-check sound on Complete or Time is up.")
     heading(1,"Bags")
     check(1,"alertBags","Bag space alert","Once when free slots fall to the level below, and once when the bags are full. Normal bags only.")
@@ -1087,10 +1120,11 @@ function H.buildBook()
         local rw=math.floor((iw-(per-1)*8)/per)
         for i,c in ipairs(re.cards) do
             c:SetWidth(rw)
-            U.at(c,re,10+((i-1)%per)*(rw+8),68+math.floor((i-1)/per)*78)
+            U.at(c,re,10+((i-1)%per)*(rw+8),98+math.floor((i-1)/per)*78)
             for _,t in ipairs({c.label,c.value,c.sub}) do t:SetWidth(rw-16) end
         end
         re.note:SetWidth(iw)
+        re.list:resize(iw,math.floor((h-114-36)/22))
         pr.help:SetWidth(iw-190)
         pr.list:resize(iw,math.floor((h-124-20)/26))
         layoutPlan(w,h)

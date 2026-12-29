@@ -12,6 +12,8 @@ local VIEWS={compact={w=260,rows=6,minW=200},details={w=320,rows=5,minW=280}}
 local MAX_W=480
 local TOP=48 -- compact rows start below the two header lines and the bar
 local offset=0
+local XP_RIGHT=100 -- the level time on the compact XP line
+local PCT_W=46     -- the level % on the XP line of Details
 
 local function clock(t)
     if not t then return "--:--" end
@@ -133,8 +135,7 @@ local function compactList()
         more=math.max(0,#mobs-S.topMobs)
     else for _,m in ipairs(d.mobs) do goals[#goals+1]=m end end
     if S.showItems then for _,g in ipairs(d.items) do goals[#goals+1]=g end end
-    local t=H.valueTarget()
-    if t then goals[#goals+1]=t end
+    for _,t in ipairs(H.extraGoals()) do goals[#goals+1]=t end
     return {head=head,goals=goals,tail=topLoot(S.topLoot),more=more}
 end
 -- Details has two tabs. Mobs: every mob, then kills of mobs that are not goals.
@@ -152,8 +153,7 @@ local function mobList()
 end
 local function itemList()
     local list={}
-    local t=H.valueTarget()
-    if t then list[#list+1]=t end
+    for _,t in ipairs(H.extraGoals()) do list[#list+1]=t end
     if S.showItems then for _,g in ipairs(d.items) do list[#list+1]=g end end
     for _,x in ipairs(topLoot(math.huge,true)) do list[#list+1]=x end
     return list
@@ -162,7 +162,7 @@ end
 function H.detailTab()
     local id=d.session and d.session.id
     if d.tab and d.tab.hunt==id then return d.tab.name end
-    return (#d.mobs==0 and (#d.items>0 or (d.valueGoal or 0)>0)) and "Items" or "Mobs"
+    return (#d.mobs==0 and (#d.items>0 or (d.valueGoal or 0)>0 or d.xpGoal.n>0)) and "Items" or "Mobs"
 end
 local function setTab(name)
     d.tab={name=name,hunt=d.session and d.session.id}
@@ -188,6 +188,11 @@ local function summary(s)
     if items then return items end
     local t=H.valueTarget()
     if t then return ("%dg of %dg  •  %d%%"):format(math.min(t.n,t.goal),t.goal,math.floor(100*math.min(t.n,t.goal)/t.goal)) end
+    t=H.xpTarget()
+    if t then
+        local have,goal=H.xpGoalText(t)
+        return (t.kind=="XP" and "%s of %s XP" or "Level %s  •  goal %s"):format(have,goal)
+    end
     return d.deadline and "Timed hunt" or "HuntMaster"
 end
 local function overall(s)
@@ -210,29 +215,6 @@ local function num(n)
     return H.group(n)
 end
 H.num=num
--- XP per active hour, time to the next level and when rested XP runs out.
--- While rested, kills give a bonus; after the pool is spent the base rate applies.
-function H.xpInfo()
-    local s=d.session
-    if not s then return 0 end
-    local secs=H.activeSecs(s)
-    local rate=secs>0 and s.xp*3600/secs or 0
-    if rate<=0 or not UnitXP then return rate end
-    local cur,cap=UnitXP("player"),UnitXPMax("player")
-    local secret=issecretvalue and (issecretvalue(cur) or issecretvalue(cap))
-    if secret or not cur or not cap or cap<=0 then return rate end
-    local need=cap-cur
-    local pool=GetXPExhaustion and GetXPExhaustion() or 0
-    if issecretvalue and issecretvalue(pool) then pool=0 end
-    local bonus=(s.rested or 0)*3600/secs
-    if (pool or 0)<=0 or bonus<=0 then return rate,need*3600/rate end
-    local lasts=pool*3600/bonus
-    local gained=rate*lasts/3600
-    if gained>=need then return rate,need*3600/rate,lasts end
-    local base=rate-bonus
-    if base<=0 then return rate,nil,lasts end
-    return rate,lasts+(need-gained)*3600/base,lasts
-end
 local function perHour(x,secs) return secs>0 and x*3600/secs or 0 end
 local function valueTip(t)
     return function(tip)
@@ -246,7 +228,20 @@ local function valueTip(t)
             or "Counts coins plus items at what they sell for, the same as \"est.\" below.",.56,.6,.66,true)
     end
 end
+local function xpGoalTip(t)
+    return function(tip)
+        tip:SetText(t.label,U.C.xp[1],U.C.xp[2],U.C.xp[3])
+        local have,goal=H.xpGoalText(t)
+        tip:AddDoubleLine(t.kind=="XP" and "XP this hunt" or "Level",have.."  /  "..goal,.8,.8,.8,1,1,1)
+        local eta=t.n<t.goal and H.xpEta(t)
+        if eta then tip:AddDoubleLine("Reached in",short(eta),.8,.8,.8,1,1,1)
+        elseif t.kind=="Level" and t.want>(H.xpLevel() or 0)+1 then
+            tip:AddLine("No time yet: the game only tells how much XP the level you are in needs.",.56,.6,.66,true)
+        end
+    end
+end
 local function goalTip(m)
+    if m.xp and m.item then return xpGoalTip(m) end
     if m.worth then return valueTip(m) end
     return function(tip)
         tip:SetText(m.item and U.itemName(m.link,m.name) or m.name)
@@ -261,6 +256,7 @@ local function goalTip(m)
             local k=d.session and d.session.ledger and d.session.ledger[m.id]
             if k then
                 if k.xp>0 then tip:AddDoubleLine("XP from kills",H.group(k.xp),.8,.8,.8,1,1,1) end
+                H.xpMobTip(tip,m.id,k)
                 if k.looted>0 then
                     local value=H.mobValue(k,H.value(d.session))
                     tip:AddDoubleLine("Loot value",H.short(value)..(k.n>0 and ("  ("..H.short(value/k.n).." each)") or ""),.8,.8,.8,1,.84,.3)
@@ -300,32 +296,6 @@ local function killsTip()
         if top then line(tip,"Most killed",top.name.."  x"..H.group(top.n),"dim") end
         if (s.hidden or 0)>0 then line(tip,"Kills the game hid",H.group(s.hidden).."  (in dungeons, counted per run)","dim") end
         line(tip,"Active time",clock(d.elapsed),"dim")
-    end
-end
-local function xpTip()
-    local s=d.session
-    if not s then return end
-    return function(tip)
-        local rate,levelIn,restedFor=H.xpInfo()
-        local other=math.max(0,s.xp-(s.killXP or 0))
-        tip:SetText("Experience",1,1,1)
-        line(tip,"This hunt",H.group(s.xp).." XP")
-        if d.elapsed>=60 then line(tip,"Per active hour",H.group(math.floor(rate))) end
-        if H.paceReady() then line(tip,"Last 15 minutes",H.group(math.floor(H.pace("xp") or 0)).."/h") end
-        if levelIn then line(tip,"Next level in",short(levelIn)) end
-        tip:AddLine(" ")
-        line(tip,"From kills",H.group(s.killXP or 0))
-        line(tip,"Quests and other",H.group(other))
-        if (s.rested or 0)>0 then line(tip,"Rested bonus",H.group(s.rested)..(restedFor and ("  ("..short(restedFor).." left)") or "")) end
-        -- Reputation, only once some is gained.
-        local rep=H.repList(s)
-        if #rep>0 then
-            tip:AddLine(" ")
-            for _,x in ipairs(rep) do
-                line(tip,x.name,(x.n>0 and "+" or "-")..H.group(math.abs(x.n))
-                    ..(x.perHour and ("  ("..(x.perHour>0 and "+" or "-")..H.group(math.floor(math.abs(x.perHour)+.5)).."/h)") or ""))
-            end
-        end
     end
 end
 local function earnTip()
@@ -405,7 +375,7 @@ local function gatherTip() if d.session then return H.gatherTip end end
 local function runTip() if H.currentRun(d.session) then return H.runTip end end
 local function chaseTip() if H.lastTry then return H.chaseTip end end
 local TILES={"kills","gather","run","chase","xp","earned"}
-local TIPS={kills=killsTip,gather=gatherTip,run=runTip,chase=chaseTip,xp=xpTip,earned=earnTip}
+local TIPS={kills=killsTip,gather=gatherTip,run=runTip,chase=chaseTip,earned=earnTip}
 local function lootTip(x)
     return function(tip)
         if x.item.link then tip:SetHyperlink(x.item.link) tip:AddLine(" ") else tip:SetText(tostring(x.item.id)) end
@@ -419,6 +389,7 @@ local function otherTip(k)
         tip:SetText(k.name)
         tip:AddDoubleLine("Kills",H.group(k.n),.8,.8,.8,1,1,1)
         if k.xp>0 then tip:AddDoubleLine("XP from kills",H.group(k.xp),.8,.8,.8,1,1,1) end
+        H.xpMobTip(tip,k.id,k)
         tip:AddDoubleLine("Loot value",H.short(H.mobValue(k,H.value(d.session))),.8,.8,.8,1,.84,.3)
         tip:AddLine("Not a goal of this hunt. Counted in the kill ledger.",.56,.6,.66,true)
         tip:AddDoubleLine("NPC ID",k.id,.56,.6,.66,.56,.6,.66)
@@ -444,7 +415,7 @@ StaticPopupDialogs.HUNTMASTER_COUNT={
     EditBoxOnEscapePressed=function(self) self:GetParent():Hide() end,
 }
 local function askCount(m)
-    if d.state=="setup" or (m.item and m.bags) or m.worth then return end
+    if d.state=="setup" or (m.item and m.bags) or m.worth or m.xp then return end
     StaticPopup_Show("HUNTMASTER_COUNT","Set the count for "..(m.name or "this goal")..":",nil,m)
 end
 
@@ -476,9 +447,10 @@ local function rowFrame(parent)
         if self.mob then U.tooltip(self,goalTip(self.mob))
         elseif self.loot then U.tooltip(self,lootTip(self.loot))
         elseif self.other then U.tooltip(self,otherTip(self.other))
+        elseif self.xpPanel then H.xpPanelShow(self)
         elseif self.tip then U.tooltip(self,self.tip()) end
     end)
-    r:SetScript("OnLeave",U.leave)
+    r:SetScript("OnLeave",function(self) if self.xpPanel then H.xpPanelHide() else U.leave() end end)
     r:SetScript("OnClick",function(self,button) if button=="RightButton" and self.mob then askCount(self.mob) end end)
     r.flash=r:CreateTexture(nil,"BACKGROUND")
     r.flash:SetAllPoints()
@@ -529,8 +501,12 @@ local function makeLines(parent,width)
         x.hit=rowFrame(parent)
         x.hit.sep:Hide()
         x.hit.tip=TIPS[k]
+        x.hit.xpPanel=k=="xp"
         t[k]=x
     end
+    t.xp.bar=H.makeXPBar(parent,3)
+    -- The line can go while its panel is open: the hunt ends, or the view changes.
+    t.xp.hit:SetScript("OnHide",function(self) H.xpPanelHide(self) end)
     return t
 end
 local function placeLine(x,parent,y,W,rightW)
@@ -589,6 +565,14 @@ local function placeMove(x,parent,y,W)
 end
 local function showLine(x,on)
     x.left:SetShown(on) x.right:SetShown(on) x.hit:SetShown(on)
+    if x.bar then x.bar:SetShown(on and S.xpBar) end
+end
+-- The thin bar under the XP line takes 6 pixels; returns them.
+local function placeBar(x,parent,left,y,w)
+    if not S.xpBar then return 0 end
+    U.at(x.bar,parent,left,y)
+    x.barW=w
+    return 6
 end
 local function buildTracker()
     track=CreateFrame("Frame","HuntMasterTracker",UIParent,"BackdropTemplate")
@@ -668,6 +652,7 @@ local function buildTracker()
     track.rate,track.xp=track.stats.kills.left,track.stats.xp.left
     track.earn,track.coins=track.stats.earned.left,track.stats.earned.right
     U.color(track.coins,"dim")
+    U.color(track.stats.xp.right,"xp")
     U.color(track.stats.gather.right,"dim")
     track.chart=H.makeChart(rowFrame(full))
     track.chart.hit.sep:Hide()
@@ -691,6 +676,12 @@ end
 
 -- Item goals: the drop-rate ETA beside the count (compact) or kills and time left (Details).
 local function itemCount(r,x)
+    if x.xp then
+        local have,goal=H.xpGoalText(x)
+        local eta=x.n<x.goal and H.xpEta(x)
+        r.count:SetText((eta and U.paint("dim",short(eta).."   ") or "")..(x.n>=x.goal and U.paint("good",have) or have)..U.paint("dim"," / "..goal))
+        return
+    end
     if x.worth then
         local eta=x.n<x.goal and H.valueEta(x)
         r.count:SetText((eta and U.paint("dim",short(eta).."   ") or "")..(x.n>=x.goal and U.paint("good",H.group(x.n).."g") or (H.group(x.n).."g"))
@@ -703,6 +694,12 @@ local function itemCount(r,x)
 end
 local function goalInfo(x)
     local n=math.min(x.goal,x.n)
+    if x.xp then
+        local have,goal=H.xpGoalText(x)
+        local eta=n<x.goal and H.xpEta(x)
+        return ("%s / %s  •  %d%%%s"):format(have,goal,math.floor(100*n/x.goal),
+            n>=x.goal and "  •  reached" or eta and ("  •  in "..short(eta)) or "")
+    end
     if x.worth then
         local eta=n<x.goal and H.valueEta(x)
         return ("%sg / %sg  •  %d%%  •  %s"):format(H.group(n),H.group(x.goal),math.floor(100*n/x.goal),
@@ -717,6 +714,13 @@ local function countInfo(x)
     local share=all>0 and x.n<all and ("  •  %d%%"):format(math.floor(100*x.n/all+.5)) or ""
     local per=d.elapsed>=60 and ("  •  %.0f/h"):format(perHour(x.n,H.activeSecs())) or ""
     return H.group(x.n).." kills"..per..share
+end
+-- A mob's line, with its XP per kill when there is room.
+local function mobInfo(r,text,id,tail)
+    local each=H.xpEach(d.session and d.session.ledger and d.session.ledger[id])
+    text=text..(tail or "")
+    if not each then r.info:SetText(text) return end
+    H.fitText(r.info,(track.fullW or 320)-64,text.."  •  "..H.group(math.floor(each+.5)).." XP",text)
 end
 -- Live numbers, updated every second, also while paused.
 local STATES={running="Hunting",complete="Complete",timeout="Time is up"}
@@ -764,7 +768,11 @@ function H.timer()
     mini.footer:SetText(killRate.." kills/h")
     mini.timer:SetText(eta or "")
     U.color(mini.timer,left and "warn" or "text")
-    mini.lines[2].left:SetText(xpPer.." XP/h")
+    local level=H.xpState()
+    local pct=level and S.xpPercent and H.xpPct(level.pct)
+    local perHourText=xpPer.." XP/h"
+    if pct then H.fitText(mini.stats.xp.left,(track.miniW or 260)-16-XP_RIGHT,perHourText..U.paint("dim","  •  ")..U.paint("xp",pct),perHourText)
+    else mini.stats.xp.left:SetText(perHourText) end
     mini.lines[2].right:SetText(levelIn and ("Level in "..short(levelIn)) or "")
     mini.gold:SetText(est)
     mini.rate:SetText(hourly)
@@ -778,15 +786,20 @@ function H.timer()
     track.rate:SetText(("%s kills  •  %s/h%s%s"):format(H.group(kills),killRate,
         killsNow and ("  •  now %.0f/h"):format(killsNow) or "",
         s.goal>0 and s.total>s.progress and ("  •  "..(s.total-s.progress).." extra") or ""))
-    track.xp:SetText(H.group(session.xp).." XP  •  "..xpPer.." XP/h"
-        ..(xpNow and ("  •  now "..H.group(math.floor(xpNow)).."/h") or "")..(levelIn and ("  •  level in "..short(levelIn)) or ""))
+    local gained,ends=H.group(session.xp).." XP  •  ",levelIn and ("  •  level in "..short(levelIn)) or ""
+    H.fitText(track.xp,(track.fullW or 320)-20-(pct and PCT_W or 0),
+        gained..xpPer.." XP/h"..(xpNow and ("  •  now "..H.group(math.floor(xpNow)).."/h") or "")..ends,
+        gained..xpPer.." XP/h"..ends,gained..xpPer.."/h"..ends)
+    track.stats.xp.right:SetText(pct or "")
+    for _,x in ipairs({mini.stats.xp,track.stats.xp}) do if S.xpBar and x.barW then H.drawXPBar(x.bar,level,x.barW) end end
+    H.xpPanelUpdate()
     track.earn:SetText(est.."  •  "..hourly..(valueNow and ("  •  now "..H.short(valueNow).."/h") or ""))
     track.coins:SetText(session.coins>0 and ("incl. coins "..H.short(session.coins)) or "")
     local spent=spentLine()
     track.spent:SetText(spent or "")
     if (spent~=nil)~=(track.spentOn or false) and track.full:IsShown() then H.dirty=H.dirty or GetTime() end
     -- Prices and spending move the value: a value goal can complete without new loot.
-    if d.state=="running" and (d.valueGoal or 0)>0 then
+    if d.state=="running" and ((d.valueGoal or 0)>0 or d.xpGoal.n>0) then
         H.evaluate()
         if d.state~="running" then H.dirty=H.dirty or GetTime() end
     end
@@ -829,8 +842,8 @@ function H.timer()
     if track.full:IsShown() then
         for _,r in ipairs(track.rows) do
             if r:IsShown() and r.mob and r.mob.item then r.info:SetText(goalInfo(r.mob))
-            elseif r:IsShown() and r.mob and not counted(r.mob) then r.info:SetText(countInfo(r.mob))
-            elseif r:IsShown() and r.other then r.info:SetText(countInfo(r.other).."  •  not a goal") end
+            elseif r:IsShown() and r.mob and not counted(r.mob) then mobInfo(r,countInfo(r.mob),r.mob.id)
+            elseif r:IsShown() and r.other then mobInfo(r,countInfo(r.other),r.other.id,"  •  not a goal") end
         end
     end
     if S.chart and track:IsShown() then H.drawChart(mini:IsShown() and mini.chart or track.chart) end
@@ -924,7 +937,7 @@ local function drawMini(c,s,W,maxRows)
                     r.name:SetText(U.itemName(x.item.link))
                     r.count:SetText(U.paint("dim","x"..H.group(x.item.n).."  ")..U.paint("gold",H.short(x.value)))
                 else
-                    r.name:SetText(x.worth and "Value goal" or x.item and U.itemName(x.link,x.name) or x.name)
+                    r.name:SetText(x.label or x.item and U.itemName(x.link,x.name) or x.name)
                     if goal and x.item then
                         itemCount(r,x)
                         U.fill(r.bar,x.n/x.goal)
@@ -961,8 +974,9 @@ local function drawMini(c,s,W,maxRows)
         local x,on=e[1],e[2] and true or false
         showLine(x,on)
         if on then
-            placeLine(x,mini,y,W,130)
+            placeLine(x,mini,y,W,x==st.xp and XP_RIGHT or 130)
             y=y+15
+            if x==st.xp then y=y+placeBar(x,mini,8,y-1,W-16) end
         end
     end
     track.moveOn=H.stripShown()
@@ -984,6 +998,7 @@ local function drawFull(list,s,done,W,maxRows)
     local g=DENSITY[S.density] or DENSITY.Comfortable
     local rh,ty,by,bh=g.full[1],g.full[2],g.full[3],g.full[4]
     local states={running=free() and "Free hunt" or "Hunting",paused="Paused",complete="Hunt complete!",timeout="Time is up!"}
+    track.fullW=W
     track.title:SetWidth(W-150)
     track.title:SetText(states[d.state] or "HuntMaster")
     U.color(track.title,d.state=="complete" and "good" or d.state=="timeout" and "warn" or d.state=="paused" and "dim" or "accent")
@@ -1064,9 +1079,10 @@ local function drawFull(list,s,done,W,maxRows)
                 elseif x.other then
                     share(x.k.n)
                     r.name:SetText(U.paint("dim",x.k.name))
-                    r.info:SetText(countInfo(x.k).."  •  not a goal")
+                    mobInfo(r,countInfo(x.k),x.k.id,"  •  not a goal")
                 else
-                    if x.worth then
+                    if x.xp then r.name:SetText(x.label)
+                    elseif x.worth then
                         r.name:SetText("Value goal"..U.paint("dim",S.netValue and "  net" or "  est."))
                     elseif x.item then
                         r.name:SetText(U.itemName(x.link,x.name)..U.paint("dim",x.nodes and "  gathered" or x.bags and "  in bags" or "  looted"))
@@ -1074,10 +1090,10 @@ local function drawFull(list,s,done,W,maxRows)
                     if counted(x) then
                         r.bar:Show()
                         U.fill(r.bar,math.min(x.goal,x.n)/x.goal)
-                        r.info:SetText(goalInfo(x))
+                        if x.item then r.info:SetText(goalInfo(x)) else mobInfo(r,goalInfo(x),x.id) end
                     else
                         share(x.n)
-                        r.info:SetText(countInfo(x))
+                        mobInfo(r,countInfo(x),x.id)
                     end
                 end
                 y=y+rh
@@ -1107,9 +1123,10 @@ local function drawFull(list,s,done,W,maxRows)
         showLine(x,on)
         if on then
             y=y+15
-            placeLine(x,full,y,W,k=="earned" and 110 or k=="gather" and 130 or k=="run" and 70 or k=="chase" and 110 or 0)
+            placeLine(x,full,y,W,k=="earned" and 110 or k=="gather" and 130 or k=="run" and 70 or k=="chase" and 110 or k=="xp" and S.xpPercent and PCT_W or 0)
             x.left:ClearAllPoints() x.left:SetPoint("TOPLEFT",full,"TOPLEFT",10,-y)
             x.right:ClearAllPoints() x.right:SetPoint("TOPRIGHT",full,"TOPRIGHT",-10,-y)
+            if k=="xp" then y=y+placeBar(x,full,10,y+14,W-20) end
         end
     end
     local sp=spentLine()
@@ -1252,6 +1269,8 @@ local function summaryTip(tip)
         tip:AddDoubleLine("Active",clock(d.elapsed),.8,.8,.8,1,1,1)
         if #d.mobs>0 or free() then tip:AddDoubleLine("Kills",kills..("  (%.0f/h)"):format(perHour(kills,secs)),.8,.8,.8,1,1,1) end
         tip:AddDoubleLine("XP",H.group(d.session.xp).."  ("..H.group(math.floor(xpRate)).."/h)",.8,.8,.8,1,1,1)
+        local level=H.xpState()
+        if level then tip:AddDoubleLine("Level",(level.lv and level.lv.."  •  " or "")..H.xpPct(level.pct),.8,.8,.8,1,1,1) end
         if levelIn then tip:AddDoubleLine("Next level",short(levelIn),.8,.8,.8,1,1,1) end
         tip:AddDoubleLine("Estimated",H.short(v.total).."  ("..H.short(perHour(v.total,secs)).."/h)",.8,.8,.8,1,.84,.3)
         tip:AddDoubleLine("Coins",H.short(d.session.coins).."  ("..H.short(perHour(d.session.coins,secs)).."/h)",.8,.8,.8,1,.84,.3)
@@ -1281,6 +1300,8 @@ function H.reportText()
     local parts={(live and "" or "last hunt ")..H.duration(secs)}
     parts[#parts+1]=H.group(kills).." kills"..per(kills,count)
     if (s.xp or 0)>0 then parts[#parts+1]=H.group(s.xp).." XP"..per(s.xp,count) end
+    local level=H.levelText(s)
+    if level then parts[#parts+1]=level end
     local shown=S.netValue and H.net(s,v) or v.total
     parts[#parts+1]=money(shown)..(S.netValue and " net" or " est.")..per(shown,money)
     if not S.netValue and H.spentTotal(s)>0 then parts[#parts+1]="net "..money(H.net(s,v)) end
@@ -1451,7 +1472,9 @@ SlashCmdList.HUNTMASTER=function(msg)
     elseif cmd=="stats" then
         if d.state=="setup" then say("No hunt running. /hm report shows your last saved hunt.") return end
         H.timer()
-        say(track.time:GetText().."   "..track.rate:GetText().."   "..track.xp:GetText().."   "..track.earn:GetText())
+        local level=H.xpState()
+        say(track.time:GetText().."   "..track.rate:GetText().."   "..track.xp:GetText().."   "
+            ..(level and "level "..(level.lv and level.lv..", " or "")..H.xpPct(level.pct).."   " or "")..track.earn:GetText())
     elseif cmd=="report" then H.report(arg,msg:match("^%s*%S+%s+%S+%s+(%S+)"))
     elseif cmd=="diag" then H.diag()
     elseif cmd=="discard" then if d.state~="setup" then confirm("stop") end

@@ -349,6 +349,19 @@ function H.buildSetup()
         d.valueGoal=math.max(0,math.floor(tonumber(v) or 0))
     end)
     f.valueHelp=U.text(f,"small","dim")
+    -- Level goal: a level to reach, or XP to gain.
+    f.xpLabel=U.text(f,"small","dim")
+    f.xpLabel:SetText("XP goal")
+    f.xpKind=U.segment(f,44,20,{"Level","XP"},function() return d.xpGoal.kind end,function(v)
+        if v==d.xpGoal.kind then return end
+        d.xpGoal={kind=v,n=0}
+        if d.state~="setup" then H.edited() H.refresh() end
+        draw()
+    end,{Level={"Reach a level","The hunt's goal is this level, such as 25. 0 = none."},XP={"Gain XP","The hunt's goal is this much XP, such as 50000. 0 = none."}})
+    f.xp=field(f,56,20,function(v)
+        d.xpGoal={kind=d.xpGoal.kind,n=math.max(0,math.floor(tonumber(v) or 0))}
+        if d.state~="setup" then H.edited() H.refresh() end
+    end)
     f.ruleHelp=U.text(f,"small","dim")
 
     -- Footer
@@ -411,7 +424,10 @@ function H.buildSetup()
         U.at(f.valueLabel,f,10,y+48)
         U.at(f.value,f,76,y+44)
         U.at(f.valueHelp,f,138,y+48)
-        f.valueHelp:SetWidth(w-148)
+        f.valueHelp:SetWidth(w-148-212)
+        U.right(f.xp,f,10,y+44)
+        U.right(f.xpKind,f,70,y+44)
+        U.right(f.xpLabel,f,166,y+48)
         U.at(f.ruleHelp,f,10,y+71)
         f.ruleHelp:SetWidth(w-20)
         f.ready:SetWidth(w-20)
@@ -485,7 +501,9 @@ function H.buildSetup()
         U.number(f.goal,d.goal)
         U.number(f.minutes,d.minutes)
         U.number(f.value,d.valueGoal or 0)
-        f.valueHelp:SetText((d.valueGoal or 0)>0 and ("g  •  finish at "..d.valueGoal.."g "..(d.settings.netValue and "net" or "est.")) or "g  •  0 = none")
+        f.valueHelp:SetText((d.valueGoal or 0)>0 and ("g "..(d.settings.netValue and "net" or "est.")) or "g  •  0 = none")
+        f.xpKind:refresh()
+        U.number(f.xp,d.xpGoal.n)
         f.modeHelp:SetText(MODE_HELP[d.mode] or "")
         f.ruleHelp:SetText((RULE_HELP[d.rule] or "")..U.paint("dim",d.minutes>0 and ("  Timer: "..d.minutes.." active min.") or "  0 min = no timer."))
         f.mobHead[1]:SetShown(d.mode=="Individual")

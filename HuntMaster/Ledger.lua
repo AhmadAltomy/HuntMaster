@@ -119,17 +119,21 @@ end
 local WINDOW=900
 local rings
 local start=0
+-- quest, killxp and rested are parts of xp, for the level time; the charts do not need them.
+local PART={quest=true,killxp=true,rested=true}
+local function empty() return {kills={},xp={},coins={},loot={},quest={},killxp={},rested={}} end
 function H.resetRates()
-    rings={kills={},xp={},coins={},loot={}}
+    rings=empty()
+    if H.xpReset then H.xpReset() end
     start=H.db and H.db.elapsed or 0
     H.lastActive=start
 end
-rings={kills={},xp={},coins={},loot={}}
+rings=empty()
 function H.note(kind,amount,key)
     local d=H.db
     local r=rings[kind]
     r[#r+1]={e=d.elapsed,v=amount,key=key}
-    H.timelineNote(kind,amount,key)
+    if not PART[kind] then H.timelineNote(kind,amount,key) end
 end
 -- Gains by active time: 5-minute blocks for the Journal's Timeline, kept with the hunt, and
 -- the last 60 single minutes for the tracker's chart, dropped when the hunt is saved.
@@ -192,14 +196,19 @@ function H.paceReady()
     local s=d.session
     return s and d.elapsed-math.max(start,s.offset or 0)>=WINDOW or false
 end
+-- The highest level, or nil when the client does not say.
+function H.levelCap()
+    local cap=(GetMaxLevelForPlayerExpansion and GetMaxLevelForPlayerExpansion()) or (GetMaxPlayerLevel and GetMaxPlayerLevel())
+    return type(cap)=="number" and cap or nil
+end
 -- No XP to track at the level cap or with XP turned off.
 function H.maxLevel()
     if IsXPUserDisabled and IsXPUserDisabled() then return true end
     local need=UnitXPMax and UnitXPMax("player")
     if need==0 then return true end
-    local cap=(GetMaxLevelForPlayerExpansion and GetMaxLevelForPlayerExpansion()) or (GetMaxPlayerLevel and GetMaxPlayerLevel())
+    local cap=H.levelCap()
     local level=UnitLevel and UnitLevel("player")
-    if type(cap)~="number" or type(level)~="number" then return false end
+    if not cap or type(level)~="number" then return false end
     return level>=cap
 end
 function H.valuePace()
@@ -535,6 +544,7 @@ function H.xpMessage(msg)
         s.rested=s.rested+rested
         local k=byName(s,name)
         if k then k.xp,k.rested=k.xp+amount,k.rested+rested end
+        H.xpKill(k and k.id,amount,rested)
     end
     return name
 end

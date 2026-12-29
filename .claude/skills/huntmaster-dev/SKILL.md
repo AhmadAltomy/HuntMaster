@@ -20,6 +20,7 @@ description: How to work on the HuntMaster WoW addon in this repo. Covers where 
   | Drop-rate ETA | `Drops.lua` |
   | Pace per mob, the Coach, stay or move | `Pace.lua`, `Coach.lua`, `Planner.lua` |
   | Spot trial, the tracker strip (loop, trial or better spot) | `Trial.lua` |
+  | XP: level time, level goal and log, XP bar and hover panel | `XP.lua` |
   | Farm loops: maths, following and learning, minimap | `Route.lua`, `Loop.lua`, `MiniPins.lua` |
   | Hunt recap, your usual | `Recap.lua` |
   | Deaths, Hardcore, Self-Found | `Hardcore.lua` |

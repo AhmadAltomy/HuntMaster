@@ -105,7 +105,7 @@ f:SetScript("OnEvent",function(self,event,a,b,...)
         for _,e in ipairs({"PLAYER_TARGET_CHANGED","PARTY_KILL","UNIT_HEALTH","UNIT_THREAT_LIST_UPDATE","CHAT_MSG_COMBAT_XP_GAIN",
             "UPDATE_MOUSEOVER_UNIT","NAME_PLATE_UNIT_ADDED","LOOT_READY","LOOT_CLOSED","PLAYER_REGEN_DISABLED",
             "GET_ITEM_INFO_RECEIVED","UPDATE_INVENTORY_DURABILITY","PLAYER_REGEN_ENABLED",
-            "ENCOUNTER_END","ZONE_CHANGED_NEW_AREA","CHAT_MSG_SYSTEM","LOOT_SLOT_CLEARED"}) do
+            "ENCOUNTER_END","ZONE_CHANGED_NEW_AREA","QUEST_TURNED_IN","PLAYER_LEVEL_UP","CHAT_MSG_SYSTEM","LOOT_SLOT_CLEARED"}) do
             if not pcall(self.RegisterEvent,self,e) then print("HuntMaster unavailable event",e) end
         end
         -- The player's own casts only: gathering has a cast bar (Ledger.lua).
@@ -120,6 +120,8 @@ f:SetScript("OnEvent",function(self,event,a,b,...)
         if event=="ZONE_CHANGED_NEW_AREA" then return end
     end
     if event=="ENCOUNTER_END" then H.encounterEnd(a,b,...) return end
+    if event=="QUEST_TURNED_IN" then H.questTurnedIn(b) return end
+    if event=="PLAYER_LEVEL_UP" then H.levelUp(a) return end
     if event:sub(1,15)=="UNIT_SPELLCAST_" then H.spellcast(event,a,b) return end
     if event=="PARTY_KILL" then H.corpseAt(b) end
     if event=="PLAYER_REGEN_DISABLED" then H.fightStart() end
@@ -195,6 +197,7 @@ f:SetScript("OnUpdate",function(_,dt)
             H.timer()
         end
         H.runCheck()
+        H.levelTick()
         H.lootFallback()
         H.checkAlerts()
         H.foeTick()

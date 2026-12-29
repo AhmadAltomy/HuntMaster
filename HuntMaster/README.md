@@ -1,4 +1,4 @@
-# HuntMaster 5.3.0
+# HuntMaster 5.4.0
 
 For WoW Forever 1.60.1 (16001). Extract HuntMaster into _forever_/Interface/AddOns so HuntMaster.toc sits directly inside HuntMaster. Restart the client after installing or updating (a /reload is not enough when a release adds files). What changed in each version is in CHANGELOG.md on the project page: https://github.com/AhmadAltomy/HuntMaster. Saved hunts, presets and settings from 1.1.0 onward load unchanged; Unlimited hunts and presets become Free. Optional: LibForeverData (installed with Polestar) for the drops and spawns of mobs you have not killed.
 
@@ -32,14 +32,14 @@ The compact tracker shows:
 - the **most valuable loot** of the hunt (3 by default; item goals are not repeated, gray items are left out unless Settings → Tracker includes them)
 - three lines, as in 2.2:
   - **kills/h**, with the ETA (goal hunts) or the time left (timed hunts) on the right
-  - **XP/h**, with the time to your next level on the right (hidden at the level cap)
+  - **XP/h** and how full your level is, with the time to your next level on the right (hidden at the level cap). A thin bar under it shows your level, with rested XP ahead in a lighter shade. On a narrow tracker the % hides
   - **"23s est."**: everything earned so far (coins plus items at what they sell for), with the **value per hour** on the right
 
 A fourth line appears only while another spot of yours pays clearly more (see Spots and the world map).
 
 Hover a line for what is behind it:
 - **Kills**: total, the last 15 minutes, goal and ETA, most killed mob, active time
-- **XP**: total, the last 15 minutes, time to the next level, and XP from kills, quests and other, and the rested bonus, then reputation gained per faction with its rate per hour
+- **XP**: a panel with your level as a big bar (before this hunt, this hunt, rested ahead), the XP to go, time and kills to the next level, speed, XP from kills, quests and other, your best XP mobs, and reputation. See [XP](#xp)
 - **Value**: total, the last 15 minutes, coins, and items at auction and at vendor prices, gray items (junk), and spending, quest gold and net once there are any
 
 Rates show "-" during the first active minute, when one kill or coin would read as a huge rate. Settings → Tracker lines turns each line on or off.
@@ -68,13 +68,26 @@ A chart under the tracker's earnings line, with one bar for each active minute. 
 
 Value counts coins plus items at today's prices, before spending. In dungeons the game hides some kills, so the kills bars can show too few there. The last 60 minutes survive a /reload; a saved hunt keeps its 5-minute Timeline in the Journal.
 
+## XP
+
+- **Time to the next level** uses your last 15 active minutes, or the whole hunt before that. Quest XP is left out, because one hand-in says nothing about the next hour. Rested XP is counted until it runs out, then your normal rate.
+- **Kills to level** comes from your last 20 kills, rested XP included.
+- **Quests** finished while the hunt is paused, in town for example, have their own row and do not change XP/h.
+- **Best XP mobs**: XP per kill (without rested) and per hour at your own pace for that mob. Details shows XP per kill on each mob when there is room.
+- **Outleveled**: a mob that gives at least 20% less XP than at your level before is marked in the panel and in its hover. It needs 5 solo kills at each level.
+- **XP goal** (New Hunt): reach a level, such as 25, or gain an amount of XP. It works like the value goal. A level goal shows a time only for the next level: the game does not tell how much XP later levels need. Hunt Again after reaching a level goes for the next one.
+- **Level-up message**: how long you hunted for the level, your kills and XP per hour (Settings → Alerts). Journal → **Records** → **Levels** keeps them all; discarded hunts do not count.
+- The recap, the History hover and /hm report say what a hunt did for your level.
+
+Settings → Tracker turns the % and the bar off.
+
 ## Accurate rates
 
 - **Active time only.** Pausing stops the clock. **Auto-pause** (Settings) also pauses while you are in a town or an inn and on a flight path (both on by default), while dead (off by default), and when idle for 5 minutes. Idle time is taken back off the clock. An automatic pause ends by itself: on leaving town, landing, being alive again, or for idle, your next fight or loot. Pause by hand and it stays paused. Resume by hand during an automatic pause and that reason is ignored until it clears.
 - **The estimate ("est.")** is one number: your own coin share from loot plus your items at the prices below, with gold per active hour. The coins part is exact; the items part is what they sell for. Hover the value line, or open Journal → Current hunt, for the split.
 - **Item value** (Settings): **Best** counts each item at the higher of its vendor price and its auction price after the 5% Auction House cut; **Auction** uses the auction price after the cut whenever there is a quote; **Vendor** uses vendor prices only.
 - Item prices need the client's item details. Right after login some are not loaded; the tracker shows "pricing…" until they arrive and updates by itself, also while paused.
-- **XP per hour** counts all XP. The level time assumes your rested bonus runs out at the current pace and the base rate applies after that.
+- **XP per hour** counts all XP. For the level time see [XP](#xp).
 
 ## Drop-rate ETA for item goals
 
@@ -292,7 +305,7 @@ Open it with the book icon, a right-click on the minimap icon or /hm journal. Dr
 - **Plan**: Coach, Find item, Best farms, My spots and Loops (see above).
 - **Goals**: the savings goal and your chases (see above). Also /hm goals.
 - **History**: every saved hunt with date, name or zone, active time, all kills, XP per hour, result, value at finish and value now. Click a hunt to open it (Items and Mobs), Rename or Delete it (its numbers leave your mob, spot, node and dungeon data too).
-- **Records**: your personal bests.
+- **Records**: your personal bests, and **Levels**: the time, kills and XP per hour each level took.
 - **Presets**: save, Load, Rename, Copy or Delete setups.
 - **Settings** (also /hm settings, /hm config, or Esc → Options → AddOns → HuntMaster): pick a category on the left. Each page has a **Defaults** button for its own settings.
   - **General**: opacity, scale, row spacing, minimap button, lock, window sizes

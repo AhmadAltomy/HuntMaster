@@ -55,7 +55,7 @@ The backlog of features that could be added to HuntMaster after 3.0.5. Backgroun
 | **Settings overhaul** | M | Done (3.1.0) | A settings window with categories: General, Tracker, Hunting, Alerts, Gathering, Tooltips, Prices, Data. Listed in Options → AddOns. Reset per page. |
 | **Loot quality filter and junk total** | S | Done (3.4.0) | Hide gray items from the top loot. Show a junk (vendor trash) total in the Journal. |
 | Price-source controls | S | Done (3.1.0) | Turn HuntMaster scans, NaowhForever and Auctionator on or off; choose the maximum quote age (1, 3 or 7 days). |
-| Kills-to-level | S | Idea | "~140 kills to level" in the XP hover, from the average XP per kill. |
+| Kills-to-level | S | Done (5.4.0) | "~140 kills to level" in the XP hover, from the average XP per kill. |
 | **Gold-target goal** | S | Done (3.4.0) | A goal of "earn 50g" alongside kill and item goals. |
 | Account-wide mob and node database | S | Done (3.1.0 mobs, 3.3.0 nodes) | Shared by all characters through a new `SavedVariables` entry. |
 
@@ -143,4 +143,6 @@ The backlog of features that could be added to HuntMaster after 3.0.5. Backgroun
 | 29 | Gathering loops | M | Idea | Herbs and ore from your own nodes. GatherPath Forever, GatherRoutes and NaowhForever already do this well. |
 | 30 | Loop bar | M | Idea | A separate bar with the next stops, next to the tracker. The owner chose the strip in 5.2. |
 | 31 | Minute chart on the tracker | M | Done (5.3.0) | A bar per active minute for value, XP or kills. Off by default. |
+| 32 | XP: level %, bar, panel, level goal, level log, best XP mobs | M | Done (5.4.0) | See [plan-5.4.md](plan-5.4.md). |
+| 33 | Quests ready to hand in | S | Idea | XP waiting in finished quests, and when it would level you up. Not chosen for 5.4. |
 | 26 | Party hunt | L | Idea | See 15. Needs a test in game of addon messages on Forever. |

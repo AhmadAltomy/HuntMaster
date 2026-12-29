@@ -140,7 +140,7 @@ end
 
 ---------------------------------------------------------------- Value goal
 -- "Earn 50g": a goal row in whole gold, counted from the value the tracker shows.
-local target={item=true,worth=true,name="Value"}
+local target={item=true,worth=true,name="Value",label="Value goal"}
 function H.valueTarget()
     local d=H.db
     local s=d.session

@@ -42,6 +42,11 @@ local function xp(active)
         H.note("xp",delta)
         H.runGain("xp",delta)
         H.activity()
+        -- A level goal can end the hunt without a kill or loot.
+        if H.db.state=="running" and H.db.xpGoal.n>0 then
+            H.evaluate()
+            H.soon()
+        end
     end
 end
 local function coin(text,fmt)

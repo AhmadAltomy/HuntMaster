@@ -10,6 +10,21 @@ The Lua simulations in `tests/` run the whole addon against stubbed game APIs, b
 
 ## Pending checks by version
 
+### 5.4.0
+
+**Restart the client** (new file). Turn on `/console scriptErrors 1`.
+
+- log in: no Lua error; the XP line shows the level % and a thin bar; both match the game's own XP bar, the rested part too
+- **Width:** the smallest compact tracker hides the %; at the default and largest width nothing is cut or overlaps, also in Details
+- **Hover the XP line:** the panel opens, stays on screen near every edge and at 50% and 200% scale, follows new XP while open and closes when you leave; dragging the tracker by that line still works
+- **Rested:** note the rested XP in the panel, kill one mob while rested: it shrinks by the full XP of the kill, bonus included
+- **Quest hand-in** in a running hunt: the Quests row grows by the quest's XP, and "Level in" only drops by the XP that is no longer needed. In town (paused): the row "Handed in while paused"
+- **Level up:** one chat line after the fight with time, kills and XP/h; Journal → Records → Levels lists it
+- **New Hunt:** XP goal, Level and XP: the fields fit beside the value goal; the goal has a row in the tracker and ends the hunt; Hunt Again after a level goal goes for the next level
+- Details: XP per kill on mob rows when there is room; the mob hover shows XP per kill and per hour
+- recap, History hover and /hm report name what the hunt did for the level
+- Settings → Tracker: the % and the bar turn off separately; Settings pages fit the window
+
 ### 5.3.0
 
 **Restart the client** (new file). Turn on `/console scriptErrors 1`.

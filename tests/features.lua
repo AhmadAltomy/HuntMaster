@@ -159,7 +159,7 @@ local legacy={
 }
 boot({})
 boot(H.copy(legacy))
-assert(d.version==13 and d.state=="paused" and d.mobs[1].n==2 and d.mobs[2].id=="2831")
+assert(d.version==14 and d.state=="paused" and d.mobs[1].n==2 and d.mobs[2].id=="2831")
 assert(d.elapsed==305.8 and d.x==13.4 and d.y==14.9 and d.settings.lock==false and d.settings.sound==false and d.expanded)
 assert(d.lock==nil and d.mute==nil and d.noGold==nil and d.scale==nil and d.settings.showGold and d.settings.scale==100)
 local id=d.session.id
@@ -654,6 +654,14 @@ end
 local function click(b,...) assert(b and b.scripts.OnClick,"not a button") b.scripts.OnClick(b,...) end
 local function hover(w) if w.scripts.OnEnter then w.scripts.OnEnter(w) end if w.scripts.OnLeave then w.scripts.OnLeave(w) end end
 local function tipOf(f) tipLines,tipText=0,"" hover(f) return tipText end
+local function plain(x) return (x:gsub("|c%x%x%x%x%x%x%x%x",""):gsub("|r","")) end
+-- The XP panel's text, as "left=right" lines.
+local function panelOf(f)
+    hover(f)
+    local out={}
+    for _,e in ipairs(H.xpPanelFrame.data.rows) do out[#out+1]=e[1].."="..e[2] end
+    return table.concat(out,"\n")
+end
 bags={}
 fresh({})
 local S=HuntMasterSetup
@@ -901,16 +909,16 @@ H.action("start") H.refresh()
 event("PLAYER_XP_UPDATE","player")
 local rate,eta=H.xpInfo()
 assert(rate==0 and eta==nil)
-assert(T.mini.lines[2].left.text=="- XP/h" and T.mini.lines[2].right.text=="","no rate in the first minute")
+assert(plain(T.mini.lines[2].left.text)=="- XP/h  •  0.0%" and T.mini.lines[2].right.text=="","no rate in the first minute")
 for i=1,6 do tick(10) end
 xpNow=100 event("PLAYER_XP_UPDATE","player")
 H.refresh()
 rate,eta=H.xpInfo()
 assert(d.session.xp==100 and math.abs(rate-100*3600/d.elapsed)<1e-6 and math.abs(eta-900*3600/rate)<1e-6)
 local X=T.mini.lines[2]
-assert(X.left.text==H.group(math.floor(rate)).." XP/h" and X.right.text:find("Level in",1,true))
+assert(plain(X.left.text)==H.group(math.floor(rate)).." XP/h  •  10.0%" and X.right.text:find("Level in",1,true))
 assert(T.xp.text:find("100 XP",1,true) and T.xp.text:find("level in",1,true))
-tipLines=0 hover(X.hit) assert(tipLines>=6,"XP hover: totals, level time and sources")
+hover(X.hit) assert(#H.xpPanelFrame.data.rows>=6 and not H.xpPanelFrame.shown,"XP hover: totals, level time and sources")
 xpMax=0
 assert(select(2,H.xpInfo())==nil,"no level ETA at max level")
 xpMax=1000
@@ -1132,7 +1140,7 @@ assert(d.session.ledger["2715"].n==3,"corrections keep the ledger in step")
 H.action("stop")
 assert(d.history[1].allKills==4 and d.history[1].kills==3)
 boot({mode="Unlimited",mobs={},state="setup",presets={x={mode="Unlimited",mobs={},items={}}}})
-assert(d.mode=="Free" and d.presets.x.mode=="Free" and d.version==13,"Unlimited saves become Free")
+assert(d.mode=="Free" and d.presets.x.mode=="Free" and d.version==14,"Unlimited saves become Free")
 pass("Free mode: auto-add, names, critters, top mobs, remove and ignore, quick start keeps setup, continue farming, ledger")
 
 ---------------------------------------------------------------- 12. Loot per mob
@@ -1225,14 +1233,14 @@ xpNow=500 event("PLAYER_XP_UPDATE","player")
 local s=d.session
 assert(s.xp==500 and s.killXP==200 and s.rested==100 and s.ledger["3020"].xp==200 and s.ledger["3020"].rested==100)
 d.expanded=true H.refresh()
-local tip=tipOf(T.stats.xp.hit)
-assert(tip:find("From kills=200",1,true) and tip:find("Quests and other=300",1,true) and tip:find("Rested bonus=100",1,true))
+local tip=panelOf(T.stats.xp.hit)
+assert(tip:find("Kills=200",1,true) and tip:find("Other=300",1,true) and tip:find("rested bonus=100",1,true),tip)
 restPool=300
 local rate,eta,lasts=H.xpInfo()
-assert(rate==3000 and math.abs(lasts-1800)<1e-6 and math.abs(eta-13800)<1e-6,"rested runs out, then the base rate applies")
+assert(rate==3000 and math.abs(lasts-900)<1e-6 and math.abs(eta-14025)<1e-6,"the pool holds the normal XP too; it runs out, then the base rate applies")
 restPool=nil
 rate,eta=H.xpInfo()
-assert(math.abs(eta-11400)<1e-6)
+assert(math.abs(eta-14250)<1e-6,"without a pool the bonus is gone")
 assert(H.pace("kills")==6 and H.pace("xp")==3000,"recent rates over active time")
 H.action("pause") tick(600) H.action("resume")
 assert(H.pace("kills")==6,"pauses never dilute recent rates")
@@ -2002,7 +2010,7 @@ local Su=HuntMasterSetup
 Su:Show() H.drawSetup()
 Su.value.scripts.OnTextChanged(setmetatable({GetNumber=function() return 2 end},{__index=Su.value}),true)
 assert(d.valueGoal==2 and H.validate()==nil)
-assert(Su.valueHelp.text:find("finish at 2g est.",1,true))
+assert(Su.valueHelp.text=="g est.")
 d.rule="Loot" assert(H.validate()==nil,"a value goal is enough for the Loot rule")
 d.presets.value=H.config()
 Su:Hide()
@@ -2505,7 +2513,7 @@ local old=H.copy(HuntMasterDB)
 old.session.cells,old.version=nil,6
 HuntMasterShared={version=1,mobs={},seeded={["Brute-Realm"]=true},nodes={},nodeNames={}}
 boot(old)
-assert(d.version==13 and d.session.cells and next(d.session.cells)==nil and HuntMasterShared.version==7 and HuntMasterShared.spots)
+assert(d.version==14 and d.session.cells and next(d.session.cells)==nil and HuntMasterShared.version==7 and HuntMasterShared.spots)
 H.action("stop")
 LibForeverData,C_Map,UiMapPoint,C_SuperTrack,CreateVector2D,OpenWorldMap=nil,nil,nil,nil,nil,nil
 CreateFromMixins,MapCanvasDataProviderMixin,WorldMapFrame,UnitLevel,IsInInstance=nil,nil,nil,nil,nil
@@ -2761,7 +2769,7 @@ H.action("free")
 local old=H.copy(HuntMasterDB)
 old.session.runs,old.session.hidden,old.version=nil,nil,7
 boot(old)
-assert(d.version==13 and d.session.runs and #d.session.runs==0 and d.session.hidden==0)
+assert(d.version==14 and d.session.runs and #d.session.runs==0 and d.session.hidden==0)
 H.action("stop")
 GetInstanceInfo,IsInInstance,C_Map,GetMoney,GetLootSlotInfo,OpenWorldMap,LibForeverData=nil,nil,nil,nil,nil,nil,nil
 lootSlots={}
@@ -3049,7 +3057,7 @@ local old=H.copy(HuntMasterDB)
 old.version=8
 HuntMasterShared.chases,HuntMasterShared.version=nil,3
 boot(old)
-assert(d.version==13 and d.savings==nil and HuntMasterShared.version==7 and next(HuntMasterShared.chases)==nil)
+assert(d.version==14 and d.savings==nil and HuntMasterShared.version==7 and next(HuntMasterShared.chases)==nil)
 GetMoney,GetLootSlotInfo,LibForeverData=nil,nil,nil
 function InCombatLockdown() return false end
 lootSlots={}
@@ -3218,7 +3226,7 @@ chat("CHAT_MSG_COMBAT_FACTION_CHANGE","Your Bloodsail Buccaneers reputation has 
 assert(s.rep["Timbermaw Hold"]==50 and s.rep["Bloodsail Buccaneers"]==-10)
 assert(H.repText(s,1)=="Timbermaw Hold +50, +1 more")
 d.expanded=nil H.refresh()
-local xt=tipOf(T.mini.lines[2].hit)
+local xt=panelOf(T.mini.lines[2].hit)
 assert(xt:find("Timbermaw Hold=+50",1,true) and xt:find("Bloodsail Buccaneers=-10",1,true))
 H.action("pause")
 chat("CHAT_MSG_COMBAT_FACTION_CHANGE","Your Timbermaw Hold reputation has increased by 25.")
@@ -3381,7 +3389,7 @@ HuntMasterShared={version=4,seeded={["Brute-Realm"]=true},mobs={["2736"]={n=10,l
 boot(old)
 local k=d.history[1].ledger["2736"]
 local h=d.history[1]
-assert(d.version==13 and not h.nodes.m2736 and not h.nodes.m2737 and h.nodes.m3110 and h.nodes.m3120,"leather from empty corpses stays")
+assert(d.version==14 and not h.nodes.m2736 and not h.nodes.m2737 and h.nodes.m3110 and h.nodes.m3120,"leather from empty corpses stays")
 assert(k.looted==10 and k.items["8150:0"]==2 and k.items["7912:0"]==5 and k.drops[8150]==2 and k.drops[7912]==5)
 assert(h.ledger["2737"].looted==4 and h.ledger["2737"].items["7912:0"]==2 and h.ledger["3120"].looted==4)
 local Sh=HuntMasterShared
@@ -3539,7 +3547,7 @@ local function old(id,kills,secs,extra)
     return r
 end
 boot({version=10,serial=3,settings={alertSpot=true},history={old(1,{["7150"]=30,["7151"]=10},1200),old(2,{["7150"]=5},300),old(3,{["7150"]=50},1500,{runs={{name="X",start=1}}})}})
-assert(d.version==13 and d.pace["7150"].n==30 and near(d.pace["7150"].s,900) and d.pace["7151"].n==10,"short hunts and dungeons are left out")
+assert(d.version==14 and d.pace["7150"].n==30 and near(d.pace["7150"].s,900) and d.pace["7151"].n==10,"short hunts and dungeons are left out")
 assert(d.settings.alertSpot==nil and d.settings.alertMove==true and d.settings.moveLine=="Auto" and d.coach.minutes==60 and d.coach.want=="Gold")
 assert(next(HuntMasterShared.deaths)==nil)
 
@@ -3835,7 +3843,7 @@ local v5={version=5,mobs={},seeded={["Brute-Realm"]=true},nodes={o1731={kind="or
 HuntMasterShared=v5
 boot({version=11,serial=2,history={h1,h2},pace={}})
 local sp=HuntMasterShared.spots[1]
-assert(HuntMasterShared.version==7 and d.version==13 and d.settings.recap and d.settings.alertTrial)
+assert(HuntMasterShared.version==7 and d.version==14 and d.settings.recap and d.settings.alertTrial)
 assert(near(sp.value,7000) and sp.coins==2000 and sp.loot[2589]==150,"what no saved hunt explains keeps its old value")
 local before=H.spotRates(sp)
 assert(near(before,(7000+2000+150*13)/3))
@@ -4651,7 +4659,7 @@ H.closeBook()
 HuntMasterShared={version=6,mobs={},seeded={},nodes={},nodeNames={},spots={},dungeons={},chases={},deaths={},priced={}}
 boot({version=12,serial=4,state="running",elapsed=50,mode="Free",rule="All",goal=10,minutes=0,mobs={},pace={["7150"]={n=20,s=600,lv=50}},history={},coach={minutes=60,want="Gold"},
     settings={recap=false},session={id=4,loot={},xp=0,coins=0,start=1,offset=0,ledger={},killXP=0,rested=0,skip={},nodes={},spent={},quest=0,cells={["1448:12:12"]={5,250,250}},runs={},hidden=0,rep={},timeline={}}})
-assert(d.version==13 and HuntMasterShared.version==7 and #HuntMasterShared.loops==0 and d.settings.loopMap and d.settings.recap==false)
+assert(d.version==14 and HuntMasterShared.version==7 and #HuntMasterShared.loops==0 and d.settings.loopMap and d.settings.recap==false)
 assert(H.loopPlaces()==0 and near(H.mobFight("7150"),18),"old positions and paces still read")
 to(50,50) tick(1) slay("7150") assert(d.session.cells["1448:12:12"][1]==6 or next(d.session.cells))
 
@@ -4790,4 +4798,256 @@ H.run("resume") kill()
 assert(s.minutes[12].k==1)
 xpMax,xpNow,items[5003],items[5000]=oldMax,oldXP,oldLeather,oldGem
 pass("5.3: the minute chart: gains per active minute, average, cut bars, prices, measures, range, hover, both views, 60 minutes kept, settings, upgrade")
+end
+
+---------------------------------------------------------------- 32. XP (5.4.0)
+do
+local oldXP,oldMax=xpNow,xpMax
+local level,cap,pool,group,war=23,60,nil,false,false
+function UnitLevel() return level end
+function GetMaxLevelForPlayerExpansion() return cap end
+function GetXPExhaustion() return pool end
+function IsInGroup() return group end
+function InCombatLockdown() return war end
+local letter=5
+-- About 5 pixels a letter; colors take no room and "•" and "→" count once.
+function methods:GetUnboundedStringWidth()
+    return letter*#(plain(self.text or ""):gsub("[\128-\191]",""))
+end
+local function near(a,b,e) return a and math.abs(a-b)<=(e or 1e-6) end
+local function gain(n) xpNow=xpNow+n event("PLAYER_XP_UPDATE","player") end
+local function xpKill(id,n,rested)
+    killOf(id)
+    event("CHAT_MSG_COMBAT_XP_GAIN",H.db.names[id].." dies, you gain "..n.." experience."..(rested and (" (+"..rested.." exp Rested bonus)") or ""))
+    gain(n)
+end
+local function ding(now,max)
+    level=level+1 xpNow,xpMax=now,max
+    event("PLAYER_XP_UPDATE","player") event("PLAYER_LEVEL_UP",level)
+end
+local function begin(t)
+    t=t or {} t.mobs=t.mobs or {} t.items=t.items or {} t.rule=t.rule or "All" t.mode=t.mode or "Free"
+    fresh(t)
+    d.settings.idleMinutes=0
+    H.learn("3020","Scorpid") H.learn("3021","Boar")
+    event("PLAYER_ENTERING_WORLD")
+    local err=H.action("start")
+    assert(err==nil,err)
+    H.refresh()
+end
+local T,line
+local function views() T=HuntMasterTracker line=T.mini.stats.xp end
+
+-- The % on both views, by width; the bar with rested ahead.
+xpNow,xpMax,pool=12960,30000,6000
+begin() views()
+assert(near(H.xpState().pct,43.2) and H.xpPct(99.99)=="99.9%" and H.xpPct(43.2)=="43.2%")
+tick(60)
+gain(240) H.refresh()
+assert(plain(line.left.text)=="14,400 XP/h  •  44.0%",line.left.text)
+for _,w in ipairs({200,260,480}) do
+    d.layout.compact={w=w,rows=6} d.layout.details={w=w,rows=5}
+    H.refresh()
+    assert((plain(line.left.text):find("44.0%",1,true)~=nil)==(w>200) and line.left.text:find("14,400 XP/h",1,true),"never cut: "..w)
+    assert(line.left:GetUnboundedStringWidth()<=w-116)
+    d.expanded=true H.refresh()
+    assert(T.stats.xp.right.text=="44.0%" and T.stats.xp.bar.shown)
+    d.expanded=nil
+end
+d.layout={} H.refresh()
+assert(line.bar.shown and line.bar.old.shown and line.bar.rest.shown and not line.bar.gain.shown)
+local with=T.mini.stats.earned.left.oy
+d.settings.xpBar=false H.refresh()
+assert(not line.bar.shown and T.mini.stats.earned.left.oy==with+6,"the bar takes 6 pixels")
+d.settings.xpBar=true d.settings.xpPercent=false H.refresh()
+assert(line.left.text=="14,400 XP/h")
+d.expanded=true H.refresh() assert(T.stats.xp.right.text=="") d.expanded=nil
+d.settings.xpPercent=true H.refresh()
+
+-- The panel, live while open and gone afterwards.
+line.hit.scripts.OnEnter(line.hit)
+local P=H.xpPanelFrame
+assert(P.shown and P.title.text=="Level 23" and P.pct.text=="44.0%" and P.have.text=="13,200 / 30,000 XP" and P.left.text=="16,800 to go" and P.bar.gain.shown)
+gain(300) tick(1)
+assert(P.pct.text=="45.0%","follows while open")
+line.hit.scripts.OnLeave(line.hit)
+assert(not P.shown)
+line.hit.scripts.OnEnter(line.hit) T.stats.xp.hit.scripts.OnHide(T.stats.xp.hit) assert(P.shown,"the other view's line")
+line.hit.scripts.OnHide(line.hit) assert(not P.shown,"gone with its line")
+
+-- Secret values: no %, no bar, no error.
+local mark={}
+local real=UnitXP
+UnitXP=function() return mark end
+issecretvalue=function(x) return x==mark end
+H.refresh() assert(H.xpState()==nil and line.left.text:find("XP/h$") and not line.bar.old.shown)
+panelOf(line.hit)
+UnitXP,issecretvalue=real,nil
+
+-- Under a minute there is no level time.
+xpNow,xpMax,pool=0,10000,nil
+begin() tick(30) gain(100)
+assert(select(2,H.xpInfo())==nil)
+tick(30) assert(select(2,H.xpInfo()))
+
+-- Quest XP: in XP/h, not in the level time, whichever event comes first; paused apart.
+begin() xpNow=0 event("PLAYER_ENTERING_WORLD")
+tick(600) gain(600)
+local _,before=H.xpInfo()
+event("QUEST_TURNED_IN",77,1000,0) gain(1000)
+gain(500) event("QUEST_TURNED_IN",78,500,0)
+local rate,after=H.xpInfo()
+assert(rate==12600 and near(before,9400) and near(after,7900),"only the XP to go changed")
+H.action("pause") event("QUEST_TURNED_IN",79,250,0) gain(250) H.action("resume")
+assert(d.session.xp==2100 and d.session.questXP==1500 and d.session.questPaused==250)
+local text=panelOf(HuntMasterTracker.mini.stats.xp.hit)
+assert(text:find("Quests=1,500",1,true) and text:find("Handed in while paused=250",1,true),text)
+
+-- After 15 minutes the last 15 count.
+tick(901) gain(100)
+assert(near(select(2,H.xpInfo()),(10000-xpNow)*3600/400))
+
+-- Kills to level, with and without the rested pool; a reload falls back to the hunt.
+xpNow,xpMax=0,10000
+begin() tick(60)
+xpKill("3020",100) xpKill("3020",100)
+assert(H.killsToLevel()==98)
+pool=3000 assert(H.killsToLevel()==98,"no rested kill seen: the bonus is not assumed")
+xpKill("3020",200,100)
+assert(H.killsToLevel()==81,"9,600 to go: 3,000 at 200 each, 6,600 at 100")
+reload() assert(H.killsToLevel()==81)
+pool=nil
+
+-- Best XP mobs, the Details rows and the mob hover.
+begin() tick(60)
+for i=1,5 do tick(10) xpKill("3020",240) end
+xpKill("3021",60)
+local best=H.xpMobs(d.session,3)
+assert(#best==2 and best[1].id=="3020" and best[1].each==240 and best[1].hour>best[2].hour)
+views() d.layout.details={w=480,rows=5} d.expanded=true H.refresh()
+assert(T.rows[1].info.text:find("240 XP",1,true),T.rows[1].info.text)
+assert(tipOf(T.rows[1]):find("XP per kill=240",1,true))
+letter=7 d.layout.details={w=280,rows=5} H.refresh()
+assert(T.rows[1].info:GetUnboundedStringWidth()<=216 and not T.rows[1].info.text:find("240 XP",1,true),"no room, no XP")
+letter=5
+-- Outleveled: five solo kills at both levels, clearly less XP.
+ding(0,12000)
+group=true for i=1,6 do xpKill("3020",60) end group=false
+assert(H.outleveled("3020")==nil,"group kills split their XP")
+for i=1,4 do xpKill("3020",180) end assert(H.outleveled("3020")==nil)
+xpKill("3020",180)
+local was,is,since=H.outleveled("3020")
+assert(was==240 and is==180 and since==24)
+assert(panelOf(T.stats.xp.hit):find("Scorpid outleveled=240 → 180 since level 24",1,true))
+d.expanded=nil
+
+-- The level log over two hunts; the message waits for the fight to end.
+level,xpNow,xpMax=23,0,1000
+begin() for i=1,60 do tick(10) end xpKill("3020",400) H.run("stop")
+assert(d.levelRun.lv==23 and near(d.levelRun.secs,600) and d.levelRun.kills==1 and d.levelRun.xp==400 and #d.levels==0)
+assert(H.levelText(d.history[1])=="+40.0% of level 23" and d.history[1].lvBase==nil)
+local lines={} for _,l in ipairs(H.recapData(d.history[1]).lines) do lines[l.label]=l.text end
+assert(lines.Level=="+40.0% of level 23")
+H.action("free") tick(600) xpKill("3020",400) H.action("discard")
+assert(near(d.levelRun.secs,600),"a discarded hunt does not count")
+xpNow=400 event("PLAYER_ENTERING_WORLD")
+H.action("free") tick(600) xpKill("3020",550)
+for i=#printed,1,-1 do printed[i]=nil end
+war=true ding(50,2000)
+assert(not said("Level 24!") and #d.levels==1)
+war=false event("PLAYER_REGEN_ENABLED")
+assert(said("Level 24! 20m hunting, 2 kills, 3,150 XP/h."),table.concat(printed,"/"))
+local e=d.levels[1]
+assert(e.lv==24 and e.secs==1200 and e.kills==2 and e.xp==1050 and not H.levelPartly(e) and d.levelRun.lv==24 and d.levelRun.secs==0)
+tick(120) H.run("stop")
+assert(near(d.levelRun.secs,120,1) and H.levelText(d.history[1])=="level 23 → 24")
+d.settings.alertLevel=false for i=#printed,1,-1 do printed[i]=nil end
+ding(0,3000) assert(#d.levels==2 and H.levelPartly(d.levels[1]) and not said("Level 25!"))
+H.book("Records")
+local Re=HuntMasterJournal.pages.Records
+assert(Re.cards[1].shown and not Re.list.shown)
+click(Re.tabs.buttons[2])
+assert(Re.list.shown and not Re.cards[1].shown and Re.list.rows[2].level.text=="23 → 24" and Re.list.rows[1].part.text:find("partly",1,true) and Re.list.rows[2].part.text=="")
+click(Re.tabs.buttons[1]) assert(Re.cards[1].shown) H.closeBook()
+
+-- Level goal: from New Hunt, its row, time, finish and Hunt Again.
+level,xpNow,xpMax=23,500,1000
+fresh({mobs={},items={},rule="All",mode="Individual"})
+d.settings.idleMinutes=0
+event("PLAYER_ENTERING_WORLD")
+local Su=HuntMasterSetup Su:Show()
+assert(H.validate()~=nil)
+local function put(v) Su.xp.text=tostring(v) Su.xp.scripts.OnTextChanged(Su.xp,true) end
+put(23) assert(H.validate():find("level 23 already",1,true))
+put(61) assert(H.validate():find("highest level is 60",1,true))
+put(24) assert(H.validate()==nil and d.xpGoal.n==24 and H.config().xpGoal.n==24)
+H.run("start") views()
+assert(d.state=="running" and H.detailTab()=="Items" and T.mini.rows[1].name.text=="Reach level 24")
+tick(100) gain(250) H.refresh()
+local t=H.xpTarget()
+assert(near(t.n,25) and near(t.goal,50) and near(H.xpEta(t),100) and near(H.huntEta(),100),tostring(H.xpEta(t)))
+assert(T.mini.rows[1].count.text:find("23, 75%",1,true) and T.mini.sub.text:find("goal 24",1,true))
+assert(tipOf(T.mini.rows[1]):find("Reached in",1,true))
+for i=#printed,1,-1 do printed[i]=nil end
+ding(20,2000)
+assert(d.state=="complete" and said("Level 24 goal reached") and not said("reached ("))
+H.run("reset") assert(d.state=="running" and d.xpGoal.n==25 and #d.history==1,"Hunt Again goes for the next level")
+H.action("stop")
+-- Two levels away: no time, half way after one level.
+d.xpGoal={kind="Level",n=26} xpNow=0 event("PLAYER_ENTERING_WORLD") H.action("start")
+tick(100) gain(1000)
+t=H.xpTarget() assert(near(t.n,50) and near(t.goal,200) and H.xpEta(t)==nil and H.huntEta()==nil)
+ding(0,3000) t=H.xpTarget() assert(near(t.n,100))
+-- Edit Hunt: a goal already reached completes at once; a reached cap counts as reached.
+H.action("stop") cap=26 d.xpGoal={kind="Level",n=26} assert(H.action("start")==nil)
+ding(0,0) assert(d.state=="complete" and H.maxLevel())
+assert(H.action("reset")~=nil and d.state=="complete" and d.session,"nothing left to reach: the hunt is kept")
+cap=60
+
+-- XP goal under every rule, in presets, and in a Free hunt.
+local function goal(rule,opts)
+    level,xpNow,xpMax=23,0,100000
+    local t={rule=rule,mode="Individual",xpGoal={kind="XP",n=500}}
+    for k,v in pairs(opts or {}) do t[k]=v end
+    begin(t)
+end
+goal("All") gain(499) assert(d.state=="running") gain(1) assert(d.state=="complete" and H.remaining()==0)
+goal("Loot") gain(500) assert(d.state=="complete")
+goal("Any",{mobs={mob(5)}}) gain(500) assert(d.state=="complete")
+goal("All",{mobs={mob(1)}}) gain(500) assert(d.state=="running" and H.remaining()==1) kill() assert(d.state=="complete")
+goal("Kills",{mobs={mob(1)}}) gain(500) assert(d.state=="running") kill() assert(d.state=="complete")
+goal("Time",{minutes=1}) gain(500) assert(d.state=="running")
+H.action("stop")
+local preset=H.config() preset.xpGoal=nil
+H.loadPreset(preset) assert(d.xpGoal.n==0,"older presets have no XP goal")
+d.xpGoal={kind="XP",n=700} H.action("free") assert(d.xpGoal.n==0) H.action("stop") assert(d.xpGoal.n==700)
+
+-- Reports, and nothing at the cap.
+level,xpNow,xpMax=23,0,1000
+begin() tick(60) gain(380) H.refresh()
+assert(H.reportText():find("+38.0% of level 23",1,true))
+for i=#printed,1,-1 do printed[i]=nil end
+SlashCmdList.HUNTMASTER("stats") assert(said("level 23, 38.0%"))
+level=60 H.refresh() tick(1) tick(1)
+views() assert(not T.mini.stats.xp.bar.shown and not T.mini.stats.xp.left.shown and H.reportText():find("level 23 → 60",1,true))
+H.action("stop") H.action("free") tick(60) kill() assert(not H.reportText():find("level",1,true),"a hunt at the cap says nothing about levels")
+
+-- A running 5.3 hunt loads, and counts for its level from now on.
+level,xpNow=23,0
+begin() tick(300) xpKill("3020",100)
+local old=H.copy(HuntMasterDB)
+old.version=13
+for _,k in ipairs({"xpGoal","levels","levelRun","mobXP"}) do old[k]=nil end
+for _,k in ipairs({"lv0","lvBase","questXP"}) do old.session[k]=nil end
+for _,k in ipairs({"xpPercent","xpBar","alertLevel"}) do old.settings[k]=nil end
+boot(old)
+assert(d.version==14 and d.xpGoal.n==0 and #d.levels==0 and d.session.lvBase.x==100 and d.settings.xpBar and d.settings.xpPercent)
+event("PLAYER_ENTERING_WORLD") H.action("resume") tick(60) gain(100) H.refresh() panelOf(HuntMasterTracker.mini.stats.xp.hit)
+H.action("stop") assert(d.levelRun.xp==100) assert(H.levelText(d.history[1])==nil)
+H.book("History") local Hi=HuntMasterJournal.pages.History tipOf(Hi.list.rows[1]) H.closeBook()
+
+UnitLevel,GetMaxLevelForPlayerExpansion,GetXPExhaustion,IsInGroup,InCombatLockdown=nil,nil,nil,nil,nil
+methods.GetUnboundedStringWidth=nil
+xpNow,xpMax=oldXP,oldMax
+pass("5.4: level % and bar by width, hover panel, rested and quest XP in the level time, kills to level, best mobs, outleveled, level log and message, level and XP goals, reports, cap, secret values, upgrade")
 end

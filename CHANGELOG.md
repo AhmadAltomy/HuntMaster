@@ -4,6 +4,28 @@ All notable changes to HuntMaster. The format follows [Keep a Changelog](https:/
 
 ## [Unreleased]
 
+## [5.4.0] - 2026-12-29
+
+### Added
+- **Your level on the tracker:** the XP line shows how full your level is, with a thin bar under it and rested XP ahead. Settings → Tracker turns each off.
+- **New XP hover:** a panel with a big level bar, the XP to go, time and kills to the next level, speed, and where this hunt's XP came from.
+- **XP goal** in New Hunt: reach a level, or gain an amount of XP. Hunt Again after a level goes for the next one.
+- **Level-up message** with the hunting time, kills and XP per hour the level took, and Journal → Records → Levels to look them up.
+- **Best XP mobs** in the XP hover, XP per kill in Details, and a note when you have outleveled a mob.
+- The recap, the History hover, the minimap button and /hm report show what a hunt did for your level.
+- Quest XP has its own row, also for quests handed in while the hunt is paused in town.
+
+### Changed
+- "Level in" follows your last 15 active minutes and leaves quest XP out, so one hand-in no longer makes it too short.
+
+### Fixed
+- Rested XP was expected to last twice as long as it does, which made the level time too short.
+- The level time no longer counts a rested bonus you have used up.
+- "Level in" waits for the first active minute, like XP/h.
+- Hunt Again no longer ends a hunt when its goals cannot start again.
+
+Restart the client after updating.
+
 ## [5.3.0] - 2026-12-25
 
 ### Added

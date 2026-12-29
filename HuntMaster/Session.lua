@@ -16,6 +16,7 @@ function H.newSession()
     if H.resetRates then H.resetRates() end
     d.deadline=d.minutes>0 and d.minutes*60 or nil
     H.finalXP=nil
+    if H.xpBegin then H.xpBegin(d.session) end
     for _,g in ipairs(d.items) do g.n=0 end
 end
 function H.migrate(d)
@@ -73,7 +74,12 @@ function H.migrate(d)
     d.settings.alertSpot=nil
     -- 5.1.0: session.trial (a spot trial) starts unset.
     -- 5.2.0: so does session.loop (a farm loop); a hunt's positions also count visits.
-    d.version=13
+    -- 5.4.0: the level goal, the log of levels and XP per kill by level. A running hunt from
+    -- before counts for its level from now on.
+    d.xpGoal=d.xpGoal or {kind="Level",n=0}
+    d.levels,d.mobXP=d.levels or {},d.mobXP or {}
+    if s and (d.version or 0)<14 and not s.lvBase then s.lvBase={e=d.elapsed or 0,k=H.allKills(s),x=s.xp or 0} end
+    d.version=14
 end
 -- A corpse node "m<id>" whose corpses were never looted first (looted + nodes <= kills)
 -- and that is no plain skinning: ore or herbs from a corpse, or items the mob also drops
@@ -148,8 +154,10 @@ H.DEFAULTS={opacity=94,scale=100,density="Comfortable",showRate=true,showXP=true
     -- 5.2.0
     loopMap=true,loopMini=true,loopTune=true,
     -- 5.3.0
-    chart=false,chartMeasure="Value",chartRange=30}
-local keys={"mobs","items","mode","goal","rule","minutes","valueGoal"}
+    chart=false,chartMeasure="Value",chartRange=30,
+    -- 5.4.0
+    xpPercent=true,xpBar=true,alertLevel=true}
+local keys={"mobs","items","mode","goal","rule","minutes","valueGoal","xpGoal"}
 function H.config()
     local out={}
     for _,k in ipairs(keys) do out[k]=H.copy(H.db[k]) end
@@ -162,16 +170,18 @@ function H.loadPreset(t)
     if H.db.state~="setup" then return end
     for _,k in ipairs(keys) do H.db[k]=H.copy(t[k]) end
     H.db.valueGoal=H.db.valueGoal or 0
+    H.db.xpGoal=H.db.xpGoal or {kind="Level",n=0}
 end
 function H.validate()
     local d=H.db
     local kills=#d.mobs>0 and d.mode~="Free"
     if d.rule=="Kills" and not kills then return "Set a fixed kill goal." end
-    local value=(d.valueGoal or 0)>0
+    local value=(d.valueGoal or 0)>0 or d.xpGoal.n>0
     if d.rule=="Loot" and #d.items==0 and not value then return "Add an item goal." end
     if d.rule=="Time" and d.minutes==0 then return "Enter a time limit in minutes." end
     if #d.mobs+#d.items==0 and d.minutes==0 and d.mode~="Free" and not value then return "Add a target, item or timer, or choose Free." end
     for _,g in ipairs(d.items) do if g.goal<1 then return "Enter positive item goals." end end
+    return H.xpGoalError()
 end
 function H.bags()
     for _,g in ipairs(H.db.items) do
@@ -197,8 +207,7 @@ function H.remaining()
         else for _,m in ipairs(d.mobs) do if m.n<m.goal then left=left+1 end end end
     end
     for _,g in ipairs(d.items) do if g.n<g.goal then left=left+1 end end
-    local t=H.valueTarget and H.valueTarget()
-    if t and t.n<t.goal then left=left+1 end
+    for _,t in ipairs(H.extraGoals()) do if t.n<t.goal then left=left+1 end end
     return left
 end
 function H.evaluate(correction)
@@ -215,8 +224,7 @@ function H.evaluate(correction)
     end
     if d.rule~="Kills" then
         for _,g in ipairs(d.items) do check(g.n,g.goal) end
-        local t=H.valueTarget and H.valueTarget()
-        if t then check(t.n,t.goal) end
+        for _,t in ipairs(H.extraGoals()) do check(t.n,t.goal) end
     end
     local met=goals>0 and d.rule~="Time" and (hits==goals or (d.rule=="Any" and hits>0))
     local timeUp=d.deadline and d.elapsed>=d.deadline
@@ -262,6 +270,7 @@ function H.archive(skipEmpty)
     r.mode=H.mode()
     r.allKills=H.allKills(s)
     r.skip,r.lastKill,r.minutes=nil,nil,nil
+    H.xpArchive(s,r)
     -- Only the hunt's spot is kept, not every position.
     r.spot=H.spotOf and H.spotOf(s) or nil
     r.cells=nil

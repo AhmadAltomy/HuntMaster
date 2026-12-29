@@ -31,6 +31,7 @@ The TOC loads files in this order, and each file may use what the files before i
 | `Trial.lua` | ~175 | Spot trial (`H.trialStart`, `H.trialTick`, `session.trial`) and the tracker strip it shares with farm loops and the better spot line (`H.stripText`, `H.stripTip`, `H.stripClick`) |
 | `UI.lua` | ~450 | Widget kit `H.U`: windows, buttons, segments, lists, sliders, checks, tooltips, colors, resizing |
 | `Chart.lua` | ~210 | The tracker's minute chart: numbers (`H.chartData`), widget (`H.makeChart`, `H.drawChart`), and pricing a time block (`H.blockValue`, shared with the Journal's Timeline) |
+| `XP.lua` | ~480 | XP: the level (`H.xpState`), level time (`H.xpInfo`), kills to level, best mobs, the level goal (`H.xpTarget`), the level log, the XP bar and the hover panel |
 | `Map.lua`, `Map.xml` | ~230 | World map pins: a data provider, the `HuntMasterPinTemplate` button, pins for spots, targets, the planner preview and the stops of a loop (`H.mapPins`), and the lines between them (`H.mapLines`) |
 | `MiniPins.lua` | ~90 | The next three stops of a loop on the minimap (`H.miniPlace`), only while one runs |
 | `Setup.lua` | ~540 | New Hunt / Edit Hunt window, the Coach line, the gathering picker, the item-goal suggestion |

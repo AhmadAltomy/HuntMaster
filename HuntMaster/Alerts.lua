@@ -181,6 +181,10 @@ function H.flushAlerts()
         queued[kind]=nil
         for _,msg in ipairs(list or {}) do show(msg) end
     end
+    -- A new level: a plain chat line, the game makes the noise.
+    local ding=queued.level
+    queued.level=nil
+    for _,msg in ipairs(ding or {}) do H.say(msg) end
     -- A better spot: a plain chat line, only the latest, and only while it still holds.
     local move=queued.move
     queued.move=nil
